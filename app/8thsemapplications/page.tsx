@@ -1,0 +1,55 @@
+"use client";
+
+import { useState } from "react";
+import { KanbanBoard } from "@/components/industry/KanbanBoard";
+import { DraftQueue } from "@/components/industry/DraftQueue";
+import { AddOpportunityDialog } from "@/components/industry/AddOpportunityDialog";
+import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
+
+export default function IndustryPage() {
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+
+  return (
+    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+      <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
+        <div>
+          <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>
+          <p className="text-sm text-muted-foreground">8th Sem Track Pipeline</p>
+        </div>
+        <Button onClick={() => setAddDialogOpen(true)} className="bg-industry hover:bg-industry/90 text-industry-foreground">
+          <Plus className="h-4 w-4 mr-2" />
+          Add Opportunity
+        </Button>
+      </header>
+
+      <main className="flex-1 overflow-y-auto p-6 flex flex-col gap-8">
+        <section>
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
+              Sourcing Inbox (Drafts)
+            </h2>
+            <p className="text-xs text-muted-foreground mt-1">
+              Review and accept drafts to move them into your active pipeline.
+            </p>
+          </div>
+          <DraftQueue />
+        </section>
+
+        <section className="flex-1 flex flex-col min-h-0">
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
+              Application Pipeline
+            </h2>
+          </div>
+          <KanbanBoard />
+        </section>
+      </main>
+
+      <AddOpportunityDialog
+        open={addDialogOpen}
+        onClose={() => setAddDialogOpen(false)}
+      />
+    </div>
+  );
+}

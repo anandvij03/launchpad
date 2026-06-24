@@ -1,0 +1,440 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+// ---------------------------------------------------------------------------
+// Embedded object validators (used inside array fields — not top-level tables)
+// ---------------------------------------------------------------------------
+
+/**
+ * OutreachEntry — embedded inside Application.outreach_log (doc 01, doc 03)
+ * Tracks a single outreach action: channel, summary, and a follow-up date.
+ */
+const outreachEntry = v.object({
+  date: v.number(),          // Unix ms timestamp — Convex has no native Date type
+  channel: v.union(
+    v.literal("email"),
+    v.literal("linkedin"),
+    v.literal("in_person"),
+    v.literal("referral"),
+  ),
+  summary: v.string(),
+  follow_up_due: v.optional(v.number()), // Unix ms timestamp
+});
+
+/**
+ * LORStatus — embedded inside GradApplication.lor_status (doc 01, doc 05)
+ * Tracks one recommender's letter status per GradApplication.
+ * Spec says "LORStatus[3]" — stored as an array of up to 3 of these.
+ */
+const lorStatus = v.object({
+  recommender_id: v.id("persons"),
+  status: v.union(
+    v.literal("not_requested"),
+    v.literal("requested"),
+    v.literal("in_progress"),
+    v.literal("submitted"),
+  ),
+  reminder_at: v.optional(v.number()), // Unix ms timestamp
+});
+
+/**
+ * ChecklistItem — embedded inside GradApplication.required_docs_checklist (doc 01, doc 05)
+ * Auto-populated from a Program template; editable per-program.
+ */
+const checklistItem = v.object({
+  label: v.string(),
+  done: v.boolean(),
+  notes: v.optional(v.string()),
+});
+
+/**
+ * DecisionLogEntry — embedded inside Program.decision_log (doc 01, doc 04)
+ * Timestamped audit trail of why a program was added, tiered, or dropped.
+ */
+const decisionLogEntry = v.object({
+  date: v.number(),          // Unix ms timestamp
+  action: v.union(
+    v.literal("added"),
+    v.literal("tier_changed"),
+    v.literal("dropped"),
+    v.literal("note"),
+  ),
+  reason: v.string(),
+});
+
+const changelogEntry = v.object({
+  date: v.number(),
+  source: v.string(), // e.g. "QS CSV Import", "Vision API", "User"
+  changes: v.string(), // e.g. "Updated qs_ranking, website"
+});
+
+/**
+ * PracticeEntry — embedded inside TestPrep.practice_log (doc 01, doc 05)
+ * One dated practice-test entry with score + optional notes.
+ */
+const practiceEntry = v.object({
+  date: v.number(),          // Unix ms timestamp
+  practice_score: v.string(),
+  notes: v.optional(v.string()),
+});
+
+// ---------------------------------------------------------------------------
+// Schema
+// ---------------------------------------------------------------------------
+
+export default defineSchema({
+  // -------------------------------------------------------------------------
+  // Organization — shared (doc 01)
+  // Referenced by Person, Opportunity, and Program.
+  // -------------------------------------------------------------------------
+  organizations: defineTable({
+    name: v.string(),
+    type: v.union(
+      v.literal("company"),
+      v.literal("university"),
+      v.literal("research_lab"),
+      v.literal("government"),
+    ),
+    location: v.string(),  // "city, country" — free-form per spec
+    website: v.optional(v.string()),
+    qs_ranking: v.optional(v.number()),
+    metadata: v.optional(v.any()), // Extra CSV fields like scores, metrics
+    changelog: v.optional(v.array(changelogEntry)),
+  })
+    .index("by_name", ["name"]),
+
+  // -------------------------------------------------------------------------
+  // Person — shared (doc 01, doc 06)
+  // Unified contact graph: recruiters, PIs, alumni, recommenders — one record.
+  // -------------------------------------------------------------------------
+  persons: defineTable({
+    name: v.string(),
+    role: v.union(
+      v.literal("recruiter"),
+      v.literal("professor_pi"),
+      v.literal("alumnus"),
+      v.literal("hr_contact"),
+      v.literal("recommender"),
+      v.literal("other"),
+    ),
+    organization_id: v.id("organizations"),
+    email: v.string(),
+    linkedin_url: v.optional(v.string()),
+    relationship_type: v.union(
+      v.literal("cold"),
+      v.literal("warm_intro"),
+      v.literal("met_in_person"),
+      v.literal("existing_mentor"),
+    ),
+    research_areas: v.optional(v.array(v.string())), // for PIs only
+    notes: v.string(),
+    last_contacted_at: v.optional(v.number()),  // Unix ms timestamp
+    follow_up_at: v.optional(v.number()),        // Unix ms timestamp — drives reminder engine
+    linked_opportunity_ids: v.optional(v.array(v.id("opportunities"))),
+    linked_program_ids: v.optional(v.array(v.id("programs"))),
+    fit_score: v.optional(v.number()),
+    fit_rationale: v.optional(v.string()),
+  })
+    .index("by_role", ["role"])
+    .index("by_organization", ["organization_id"])
+    .index("by_follow_up_at", ["follow_up_at"]),
+
+  // -------------------------------------------------------------------------
+  // Opportunity — Industry track (doc 01, doc 02, doc 03)
+  // Status includes a leading "draft" state (doc 02: all ingestion lands as
+  // draft first) plus the full application pipeline states from doc 03.
+  // -------------------------------------------------------------------------
+  opportunities: defineTable({
+    title: v.string(),
+    organization_id: v.id("organizations"),
+    type: v.union(
+      v.literal("internship"),
+      v.literal("job"),
+      v.literal("capstone"),
+      v.literal("undergrad_thesis"),
+    ),
+    source: v.union(
+      v.literal("career_page"),
+      v.literal("linkedin"),
+      v.literal("professor_outreach"),
+      v.literal("iaeste_daad_program"),
+      v.literal("cold_email"),
+      v.literal("manual_other"),
+    ),
+    posted_date: v.optional(v.number()),         // Unix ms timestamp
+    application_deadline: v.optional(v.number()), // Unix ms; nullable — rolling admissions
+    jd_text: v.string(),
+    /**
+     * Opportunity lifecycle — deliberately narrow.
+     *
+     * "draft"    — ingested, awaiting review in the sourcing queue (doc 02)
+     * "active"   — accepted from draft queue; an Application record exists
+     * "archived" — ruled out before applying, or a terminal Application outcome
+     *              has been logged and the opportunity is no longer actionable
+     *
+     * The full application pipeline state (identified → ... → offer/ghosted)
+     * lives exclusively on Application.status. This separation avoids
+     * duplicating state and keeps each table's responsibility clear.
+     */
+    status: v.union(
+      v.literal("draft"),
+      v.literal("active"),
+      v.literal("archived"),
+    ),
+    fit_score: v.optional(v.number()),           // 0–100, computed (Phase 4)
+    fit_rationale: v.optional(v.string()),        // short generated rationale (Phase 4)
+    primary_contact_id: v.optional(v.id("persons")),
+    application_id: v.optional(v.id("applications")),
+    ingestion_method: v.union(
+      v.literal("manual_paste"),
+      v.literal("screenshot_vision_api"),
+      v.literal("pdf_vision_api"),
+      v.literal("scraped"),
+      v.literal("csv_import"),
+    ),
+    changelog: v.optional(v.array(changelogEntry)),
+  })
+    .index("by_status", ["status"])
+    .index("by_organization", ["organization_id"])
+    .index("by_deadline", ["application_deadline"])
+    .index("by_fit_score", ["fit_score"]),
+
+  // -------------------------------------------------------------------------
+  // Application — Industry track (doc 01, doc 03)
+  // Created when an Opportunity moves past "draft" into active pipeline.
+  // -------------------------------------------------------------------------
+  applications: defineTable({
+    opportunity_id: v.id("opportunities"),
+    status: v.union(
+      // Legacy statuses (for existing data compatibility)
+      v.literal("identified"),
+      v.literal("researching"),
+      v.literal("applied_outreach_sent"),
+      v.literal("awaiting_response"),
+      v.literal("interview_scheduled"),
+      v.literal("interview_complete"),
+      v.literal("offer"),
+      // New schema statuses
+      v.literal("preparing_materials"),
+      v.literal("submitted_or_outreach"),
+      v.literal("oa_or_initial_chat"),
+      v.literal("interview_or_proposal"),
+      v.literal("offer_or_accepted"),
+      v.literal("rejected"),
+      v.literal("withdrawn"),
+      v.literal("ghosted"),
+    ),
+    document_ids: v.array(v.id("documents")), // CV + cover letter versions used
+    submitted_at: v.optional(v.number()),      // Unix ms timestamp
+    response_at: v.optional(v.number()),       // Unix ms timestamp
+    interview_dates: v.optional(v.array(v.number())), // array of Unix ms timestamps
+    outcome: v.optional(
+      v.union(
+        v.literal("offer_or_accepted"),
+        v.literal("rejected"),
+        v.literal("withdrawn"),
+        v.literal("ghosted"),
+      ),
+    ),
+    outreach_log: v.array(outreachEntry),
+    checklist: v.optional(v.array(checklistItem)),
+    lor_status: v.optional(v.array(lorStatus)),
+  })
+    .index("by_opportunity", ["opportunity_id"])
+    .index("by_status", ["status"]),
+
+  // -------------------------------------------------------------------------
+  // Program — Academia track (doc 01, doc 04)
+  // A candidate grad program; may exist in shortlist before a GradApplication
+  // is created.
+  // -------------------------------------------------------------------------
+  programs: defineTable({
+    university: v.string(),
+    program_name: v.optional(v.string()), // e.g. "Master of Science in Computer Science"
+    department: v.string(),
+    degree_type: v.string(), // freeform text
+    organization_id: v.id("organizations"),
+    ranking_note: v.optional(v.string()),       // freeform QS rank or domain note
+    funding_type: v.union(
+      v.literal("funded_assistantship"),
+      v.literal("self_funded"),
+      v.literal("mixed_unclear"),
+    ),
+    application_opening_date: v.optional(v.number()), // Unix ms timestamp
+    application_deadline: v.number(),           // required per spec (not nullable)
+    rolling_admissions: v.optional(v.boolean()),
+    website: v.string(),
+    portal_url: v.optional(v.string()),         // per doc 05: portal URL on Program
+    portal_username: v.optional(v.string()),    // per doc 05: username only, never password
+    tier: v.union(
+      v.literal("reach"),
+      v.literal("match"),
+      v.literal("safety"),
+    ),
+    fit_score: v.optional(v.number()),          // 0–100, computed (Phase 4)
+    advisor_ids: v.array(v.id("persons")),      // candidate advisors — Person records
+    decision_log: v.array(decisionLogEntry),
+    changelog: v.optional(v.array(changelogEntry)),
+    requirements: v.optional(v.object({
+      gre_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
+      toefl_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
+      lor_count: v.number(),
+      personal_statement_required: v.boolean(),
+      writing_sample_required: v.boolean(),
+      foreign_language_required: v.optional(v.boolean()),
+    })),
+    application_fee: v.optional(v.object({
+      amount: v.number(),
+      currency: v.string(),
+    })),
+    course_fee: v.optional(v.object({
+      amount: v.number(),
+      currency: v.string(),
+    })),
+    requirements_checklist: v.optional(v.array(checklistItem)),
+    /**
+     * Status mirrors the GradApplication pipeline from doc 05 but lives on
+     * Program so the shortlist view works before a GradApplication exists.
+     */
+    status: v.union(
+      v.literal("under_consideration"),         // in shortlist, not yet applied
+      v.literal("shortlisted"),
+      v.literal("requirements_mapped"),
+      v.literal("test_prep_in_progress"),
+      v.literal("sop_drafting"),
+      v.literal("lors_requested"),
+      v.literal("materials_complete"),
+      v.literal("submitted"),
+      v.literal("interview_additional_requested"),
+      v.literal("decision_received"),
+      v.literal("dropped"),                     // ruled out before applying
+    ),
+  })
+    .index("by_degree_type", ["degree_type"])
+    .index("by_tier", ["tier"])
+    .index("by_organization", ["organization_id"])
+    .index("by_status", ["status"])
+    .index("by_deadline", ["application_deadline"]),
+
+  // -------------------------------------------------------------------------
+  // GradApplication — Academia track (doc 01, doc 05)
+  // Created when a Program moves from shortlist into active application prep.
+  // -------------------------------------------------------------------------
+  grad_applications: defineTable({
+    program_id: v.id("programs"),
+    status: v.union(
+      v.literal("shortlisted"),
+      v.literal("requirements_mapped"),
+      v.literal("test_prep_in_progress"),
+      v.literal("sop_drafting"),
+      v.literal("lors_requested"),
+      v.literal("materials_complete"),
+      v.literal("submitted"),
+      v.literal("interview_additional_requested"),
+      v.literal("decision_received"),
+    ),
+    required_docs_checklist: v.array(checklistItem),
+    sop_document_id: v.optional(v.id("documents")),
+    lor_status: v.array(lorStatus),             // spec: LORStatus[3], max 3 entries
+    test_scores_required: v.array(
+      v.union(
+        v.literal("GRE"),
+        v.literal("TOEFL"),
+        v.literal("IELTS"),
+        v.literal("none"),
+      ),
+    ),
+    submitted_at: v.optional(v.number()),       // Unix ms timestamp
+    decision_at: v.optional(v.number()),        // Unix ms timestamp
+    outcome: v.optional(
+      v.union(
+        v.literal("admit_funded"),
+        v.literal("admit_unfunded"),
+        v.literal("waitlist"),
+        v.literal("reject"),
+      ),
+    ),
+    funding_offer_notes: v.optional(v.string()),
+  })
+    .index("by_program", ["program_id"])
+    .index("by_status", ["status"]),
+
+  // -------------------------------------------------------------------------
+  // Document — shared (doc 01, doc 05, doc 06)
+  // Versioned; linked to an Opportunity, Program, or as a master template.
+  // -------------------------------------------------------------------------
+  documents: defineTable({
+    type: v.union(
+      v.literal("cv"),
+      v.literal("cover_letter"),
+      v.literal("sop"),
+      v.literal("transcript"),
+      v.literal("test_score_report"),
+      v.literal("other"),
+    ),
+    target_type: v.union(
+      v.literal("opportunity"),
+      v.literal("program"),
+      v.literal("master_template"),
+    ),
+    // target_id is null when target_type === "master_template"
+    target_id: v.optional(v.string()),          // doc 01: "ref? — null if master template"
+    version: v.number(),
+    storage_id: v.optional(v.id("_storage")),
+    file_url: v.string(),
+    diff_summary: v.optional(v.string()),       // what changed from master (SOP reuse, doc 05)
+    created_at: v.number(),                     // Unix ms timestamp
+  })
+    .index("by_target", ["target_type", "target_id"])
+    .index("by_type", ["type"]),
+
+  // -------------------------------------------------------------------------
+  // DeadlineEvent — shared (doc 01, doc 06)
+  // One record per important deadline; drives urgency scoring + calendar sync.
+  // -------------------------------------------------------------------------
+  deadline_events: defineTable({
+    linked_entity_type: v.union(
+      v.literal("opportunity"),
+      v.literal("application"),
+      v.literal("grad_application"),
+      v.literal("test_prep"),
+      v.literal("lor"),
+      v.literal("person"),
+    ),
+    linked_entity_id: v.string(),               // ID of the referenced entity
+    date: v.number(),                           // Unix ms timestamp
+    label: v.string(),
+    urgency_score: v.optional(v.number()),      // computed (Phase 2)
+    track: v.union(
+      v.literal("industry"),
+      v.literal("academia"),
+    ),
+  })
+    .index("by_track", ["track"])
+    .index("by_date", ["date"])
+    .index("by_entity", ["linked_entity_type", "linked_entity_id"]),
+
+  // -------------------------------------------------------------------------
+  // TestPrep — Academia track (doc 01, doc 05)
+  // One record per test type (GRE/TOEFL/IELTS) — shared across all programs.
+  // -------------------------------------------------------------------------
+  test_preps: defineTable({
+    test_type: v.union(
+      v.literal("GRE"),
+      v.literal("TOEFL"),
+      v.literal("IELTS"),
+    ),
+    target_date: v.number(),                    // Unix ms timestamp
+    score_target: v.string(),
+    practice_log: v.array(practiceEntry),
+  })
+    .index("by_test_type", ["test_type"]),
+
+  // -------------------------------------------------------------------------
+  // User Settings (doc 04, Fit Scoring)
+  // -------------------------------------------------------------------------
+  userSettings: defineTable({
+    profile_keywords: v.array(v.string()),
+    research_interests: v.optional(v.string()),
+  }),
+});

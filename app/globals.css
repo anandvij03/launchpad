@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
+
+@layer base {
+  :root {
+    /* ─── Neutral base (near-black dark theme) ─────────────────────── */
+    --background: 222 16% 8%;
+    --foreground: 210 20% 92%;
+
+    --card: 222 16% 11%;
+    --card-foreground: 210 20% 92%;
+
+    --popover: 222 16% 10%;
+    --popover-foreground: 210 20% 92%;
+
+    --primary: 217 91% 60%;
+    --primary-foreground: 222 16% 8%;
+
+    --secondary: 222 16% 16%;
+    --secondary-foreground: 210 20% 80%;
+
+    --muted: 222 16% 14%;
+    --muted-foreground: 215 16% 47%;
+
+    --accent: 217 91% 60%;
+    --accent-foreground: 222 16% 8%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 222 16% 18%;
+    --input: 222 16% 18%;
+    --ring: 217 91% 60%;
+
+    --radius: 0.5rem;
+
+    /* ─── Track-specific semantic tokens ──────────────────────────── */
+    /* Industry = electric blue */
+    --industry: 217 91% 60%;
+    --industry-muted: 217 70% 20%;
+
+    /* Academia = teal-green */
+    --academia: 162 72% 45%;
+    --academia-muted: 162 50% 14%;
+
+    /* ─── Font ─────────────────────────────────────────────────────── */
+    --font-inter: "Inter", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Fira Code", monospace;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-inter);
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--background));
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground));
+  }
+}
+
+/* ─── Kanban column drag-over highlight ──────────────────────────────── */
+.kanban-col-drag-over {
+  @apply ring-2 ring-primary/40 bg-primary/5 transition-all duration-150;
+}
+
+/* ─── Application card hover ─────────────────────────────────────────── */
+.app-card {
+  @apply transition-all duration-150 ease-out;
+}
+.app-card:hover {
+  @apply -translate-y-0.5 shadow-lg shadow-black/30;
+}

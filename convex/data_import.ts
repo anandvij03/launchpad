@@ -1,0 +1,192 @@
+import { mutation, action, internalQuery, internalMutation } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+
+// ---------------------------------------------------------------------------
+// Helper: Simple Levenshtein Distance for basic fuzzy matching
+// ---------------------------------------------------------------------------
+function levenshtein(a: string, b: string): number {
+  const matrix = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = 0; i <= a.length; i++) matrix[i][0] = i;
+  for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
+
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      matrix[i][j] = Math.min(
+        matrix[i - 1][j] + 1, // deletion
+        matrix[i][j - 1] + 1, // insertion
+        matrix[i - 1][j - 1] + cost // substitution
+      );
+    }
+  }
+  return matrix[a.length][b.length];
+}
+
+function isSimilar(a: string, b: string, threshold = 0.8): boolean {
+  const aLower = a.toLowerCase().trim();
+  const bLower = b.toLowerCase().trim();
+  if (aLower === bLower) return true;
+  if (aLower.includes(bLower) || bLower.includes(aLower)) return true;
+
+  const maxLen = Math.max(aLower.length, bLower.length);
+  const distance = levenshtein(aLower, bLower);
+  const similarity = 1 - distance / maxLen;
+  return similarity >= threshold;
+}
+
+// ---------------------------------------------------------------------------
+// Upsert Organization with Deduplication
+// ---------------------------------------------------------------------------
+export const upsertOrganization = mutation({
+  args: {
+    name: v.string(),
+    type: v.union(
+      v.literal("company"),
+      v.literal("university"),
+      v.literal("research_lab"),
+      v.literal("government")
+    ),
+    location: v.string(),
+    website: v.optional(v.string()),
+    qs_ranking: v.optional(v.number()),
+    metadata: v.optional(v.any()), // Raw CSV row
+  },
+  handler: async (ctx, args) => {
+    // 1. Fetch all organizations to check for matches
+    const allOrgs = await ctx.db.query("organizations").collect();
+    
+    let matchedOrg = null;
+    for (const org of allOrgs) {
+      if (isSimilar(org.name, args.name)) {
+        matchedOrg = org;
+        break;
+      }
+    }
+
+    if (matchedOrg) {
+      // Merge updates
+      const patch: any = {};
+      const changes: string[] = [];
+
+      if (args.qs_ranking && args.qs_ranking !== matchedOrg.qs_ranking) {
+        patch.qs_ranking = args.qs_ranking;
+        changes.push(`Updated QS Ranking to ${args.qs_ranking}`);
+      }
+      if (args.website && args.website !== matchedOrg.website) {
+        patch.website = args.website;
+        changes.push(`Updated website`);
+      }
+      if (args.metadata) {
+        patch.metadata = { ...(matchedOrg.metadata || {}), ...args.metadata };
+        changes.push(`Merged metadata`);
+      }
+
+      if (Object.keys(patch).length > 0) {
+        const newLog = {
+          date: Date.now(),
+          source: "Data Importer",
+          changes: changes.join(", "),
+        };
+        patch.changelog = [...(matchedOrg.changelog || []), newLog];
+        await ctx.db.patch(matchedOrg._id, patch);
+      }
+      return matchedOrg._id;
+    } else {
+      // Create new
+      return await ctx.db.insert("organizations", {
+        name: args.name,
+        type: args.type,
+        location: args.location,
+        website: args.website,
+        qs_ranking: args.qs_ranking,
+        metadata: args.metadata,
+        changelog: [
+          {
+            date: Date.now(),
+            source: "Data Importer",
+            changes: "Created organization",
+          },
+        ],
+      });
+    }
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Upsert Program with Deduplication
+// ---------------------------------------------------------------------------
+export const upsertProgram = mutation({
+  args: {
+    university_id: v.id("organizations"),
+    department: v.string(),
+    degree_type: v.union(v.literal("MS"), v.literal("PhD")),
+    funding_type: v.union(
+      v.literal("funded_assistantship"),
+      v.literal("self_funded"),
+      v.literal("mixed_unclear")
+    ),
+    application_deadline: v.number(),
+    website: v.string(),
+    tier: v.union(v.literal("reach"), v.literal("match"), v.literal("safety")),
+  },
+  handler: async (ctx, args) => {
+    // 1. Fetch programs for this org
+    const existingPrograms = await ctx.db
+      .query("programs")
+      .withIndex("by_organization", (q) => q.eq("organization_id", args.university_id))
+      .collect();
+
+    let matchedProgram = null;
+    for (const prog of existingPrograms) {
+      if (isSimilar(prog.department, args.department) && prog.degree_type === args.degree_type) {
+        matchedProgram = prog;
+        break;
+      }
+    }
+
+    if (matchedProgram) {
+      // Merge
+      const patch: any = {};
+      const changes: string[] = [];
+
+      if (args.application_deadline && args.application_deadline !== matchedProgram.application_deadline) {
+        patch.application_deadline = args.application_deadline;
+        changes.push(`Updated deadline`);
+      }
+      
+      if (Object.keys(patch).length > 0) {
+        const newLog = {
+          date: Date.now(),
+          source: "Data Importer",
+          changes: changes.join(", "),
+        };
+        patch.changelog = [...(matchedProgram.changelog || []), newLog];
+        await ctx.db.patch(matchedProgram._id, patch);
+      }
+      return matchedProgram._id;
+    } else {
+      // Create new
+      return await ctx.db.insert("programs", {
+        university: "Resolved via Org ID", // Will rely on organization lookup in UI
+        department: args.department,
+        degree_type: args.degree_type,
+        organization_id: args.university_id,
+        funding_type: args.funding_type,
+        application_deadline: args.application_deadline,
+        website: args.website,
+        tier: args.tier,
+        advisor_ids: [],
+        decision_log: [],
+        status: "under_consideration",
+        changelog: [
+          {
+            date: Date.now(),
+            source: "Data Importer",
+            changes: "Created program",
+          },
+        ],
+      });
+    }
+  },
+});

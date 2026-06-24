@@ -1,0 +1,217 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery, useMutation } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { Dialog } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/form";
+import { Plus } from "lucide-react";
+
+export function AddProgramDialog({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const orgs = useQuery(api.organizations.list);
+  const createOrg = useMutation(api.organizations.create);
+  const createProgram = useMutation(api.programs.create);
+
+  const [formData, setFormData] = useState({
+    universityName: "",
+    orgId: "", // if selecting existing
+    programName: "",
+    department: "",
+    degree_type: "",
+    funding_type: "self_funded" as "funded_assistantship" | "self_funded" | "mixed_unclear",
+    deadline: "",
+    website: "",
+    tier: "match" as "reach" | "match" | "safety",
+  });
+
+  const [isCreatingOrg, setIsCreatingOrg] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    setIsSubmitting(true);
+    try {
+      let finalOrgId = formData.orgId;
+
+      if (isCreatingOrg || !finalOrgId) {
+        if (!formData.universityName) {
+          alert("Please enter a University Name");
+          setIsSubmitting(false);
+          return;
+        }
+        finalOrgId = await createOrg({
+          name: formData.universityName,
+          type: "university",
+          location: "Unknown", // Can be updated later
+          website: formData.website,
+        });
+      }
+
+      await createProgram({
+        university: formData.universityName || (orgs?.find(o => o._id === finalOrgId)?.name || "Unknown"),
+        program_name: formData.programName || undefined,
+        department: formData.department,
+        degree_type: formData.degree_type,
+        organization_id: finalOrgId as any,
+        funding_type: formData.funding_type,
+        application_deadline: formData.deadline ? new Date(formData.deadline).getTime() : Date.now(),
+        website: formData.website,
+        tier: formData.tier,
+      });
+
+      setOpen(false);
+      setFormData({
+        universityName: "",
+        orgId: "",
+        programName: "",
+        department: "",
+        degree_type: "MS",
+        funding_type: "self_funded",
+        deadline: "",
+        website: "",
+        tier: "match",
+      });
+    } catch (error: any) {
+      alert("Failed to add program: " + error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <div onClick={() => setOpen(true)} className="inline-block">
+        {children}
+      </div>
+      <Dialog 
+        open={open} 
+        onClose={() => setOpen(false)}
+        title="Add Program to Shortlist"
+        className="max-w-md"
+      >
+        <div className="space-y-4">
+          
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-medium">University / Organization</label>
+            {!isCreatingOrg ? (
+              <div className="flex gap-2">
+                <Select 
+                  value={formData.orgId} 
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFormData({ ...formData, orgId: val });
+                  }}
+                  className="flex-1"
+                >
+                  <option value="">Select an organization...</option>
+                  {orgs?.filter(o => o.type === "university").map(o => (
+                    <option key={o._id} value={o._id}>{o.name}</option>
+                  ))}
+                </Select>
+                <Button variant="outline" onClick={() => setIsCreatingOrg(true)}>New</Button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Input 
+                  placeholder="University Name" 
+                  value={formData.universityName}
+                  onChange={(e) => setFormData({ ...formData, universityName: e.target.value })}
+                  className="flex-1"
+                />
+                <Button variant="outline" onClick={() => setIsCreatingOrg(false)}>Cancel</Button>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="text-sm font-medium">Program Name <span className="text-muted-foreground font-normal">(Optional)</span></label>
+            <Input 
+              placeholder="e.g. Master of Science in Computer Science" 
+              value={formData.programName}
+              onChange={(e) => setFormData({ ...formData, programName: e.target.value })}
+              className="mt-1"
+            />
+          </div>
+
+          <div>
+            <label className="text-sm font-medium">Department / Field</label>
+            <Input 
+              placeholder="e.g. Aerospace Engineering" 
+              value={formData.department}
+              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+              className="mt-1"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-medium">Degree Type</label>
+              <Input 
+                placeholder="e.g. MS, PhD, MFA"
+                value={formData.degree_type}
+                onChange={(e) => setFormData({ ...formData, degree_type: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Tier</label>
+              <Select 
+                value={formData.tier}
+                onChange={(e) => setFormData({ ...formData, tier: e.target.value as any })}
+                className="w-full mt-1"
+              >
+                <option value="reach">Reach</option>
+                <option value="match">Match</option>
+                <option value="safety">Safety</option>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-medium">Funding Type</label>
+              <Select 
+                value={formData.funding_type}
+                onChange={(e) => setFormData({ ...formData, funding_type: e.target.value as any })}
+                className="w-full mt-1"
+              >
+                <option value="self_funded">Self Funded</option>
+                <option value="funded_assistantship">Assistantship / Funded</option>
+                <option value="mixed_unclear">Mixed / Unclear</option>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium">Deadline</label>
+              <Input 
+                type="date"
+                value={formData.deadline}
+                onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium">Program Website</label>
+            <Input 
+              type="url"
+              placeholder="https://..." 
+              value={formData.website}
+              onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+              className="mt-1"
+            />
+          </div>
+
+        </div>
+        <div className="flex justify-end gap-2 mt-6">
+          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={isSubmitting}>
+            {isSubmitting ? "Adding..." : "Add Program"}
+          </Button>
+        </div>
+      </Dialog>
+    </>
+  );
+}

@@ -1,0 +1,196 @@
+import { query, mutation } from "./_generated/server";
+import { v } from "convex/values";
+
+// ─── List opportunities (filtered by status) ──────────────────────────
+export const list = query({
+  args: {
+    status: v.optional(
+      v.union(
+        v.literal("draft"),
+        v.literal("active"),
+        v.literal("archived"),
+      ),
+    ),
+  },
+  handler: async (ctx, { status }) => {
+    if (status) {
+      return await ctx.db
+        .query("opportunities")
+        .withIndex("by_status", (q) => q.eq("status", status))
+        .order("desc")
+        .collect();
+    }
+    return await ctx.db.query("opportunities").order("desc").collect();
+  },
+});
+
+// ─── Get single opportunity ────────────────────────────────────────────
+export const get = query({
+  args: { id: v.id("opportunities") },
+  handler: async (ctx, { id }) => {
+    return await ctx.db.get(id);
+  },
+});
+
+// ─── List opportunities with joined org name ───────────────────────────
+export const listWithOrg = query({
+  args: {
+    status: v.optional(
+      v.union(
+        v.literal("draft"),
+        v.literal("active"),
+        v.literal("archived"),
+      ),
+    ),
+  },
+  handler: async (ctx, { status }) => {
+    let opps;
+    if (status) {
+      opps = await ctx.db
+        .query("opportunities")
+        .withIndex("by_status", (q) => q.eq("status", status))
+        .order("desc")
+        .collect();
+    } else {
+      opps = await ctx.db.query("opportunities").order("desc").collect();
+    }
+
+    return await Promise.all(
+      opps.map(async (opp) => {
+        const org = await ctx.db.get(opp.organization_id);
+        return { ...opp, organization: org };
+      }),
+    );
+  },
+});
+
+// ─── Create opportunity ────────────────────────────────────────────────
+export const create = mutation({
+  args: {
+    title: v.string(),
+    organization_id: v.id("organizations"),
+    type: v.union(
+      v.literal("internship"),
+      v.literal("job"),
+      v.literal("capstone"),
+      v.literal("undergrad_thesis"),
+    ),
+    source: v.union(
+      v.literal("career_page"),
+      v.literal("linkedin"),
+      v.literal("professor_outreach"),
+      v.literal("iaeste_daad_program"),
+      v.literal("cold_email"),
+      v.literal("manual_other"),
+    ),
+    posted_date: v.optional(v.number()),
+    application_deadline: v.optional(v.number()),
+    jd_text: v.string(),
+    ingestion_method: v.union(
+      v.literal("manual_paste"),
+      v.literal("screenshot_vision_api"),
+      v.literal("pdf_vision_api"),
+      v.literal("scraped"),
+    ),
+    primary_contact_id: v.optional(v.id("persons")),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("opportunities", {
+      ...args,
+      status: "draft", // always starts as draft per doc 02
+    });
+  },
+});
+
+// ─── Accept draft → active (and create linked Application) ────────────
+export const acceptDraft = mutation({
+  args: { id: v.id("opportunities") },
+  handler: async (ctx, { id }) => {
+    const opp = await ctx.db.get(id);
+    if (!opp) throw new Error("Opportunity not found");
+    if (opp.status !== "draft") throw new Error("Opportunity is not a draft");
+
+    // Create the Application record
+    const applicationId = await ctx.db.insert("applications", {
+      opportunity_id: id,
+      status: "preparing_materials",
+      document_ids: [],
+      outreach_log: [],
+    });
+
+    // Mark opportunity active and link application
+    await ctx.db.patch(id, {
+      status: "active",
+      application_id: applicationId,
+    });
+
+    return applicationId;
+  },
+});
+
+// ─── Discard draft → archived ──────────────────────────────────────────
+export const discardDraft = mutation({
+  args: { id: v.id("opportunities") },
+  handler: async (ctx, { id }) => {
+    await ctx.db.patch(id, { status: "archived" });
+  },
+});
+
+// ─── Archive an active opportunity ────────────────────────────────────
+export const archive = mutation({
+  args: { id: v.id("opportunities") },
+  handler: async (ctx, { id }) => {
+    await ctx.db.patch(id, { status: "archived" });
+  },
+});
+
+// ─── Update opportunity fields ─────────────────────────────────────────
+export const update = mutation({
+  args: {
+    id: v.id("opportunities"),
+    title: v.optional(v.string()),
+    type: v.optional(
+      v.union(
+        v.literal("internship"),
+        v.literal("job"),
+        v.literal("capstone"),
+        v.literal("undergrad_thesis"),
+      ),
+    ),
+    source: v.optional(
+      v.union(
+        v.literal("career_page"),
+        v.literal("linkedin"),
+        v.literal("professor_outreach"),
+        v.literal("iaeste_daad_program"),
+        v.literal("cold_email"),
+        v.literal("manual_other"),
+      ),
+    ),
+    application_deadline: v.optional(v.number()),
+    jd_text: v.optional(v.string()),
+    primary_contact_id: v.optional(v.id("persons")),
+  },
+  handler: async (ctx, { id, ...fields }) => {
+    const patch = Object.fromEntries(
+      Object.entries(fields).filter(([, v]) => v !== undefined),
+    );
+    await ctx.db.patch(id, patch);
+  },
+});
+
+// ─── Delete opportunity ────────────────────────────────────────────────
+export const remove = mutation({
+  args: { id: v.id("opportunities") },
+  handler: async (ctx, { id }) => {
+    const opp = await ctx.db.get(id);
+    if (!opp) throw new Error("Opportunity not found");
+    
+    // Check if it has an application linked
+    if (opp.application_id) {
+      await ctx.db.delete(opp.application_id);
+    }
+    
+    await ctx.db.delete(id);
+  },
+});

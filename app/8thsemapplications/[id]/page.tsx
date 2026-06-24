@@ -1,0 +1,353 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery, useMutation, useAction } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { Id } from "@/convex/_generated/dataModel";
+import { useParams, useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft, Building, Calendar, Mail, FileText, CheckSquare, Edit, Trash2 } from "lucide-react";
+import { DocumentManager } from "@/components/documents/DocumentManager";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { formatDate } from "@/lib/utils";
+
+export default function ApplicationDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const appId = params.id as Id<"applications">;
+  
+  const appDetails = useQuery(api.applications.getWithDetails, { id: appId });
+  const updateOpp = useMutation(api.opportunities.update);
+  const updateOrg = useMutation(api.organizations.update);
+  const calculateScore = useAction(api.ai.scoreFit);
+  const deleteApp = useMutation(api.applications.remove);
+  
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState<any>({});
+  const [isScoring, setIsScoring] = useState(false);
+
+  const handleScoreFit = async () => {
+    if (!appDetails?.opportunity) return;
+    setIsScoring(true);
+    try {
+      await calculateScore({
+        textToScore: appDetails.opportunity.jd_text,
+        opportunityId: appDetails.opportunity._id,
+      });
+    } catch (e: any) {
+      alert(e.message || "Failed to calculate score.");
+    } finally {
+      setIsScoring(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (confirm("Are you sure you want to delete this application and its associated opportunity? This action cannot be undone.")) {
+      await deleteApp({ id: appId });
+      router.push('/8thsemapplications');
+    }
+  };
+
+  const handleSave = async () => {
+    if (!appDetails?.opportunity) return;
+    
+    // Update opportunity
+    const oppFields: any = {};
+    if (editForm.title !== undefined) oppFields.title = editForm.title;
+    if (editForm.jd_text !== undefined) oppFields.jd_text = editForm.jd_text;
+    if (editForm.application_deadline !== undefined) oppFields.application_deadline = editForm.application_deadline;
+    
+    if (Object.keys(oppFields).length > 0) {
+      await updateOpp({ id: appDetails.opportunity._id, ...oppFields });
+    }
+
+    // Update organization
+    if (appDetails.organization) {
+      const orgFields: any = {};
+      if (editForm.orgName !== undefined) orgFields.name = editForm.orgName;
+      if (editForm.orgType !== undefined) orgFields.type = editForm.orgType;
+      if (editForm.orgLocation !== undefined) orgFields.location = editForm.orgLocation;
+      if (editForm.orgWebsite !== undefined) orgFields.website = editForm.orgWebsite;
+      if (editForm.orgQsRanking !== undefined) orgFields.qs_ranking = editForm.orgQsRanking;
+
+      if (Object.keys(orgFields).length > 0) {
+        await updateOrg({ id: appDetails.organization._id, ...orgFields });
+      }
+    }
+
+    setIsEditing(false);
+  };
+
+  if (appDetails === undefined) return <div className="p-8">Loading...</div>;
+  if (appDetails === null) return <div className="p-8">Application not found.</div>;
+
+  const { opportunity, organization } = appDetails;
+
+  return (
+    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+      <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => router.push('/8thsemapplications')}>
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight">{opportunity?.title || "Untitled Role"}</h1>
+            <p className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
+              <Building className="h-4 w-4" />
+              {organization?.name || "Unknown Org"}
+              <span className="text-border mx-2">|</span>
+              <span className="capitalize">{appDetails.status.replace(/_/g, " ")}</span>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="destructive" size="sm" onClick={handleDelete}>
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto p-6 max-w-5xl mx-auto w-full grid grid-cols-3 gap-6">
+        <div className="col-span-2 flex flex-col gap-6">
+          <section className="bg-card border border-border/50 rounded-xl p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <FileText className="h-5 w-5 text-industry" />
+                Notes & Details
+              </h2>
+              <Button variant="ghost" size="sm" onClick={() => setIsEditing(!isEditing)}>
+                <Edit className="h-4 w-4 mr-2" />
+                {isEditing ? "Cancel" : "Edit Details"}
+              </Button>
+            </div>
+            
+            {isEditing ? (
+              <div className="space-y-4">
+                <div>
+                  <label className="text-sm font-medium">Opportunity Title</label>
+                  <Input 
+                    className="mt-1"
+                    value={editForm.title ?? opportunity?.title ?? ""} 
+                    onChange={e => setEditForm({ ...editForm, title: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Job Description / Notes</label>
+                  <Textarea 
+                    className="min-h-[200px] mt-1" 
+                    value={editForm.jd_text ?? opportunity?.jd_text ?? ""} 
+                    onChange={e => setEditForm({ ...editForm, jd_text: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Application Deadline</label>
+                  <Input 
+                    type="date" 
+                    className="mt-1"
+                    value={
+                      editForm.application_deadline 
+                        ? new Date(editForm.application_deadline).toISOString().split('T')[0]
+                        : opportunity?.application_deadline 
+                          ? new Date(opportunity.application_deadline).toISOString().split('T')[0]
+                          : ""
+                    }
+                    onChange={e => setEditForm({ ...editForm, application_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                  />
+                </div>
+                <div className="flex justify-end pt-2">
+                  <Button onClick={handleSave}>Save Changes</Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="text-sm text-muted-foreground whitespace-pre-wrap">
+                  {opportunity?.jd_text || "No notes provided."}
+                </div>
+                
+                {opportunity?.application_deadline && (
+                  <div className="mt-4 flex items-center gap-2 text-sm">
+                    <Calendar className="h-4 w-4 text-primary" />
+                    Deadline: {formatDate(opportunity.application_deadline)}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Organization Metadata Box */}
+            <div className="mt-6 bg-muted/30 p-4 rounded-md border border-border/50">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <Building className="h-4 w-4 text-muted-foreground" />
+                  Organization Details
+                </h3>
+              </div>
+              
+              {isEditing ? (
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium">Organization Name</label>
+                    <Input 
+                      className="mt-1"
+                      value={editForm.orgName ?? organization?.name ?? ""} 
+                      onChange={e => setEditForm({ ...editForm, orgName: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm font-medium">Type</label>
+                      <select 
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors mt-1"
+                        value={editForm.orgType ?? organization?.type ?? "company"} 
+                        onChange={e => setEditForm({ ...editForm, orgType: e.target.value })}
+                      >
+                        <option value="company">Company</option>
+                        <option value="university">University</option>
+                        <option value="research_lab">Research Lab</option>
+                        <option value="government">Government</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Location</label>
+                      <Input 
+                        className="mt-1"
+                        value={editForm.orgLocation ?? organization?.location ?? ""} 
+                        onChange={e => setEditForm({ ...editForm, orgLocation: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-sm font-medium">Website</label>
+                      <Input 
+                        type="url"
+                        className="mt-1"
+                        value={editForm.orgWebsite ?? organization?.website ?? ""} 
+                        onChange={e => setEditForm({ ...editForm, orgWebsite: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">QS Ranking (Optional)</label>
+                      <Input 
+                        type="number"
+                        className="mt-1"
+                        value={editForm.orgQsRanking ?? organization?.qs_ranking ?? ""} 
+                        onChange={e => setEditForm({ ...editForm, orgQsRanking: e.target.value ? parseInt(e.target.value) : undefined })}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-y-2 text-sm">
+                  <div><span className="text-muted-foreground">Type:</span> <span className="capitalize">{organization?.type}</span></div>
+                  <div><span className="text-muted-foreground">Location:</span> {organization?.location}</div>
+                  {organization?.qs_ranking && (
+                    <div><span className="text-muted-foreground">QS Ranking:</span> #{organization?.qs_ranking}</div>
+                  )}
+                  {organization?.website && (
+                    <div className="col-span-2">
+                      <span className="text-muted-foreground">Website:</span>{" "}
+                      <a href={organization?.website} target="_blank" className="text-primary hover:underline">{organization?.website}</a>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* AI Fit Score Box */}
+            <div className="mt-4 flex items-center justify-between bg-muted/30 p-4 rounded-md border border-border/50">
+              <div>
+                <h3 className="font-semibold flex items-center gap-2">
+                  AI Fit Score
+                  {opportunity?.fit_score !== undefined && (
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${opportunity.fit_score >= 80 ? 'bg-green-100 text-green-800' : opportunity.fit_score >= 50 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>
+                      {opportunity.fit_score}/100
+                    </span>
+                  )}
+                </h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {opportunity?.fit_score === undefined && "Not scored yet."}
+                </p>
+                {opportunity?.fit_rationale && (
+                  <p className="text-sm mt-2 italic border-l-2 pl-2 border-primary/50">
+                    "{opportunity.fit_rationale}"
+                  </p>
+                )}
+              </div>
+              <Button variant="secondary" onClick={handleScoreFit} disabled={isScoring}>
+                {isScoring ? "Scoring..." : "Calculate Fit"}
+              </Button>
+            </div>
+          </section>
+
+          <section className="bg-card border border-border/50 rounded-xl p-6">
+            <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
+              <CheckSquare className="h-5 w-5 text-industry" />
+              Checklist & Things To Do
+            </h2>
+            <div className="text-sm text-muted-foreground">
+              {appDetails.checklist && appDetails.checklist.length > 0 ? (
+                <ul className="space-y-2">
+                  {appDetails.checklist.map((item, i) => (
+                    <li key={i} className="flex items-center gap-2">
+                      <input type="checkbox" checked={item.done} readOnly />
+                      <span>{item.label}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No checklist items yet. (Feature scaffolding)</p>
+              )}
+            </div>
+          </section>
+
+          <section className="bg-card border border-border/50 rounded-xl p-6">
+            <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
+              <Mail className="h-5 w-5 text-industry" />
+              Outreach & Mails
+            </h2>
+            <div className="text-sm text-muted-foreground">
+              {appDetails.outreach_log.length > 0 ? (
+                <div className="space-y-4">
+                  {appDetails.outreach_log.map((log, i) => (
+                    <div key={i} className="border-l-2 border-border pl-4">
+                      <p className="font-medium">{formatDate(log.date)} - {log.channel}</p>
+                      <p className="text-muted-foreground mt-1">{log.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p>No outreach logged.</p>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <div className="col-span-1 flex flex-col gap-6">
+          <section className="bg-card border border-border/50 rounded-xl p-6">
+            <h2 className="text-lg font-semibold mb-4">Application Documents</h2>
+            <DocumentManager targetType="opportunity" targetId={opportunity?._id} />
+          </section>
+          
+          <section className="bg-card border border-border/50 rounded-xl p-6">
+            <h2 className="text-lg font-semibold mb-4">Recommendations (LORs)</h2>
+            <div className="text-sm text-muted-foreground">
+              {appDetails.lor_status && appDetails.lor_status.length > 0 ? (
+                <ul className="space-y-2">
+                  {appDetails.lor_status.map((lor, i) => (
+                    <li key={i}>
+                      <span className="font-medium">{lor.recommender_id}</span>: {lor.status}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No recommendations tracked for this application.</p>
+              )}
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

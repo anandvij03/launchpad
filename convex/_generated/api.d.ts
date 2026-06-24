@@ -1,0 +1,79 @@
+/* eslint-disable */
+/**
+ * Generated `api` utility.
+ *
+ * THIS CODE IS AUTOMATICALLY GENERATED.
+ *
+ * To regenerate, run `npx convex dev`.
+ * @module
+ */
+
+import type * as academia from "../academia.js";
+import type * as ai from "../ai.js";
+import type * as applications from "../applications.js";
+import type * as crons from "../crons.js";
+import type * as data_import from "../data_import.js";
+import type * as deadline_events from "../deadline_events.js";
+import type * as documents from "../documents.js";
+import type * as gradApplications from "../gradApplications.js";
+import type * as http from "../http.js";
+import type * as ingestion from "../ingestion.js";
+import type * as opportunities from "../opportunities.js";
+import type * as organizations from "../organizations.js";
+import type * as persons from "../persons.js";
+import type * as programs from "../programs.js";
+import type * as seed from "../seed.js";
+import type * as testPreps from "../testPreps.js";
+
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
+declare const fullApi: ApiFromModules<{
+  academia: typeof academia;
+  ai: typeof ai;
+  applications: typeof applications;
+  crons: typeof crons;
+  data_import: typeof data_import;
+  deadline_events: typeof deadline_events;
+  documents: typeof documents;
+  gradApplications: typeof gradApplications;
+  http: typeof http;
+  ingestion: typeof ingestion;
+  opportunities: typeof opportunities;
+  organizations: typeof organizations;
+  persons: typeof persons;
+  programs: typeof programs;
+  seed: typeof seed;
+  testPreps: typeof testPreps;
+}>;
+
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
+export declare const api: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "public">
+>;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
+export declare const internal: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "internal">
+>;
+
+export declare const components: {};
