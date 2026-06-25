@@ -86,22 +86,22 @@ export default function ApplicationDetailPage() {
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
-      <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
+      <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.push('/8thsemapplications')}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
             <h1 className="text-xl font-bold tracking-tight">{opportunity?.title || "Untitled Role"}</h1>
-            <p className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
-              <Building className="h-4 w-4" />
-              {organization?.name || "Unknown Org"}
-              <span className="text-border mx-2">|</span>
-              <span className="capitalize">{appDetails.status.replace(/_/g, " ")}</span>
+            <p className="text-sm text-muted-foreground flex items-center gap-2 mt-1 flex-wrap">
+              <Building className="h-4 w-4 shrink-0" />
+              <span className="truncate max-w-[150px] sm:max-w-none">{organization?.name || "Unknown Org"}</span>
+              <span className="text-border mx-1">|</span>
+              <span className="capitalize whitespace-nowrap">{appDetails.status.replace(/_/g, " ")}</span>
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-start sm:self-auto">
           <Button variant="destructive" size="sm" onClick={handleDelete}>
             <Trash2 className="h-4 w-4 mr-2" />
             Delete
@@ -109,9 +109,9 @@ export default function ApplicationDetailPage() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-6 max-w-5xl mx-auto w-full grid grid-cols-3 gap-6">
-        <div className="col-span-2 flex flex-col gap-6">
-          <section className="bg-card border border-border/50 rounded-xl p-6">
+      <main className="flex-1 overflow-y-auto p-4 md:p-6 max-w-5xl mx-auto w-full grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="col-span-1 md:col-span-2 flex flex-col gap-6">
+          <section className="bg-card border border-border/50 rounded-xl p-4 md:p-6">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-semibold flex items-center gap-2">
                 <FileText className="h-5 w-5 text-industry" />

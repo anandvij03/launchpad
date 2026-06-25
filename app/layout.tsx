@@ -30,9 +30,9 @@ export default function RootLayout({
       </head>
       <body>
         <ConvexClientProvider>
-          <div className="flex h-screen bg-background">
+          <div className="flex flex-col md:flex-row h-screen bg-background">
             <Sidebar />
-            <main className="flex-1 min-w-0 overflow-hidden">
+            <main className="flex-1 min-w-0 overflow-hidden flex flex-col">
               {children}
             </main>
           </div>

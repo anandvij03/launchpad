@@ -35,7 +35,7 @@ export function RequirementsOverviewCard() {
         </div>
       </CardHeader>
       
-      <CardContent className="pt-4 flex items-center justify-start gap-12">
+      <CardContent className="pt-4 flex flex-wrap items-center justify-start gap-6 md:gap-12">
         {stats === undefined ? (
           <div className="text-sm text-muted-foreground animate-pulse py-2">Loading stats...</div>
         ) : (

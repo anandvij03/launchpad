@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ import {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const nav = [
     { name: "Today", href: "/", icon: Calendar, color: "text-primary" },
@@ -28,20 +30,30 @@ export function Sidebar() {
     { name: "Settings", href: "/settings", icon: Settings, color: "text-foreground" },
   ];
 
-  return (
-    <div className="w-64 border-r border-border/50 bg-card flex flex-col">
-      <div className="p-6 border-b border-border/50">
-        <h1 className="text-xl font-bold tracking-tight">LAUNCHPAD</h1>
-        <p className="text-xs text-muted-foreground mt-1">Two-track career CRM</p>
+  const SidebarContent = () => (
+    <>
+      <div className="p-6 border-b border-border/50 flex justify-between items-center">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">LAUNCHPAD</h1>
+          <p className="text-xs text-muted-foreground mt-1">Two-track career CRM</p>
+        </div>
+        {/* Close button for mobile only */}
+        <button 
+          className="md:hidden p-2 -mr-2 text-muted-foreground hover:text-foreground"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <X className="h-5 w-5" />
+        </button>
       </div>
-      <nav className="p-4 flex-1 flex flex-col gap-2">
+      <nav className="p-4 flex-1 flex flex-col gap-2 overflow-y-auto">
         {nav.map((item) => {
-          const isActive = pathname.startsWith(item.href);
+          const isActive = pathname.startsWith(item.href) && (item.href !== "/" || pathname === "/");
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
+              onClick={() => setMobileMenuOpen(false)}
               className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
                 isActive 
@@ -55,6 +67,39 @@ export function Sidebar() {
           );
         })}
       </nav>
-    </div>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile Top Bar */}
+      <div className="md:hidden flex items-center justify-between p-4 border-b border-border/50 bg-card">
+        <div className="flex items-center gap-3">
+          <button 
+            className="p-1 -ml-1 text-foreground"
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            <Menu className="h-6 w-6" />
+          </button>
+          <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>
+        </div>
+      </div>
+
+      {/* Mobile Drawer Overlay */}
+      {mobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-background/80 backdrop-blur-sm z-40 md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Sidebar (Desktop fixed, Mobile sliding drawer) */}
+      <div className={cn(
+        "fixed inset-y-0 left-0 z-50 w-64 bg-card border-r border-border/50 flex flex-col transition-transform duration-200 ease-in-out md:static md:translate-x-0",
+        mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+      )}>
+        <SidebarContent />
+      </div>
+    </>
   );
 }

@@ -128,16 +128,16 @@ export default function ProgramDetailPage() {
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
-      <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => router.push('/academia')}>
+      <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => router.push('/academia')} className="shrink-0">
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight flex flex-wrap items-center gap-2">
               {programDetails.university}
               <span className={cn(
-                "px-2 py-0.5 rounded-full text-[10px] uppercase font-bold",
+                "px-2 py-0.5 rounded-full text-[10px] uppercase font-bold shrink-0",
                 programDetails.degree_type === "PhD" ? "bg-academia/20 text-academia" : "bg-primary/20 text-primary"
               )}>
                 {programDetails.degree_type}
@@ -148,14 +148,14 @@ export default function ProgramDetailPage() {
                 {programDetails.program_name}
               </p>
             )}
-            <p className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
-              <BookOpen className="h-4 w-4" />
-              {programDetails.department}
+            <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-2 mt-1">
+              <BookOpen className="h-4 w-4 shrink-0" />
+              <span className="truncate max-w-[200px] sm:max-w-none">{programDetails.department}</span>
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="flex flex-col items-end">
+        <div className="flex items-center gap-4 self-start sm:self-auto ml-14 sm:ml-0">
+          <div className="flex flex-col items-start sm:items-end">
             <span className="text-xs text-muted-foreground uppercase font-bold tracking-wider">Tier</span>
             <Select 
               value={programDetails.tier} 
@@ -174,7 +174,7 @@ export default function ProgramDetailPage() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-6 max-w-6xl mx-auto w-full grid grid-cols-1 md:grid-cols-3 gap-6">
+      <main className="flex-1 overflow-y-auto p-4 md:p-6 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* Left Column */}
         <div className="md:col-span-2 flex flex-col gap-6">
