@@ -20,6 +20,8 @@ export default function ProgramDetailPage() {
   const createGradApp = useMutation(api.gradApplications.create);
   const updateTier = useMutation(api.programs.updateTier);
   const addDecisionLogEntry = useMutation(api.programs.addDecisionLogEntry);
+  const editDecisionLogEntry = useMutation(api.programs.editDecisionLogEntry);
+  const deleteDecisionLogEntry = useMutation(api.programs.deleteDecisionLogEntry);
   const updateProgram = useMutation(api.programs.update);
   const removeProgram = useMutation(api.programs.remove);
   const updateRequirements = useMutation(api.programs.updateRequirements);
@@ -27,6 +29,9 @@ export default function ProgramDetailPage() {
 
   const [newLogAction, setNewLogAction] = useState<"note" | "tier_changed" | "added" | "dropped">("note");
   const [newLogReason, setNewLogReason] = useState("");
+  const [editingLogIndex, setEditingLogIndex] = useState<number | null>(null);
+  const [editLogAction, setEditLogAction] = useState<"note" | "tier_changed" | "added" | "dropped">("note");
+  const [editLogReason, setEditLogReason] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   
   // Checklist state (cloned from DB when editing/viewing)
@@ -36,6 +41,7 @@ export default function ProgramDetailPage() {
     program_name: string;
     department: string;
     degree_type: string;
+    preference_rank: number;
     funding_type: "funded_assistantship" | "self_funded" | "mixed_unclear";
     application_deadline: number;
     application_opening_date?: number;
@@ -97,6 +103,7 @@ export default function ProgramDetailPage() {
     if (editForm.program_name !== undefined) progFields.program_name = editForm.program_name;
     if (editForm.department !== undefined) progFields.department = editForm.department;
     if (editForm.degree_type !== undefined) progFields.degree_type = editForm.degree_type;
+    if (editForm.preference_rank !== undefined) progFields.preference_rank = editForm.preference_rank;
     if (editForm.funding_type !== undefined) progFields.funding_type = editForm.funding_type;
     if (editForm.application_deadline !== undefined) progFields.application_deadline = editForm.application_deadline;
     if (editForm.application_opening_date !== undefined) progFields.application_opening_date = editForm.application_opening_date;
@@ -198,6 +205,7 @@ export default function ProgramDetailPage() {
                 <div className="flex gap-2 items-center">
                   <Button variant="outline" size="sm" onClick={() => {
                     setEditForm({
+                      preference_rank: programDetails.preference_rank,
                       requirements: programDetails.requirements ?? {
                         gre_required: "no",
                         toefl_required: "no",
@@ -258,6 +266,16 @@ export default function ProgramDetailPage() {
                         <option value="self_funded">Self Funded</option>
                         <option value="mixed_unclear">Mixed / Unclear</option>
                       </Select>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Preference Rank</label>
+                      <Input 
+                        type="number"
+                        min="1"
+                        className="mt-1"
+                        value={editForm.preference_rank ?? programDetails.preference_rank ?? ""} 
+                        onChange={e => setEditForm({ ...editForm, preference_rank: e.target.value ? parseInt(e.target.value) : undefined })}
+                      />
                     </div>
                     <div>
                       <label className="text-sm font-medium flex items-center gap-2">
@@ -517,6 +535,10 @@ export default function ProgramDetailPage() {
                   {organization?.qs_ranking ? `#${organization.qs_ranking}` : "Not ranked"}
                 </div>
                 <div>
+                  <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Preference Rank</span> 
+                  {programDetails.preference_rank || "Not ranked"}
+                </div>
+                <div>
                   <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Funding Type</span> 
                   <span className="capitalize">{programDetails.funding_type.replace("_", " ")}</span>
                 </div>
@@ -773,13 +795,55 @@ export default function ProgramDetailPage() {
             </h2>
             <div className="flex-1 overflow-y-auto mb-4 space-y-4">
               {decision_log.map((log, i) => (
-                <div key={i} className="border-l-2 border-primary/20 pl-3 pb-2 relative">
+                <div key={i} className="border-l-2 border-primary/20 pl-3 pb-2 relative group">
                   <div className="absolute -left-[5px] top-1.5 w-2 h-2 rounded-full bg-academia"></div>
-                  <div className="text-xs text-muted-foreground flex justify-between">
-                    <span className="uppercase font-bold tracking-wider">{log.action.replace("_", " ")}</span>
-                    <span>{formatDate(log.date)}</span>
-                  </div>
-                  <div className="text-sm mt-1">{log.reason}</div>
+                  {editingLogIndex === i ? (
+                    <div className="flex flex-col gap-2 mt-1">
+                      <Select 
+                        value={editLogAction} 
+                        onChange={(e) => setEditLogAction(e.target.value as any)}
+                        className="h-8 text-xs bg-secondary/50 border-border/50"
+                      >
+                        <option value="note">Add Note</option>
+                        <option value="tier_changed">Tier Changed</option>
+                        <option value="dropped">Dropped from Shortlist</option>
+                      </Select>
+                      <Input 
+                        value={editLogReason}
+                        onChange={(e) => setEditLogReason(e.target.value)}
+                        className="text-sm h-8"
+                      />
+                      <div className="flex gap-2 justify-end">
+                        <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setEditingLogIndex(null)}>Cancel</Button>
+                        <Button size="sm" className="h-6 text-xs px-2" onClick={async () => {
+                          if (editLogReason.trim()) {
+                            await editDecisionLogEntry({ id: programId, logIndex: i, action: editLogAction, reason: editLogReason.trim() });
+                            setEditingLogIndex(null);
+                          }
+                        }}>Save</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="text-xs text-muted-foreground flex justify-between">
+                        <span className="uppercase font-bold tracking-wider">{log.action.replace("_", " ")}</span>
+                        <div className="flex items-center gap-2">
+                          <span>{formatDate(log.date)}</span>
+                          <button onClick={() => {
+                            setEditingLogIndex(i);
+                            setEditLogAction(log.action as any);
+                            setEditLogReason(log.reason);
+                          }} className="text-xs text-primary hover:underline opacity-0 group-hover:opacity-100 transition-opacity">Edit</button>
+                          <button onClick={async () => {
+                            if (window.confirm("Delete this log entry?")) {
+                              await deleteDecisionLogEntry({ id: programId, logIndex: i });
+                            }
+                          }} className="text-xs text-red-500 hover:underline opacity-0 group-hover:opacity-100 transition-opacity">Delete</button>
+                        </div>
+                      </div>
+                      <div className="text-sm mt-1">{log.reason}</div>
+                    </>
+                  )}
                 </div>
               ))}
             </div>

@@ -51,6 +51,7 @@ export const create = mutation({
     degree_type: v.string(),
     organization_id: v.id("organizations"),
     ranking_note: v.optional(v.string()),
+    preference_rank: v.optional(v.number()),
     funding_type: v.union(
       v.literal("funded_assistantship"),
       v.literal("self_funded"),
@@ -114,6 +115,7 @@ export const update = mutation({
     application_deadline: v.optional(v.number()),
     application_opening_date: v.optional(v.number()),
     rolling_admissions: v.optional(v.boolean()),
+    preference_rank: v.optional(v.number()),
     website: v.optional(v.string()),
     requirements: v.optional(v.object({
       gre_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
@@ -199,5 +201,44 @@ export const remove = mutation({
     }
     // Delete the program
     await ctx.db.delete(id);
+  },
+});
+
+// ─── Edit decision log entry ───────────────────────────────────────────
+export const editDecisionLogEntry = mutation({
+  args: {
+    id: v.id("programs"),
+    logIndex: v.number(),
+    action: v.union(
+      v.literal("added"),
+      v.literal("tier_changed"),
+      v.literal("dropped"),
+      v.literal("note")
+    ),
+    reason: v.string(),
+  },
+  handler: async (ctx, { id, logIndex, action, reason }) => {
+    const program = await ctx.db.get(id);
+    if (!program) throw new Error("Program not found");
+    const log = [...program.decision_log];
+    if (logIndex < 0 || logIndex >= log.length) throw new Error("Invalid log index");
+    log[logIndex] = { ...log[logIndex], action, reason };
+    await ctx.db.patch(id, { decision_log: log });
+  },
+});
+
+// ─── Delete decision log entry ─────────────────────────────────────────
+export const deleteDecisionLogEntry = mutation({
+  args: {
+    id: v.id("programs"),
+    logIndex: v.number(),
+  },
+  handler: async (ctx, { id, logIndex }) => {
+    const program = await ctx.db.get(id);
+    if (!program) throw new Error("Program not found");
+    const log = [...program.decision_log];
+    if (logIndex < 0 || logIndex >= log.length) throw new Error("Invalid log index");
+    log.splice(logIndex, 1);
+    await ctx.db.patch(id, { decision_log: log });
   },
 });

@@ -5,16 +5,26 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { ExternalLink, Search } from "lucide-react";
+import { ExternalLink, Search, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { cn, formatDate } from "@/lib/utils";
+
+type SortField = "program" | "degree" | "deadline" | "tier" | "funding" | "preference";
 
 export function ProgramList() {
   const router = useRouter();
   const programs = useQuery(api.programs.listWithOrg);
+  const updateProgram = useMutation(api.programs.update);
 
   const [searchTerm, setSearchTerm] = useState("");
+  const [sortField, setSortField] = useState<SortField>("preference");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
+  const [prefModalProg, setPrefModalProg] = useState<any>(null);
+  const [tempPrefRank, setTempPrefRank] = useState<string>("");
 
   if (programs === undefined) {
     return <div className="text-sm text-muted-foreground p-4">Loading programs...</div>;
@@ -35,6 +45,41 @@ export function ProgramList() {
     (prog.organization?.location && prog.organization.location.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const sortedPrograms = [...filteredPrograms].sort((a, b) => {
+    let cmp = 0;
+    if (sortField === "preference") {
+      const aRank = a.preference_rank ?? 999999;
+      const bRank = b.preference_rank ?? 999999;
+      cmp = aRank - bRank;
+    } else if (sortField === "program") {
+      cmp = a.university.localeCompare(b.university);
+    } else if (sortField === "degree") {
+      cmp = a.degree_type.localeCompare(b.degree_type);
+    } else if (sortField === "deadline") {
+      cmp = a.application_deadline - b.application_deadline;
+    } else if (sortField === "tier") {
+      const tierRank = { "reach": 1, "match": 2, "safety": 3 };
+      cmp = tierRank[a.tier as keyof typeof tierRank] - tierRank[b.tier as keyof typeof tierRank];
+    } else if (sortField === "funding") {
+      cmp = a.funding_type.localeCompare(b.funding_type);
+    }
+    return sortDir === "asc" ? cmp : -cmp;
+  });
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir(sortDir === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDir("asc");
+    }
+  };
+
+  const SortIcon = ({ field }: { field: SortField }) => {
+    if (sortField !== field) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-20 inline" />;
+    return sortDir === "asc" ? <ArrowUp className="w-3 h-3 ml-1 inline" /> : <ArrowDown className="w-3 h-3 ml-1 inline" />;
+  };
+
   return (
     <div className="space-y-4">
       <div className="relative w-full max-w-sm">
@@ -49,60 +94,118 @@ export function ProgramList() {
       </div>
       <div className="overflow-x-auto rounded-md border border-border/50">
         <table className="w-full text-sm text-left">
-          <thead className="text-xs text-muted-foreground uppercase bg-secondary/50 border-b border-border/50">
+          <thead className="text-xs text-muted-foreground uppercase bg-secondary/50 border-b border-border/50 select-none">
             <tr>
-              <th className="px-4 py-3 font-medium">Program</th>
-              <th className="px-4 py-3 font-medium">Degree</th>
-              <th className="px-4 py-3 font-medium">Deadline</th>
-              <th className="px-4 py-3 font-medium">Tier</th>
-              <th className="px-4 py-3 font-medium">Funding</th>
+              <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("program")}>
+                <div className="flex items-center">Program <SortIcon field="program" /></div>
+              </th>
+              <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("degree")}>
+                <div className="flex items-center">Degree <SortIcon field="degree" /></div>
+              </th>
+              <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("deadline")}>
+                <div className="flex items-center">Deadline <SortIcon field="deadline" /></div>
+              </th>
+              <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("tier")}>
+                <div className="flex items-center">Tier <SortIcon field="tier" /></div>
+              </th>
+              <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("funding")}>
+                <div className="flex items-center">Funding <SortIcon field="funding" /></div>
+              </th>
+              <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors w-28" onClick={() => handleSort("preference")}>
+                <div className="flex items-center">Preference <SortIcon field="preference" /></div>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
-            {filteredPrograms.length === 0 ? (
+            {sortedPrograms.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground text-sm">
+                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground text-sm">
                   No programs match your search.
                 </td>
               </tr>
             ) : (
-              filteredPrograms.map((prog) => (
+              sortedPrograms.map((prog) => (
                 <tr key={prog._id} className="bg-card hover:bg-secondary/20 transition-colors cursor-pointer" onClick={() => router.push(`/academia/${prog._id}`)}>
                   <td className="px-4 py-3">
-                <div className="font-medium text-foreground hover:underline">{prog.university}</div>
-                {prog.program_name && (
-                  <div className="text-xs font-medium text-foreground mt-0.5">{prog.program_name}</div>
-                )}
-                <div className="text-xs text-muted-foreground mt-0.5">{prog.department}</div>
-                {prog.website && (
-                  <a href={prog.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] text-academia hover:underline mt-1">
-                    <ExternalLink className="h-3 w-3" /> Website
-                  </a>
-                )}
-              </td>
-              <td className="px-4 py-3">
-                <span className={cn(
-                  "px-2 py-0.5 rounded-full text-xs font-medium",
-                  prog.degree_type === "PhD" ? "bg-academia/20 text-academia" : "bg-primary/20 text-primary"
-                )}>
-                  {prog.degree_type}
-                </span>
-              </td>
-              <td className="px-4 py-3">
-                <span className="font-medium text-foreground">{formatDate(prog.application_deadline)}</span>
-              </td>
-              <td className="px-4 py-3">
-                <span className="font-medium capitalize">{prog.tier}</span>
-              </td>
-              <td className="px-4 py-3 text-xs text-muted-foreground capitalize">
-                {prog.funding_type.replace("_", " ")}
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </div>
+                    <div className="font-medium text-foreground hover:underline">{prog.university}</div>
+                    {prog.program_name && (
+                      <div className="text-xs font-medium text-foreground mt-0.5">{prog.program_name}</div>
+                    )}
+                    <div className="text-xs text-muted-foreground mt-0.5">{prog.department}</div>
+                    {prog.website && (
+                      <a href={prog.website} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 text-[10px] text-academia hover:underline mt-1">
+                        <ExternalLink className="h-3 w-3" /> Website
+                      </a>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={cn(
+                      "px-2 py-0.5 rounded-full text-xs font-medium",
+                      prog.degree_type === "PhD" ? "bg-academia/20 text-academia" : "bg-primary/20 text-primary"
+                    )}>
+                      {prog.degree_type}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="font-medium text-foreground">{formatDate(prog.application_deadline)}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="font-medium capitalize">{prog.tier}</span>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground capitalize">
+                    {prog.funding_type.replace("_", " ")}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div 
+                      className="inline-flex items-center justify-center px-3 py-1 bg-secondary/50 hover:bg-secondary/80 rounded-md font-medium text-foreground min-w-[2.5rem] transition-colors"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTempPrefRank(prog.preference_rank?.toString() || "");
+                        setPrefModalProg(prog);
+                      }}
+                    >
+                      {prog.preference_rank || "-"}
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Dialog 
+        open={!!prefModalProg} 
+        onClose={() => setPrefModalProg(null)}
+        title="Set Preference Rank"
+        description={`Set a numerical rank for ${prefModalProg?.university}`}
+      >
+        <div className="flex flex-col gap-4">
+          <Input 
+            type="number"
+            min="1"
+            placeholder="e.g. 1"
+            value={tempPrefRank}
+            onChange={e => setTempPrefRank(e.target.value)}
+            onKeyDown={async e => {
+              if (e.key === "Enter" && prefModalProg) {
+                await updateProgram({ id: prefModalProg._id, preference_rank: tempPrefRank ? parseInt(tempPrefRank) : undefined });
+                setPrefModalProg(null);
+              }
+            }}
+            autoFocus
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPrefModalProg(null)}>Cancel</Button>
+            <Button onClick={async () => {
+              if (prefModalProg) {
+                await updateProgram({ id: prefModalProg._id, preference_rank: tempPrefRank ? parseInt(tempPrefRank) : undefined });
+                setPrefModalProg(null);
+              }
+            }}>Save Rank</Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

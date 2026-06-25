@@ -271,6 +271,7 @@ export default defineSchema({
       v.literal("match"),
       v.literal("safety"),
     ),
+    preference_rank: v.optional(v.number()),
     fit_score: v.optional(v.number()),          // 0–100, computed (Phase 4)
     advisor_ids: v.array(v.id("persons")),      // candidate advisors — Person records
     decision_log: v.array(decisionLogEntry),
@@ -429,6 +430,21 @@ export default defineSchema({
     practice_log: v.array(practiceEntry),
   })
     .index("by_test_type", ["test_type"]),
+
+  // -------------------------------------------------------------------------
+  // Notes / Changelog
+  // -------------------------------------------------------------------------
+  notes: defineTable({
+    track: v.union(v.literal("8th_sem"), v.literal("masters")),
+    type: v.union(
+      v.literal("decision_change"),
+      v.literal("detail_altered"),
+      v.literal("general_log")
+    ),
+    content: v.string(),
+    opportunity_id: v.optional(v.id("opportunities")),
+    program_id: v.optional(v.id("programs")),
+  }).index("by_track", ["track"]),
 
   // -------------------------------------------------------------------------
   // User Settings (doc 04, Fit Scoring)

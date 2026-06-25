@@ -24,6 +24,7 @@ export function Sidebar() {
     { name: "Today", href: "/", icon: Calendar, color: "text-primary" },
     { name: "8th Sem Track", href: "/8thsemapplications", icon: Briefcase, color: "text-industry" },
     { name: "Academia Track", href: "/academia", icon: GraduationCap, color: "text-academia" },
+    { name: "Notes & Log", href: "/notes", icon: FileText, color: "text-blue-500" },
     { name: "Data", href: "/data", icon: Database, color: "text-foreground" },
     { name: "Contacts", href: "/contacts", icon: Users, color: "text-foreground" },
     { name: "Documents", href: "/documents", icon: FileText, color: "text-foreground" },

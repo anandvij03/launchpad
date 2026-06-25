@@ -25,6 +25,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     deadline: "",
     website: "",
     tier: "match" as "reach" | "match" | "safety",
+    preference_rank: "",
   });
 
   const [isCreatingOrg, setIsCreatingOrg] = useState(false);
@@ -59,6 +60,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         application_deadline: formData.deadline ? new Date(formData.deadline).getTime() : Date.now(),
         website: formData.website,
         tier: formData.tier,
+        preference_rank: formData.preference_rank ? parseInt(formData.preference_rank) : undefined,
       });
 
       setOpen(false);
@@ -72,6 +74,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         deadline: "",
         website: "",
         tier: "match",
+        preference_rank: "",
       });
     } catch (error: any) {
       alert("Failed to add program: " + error.message);
@@ -193,15 +196,28 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div>
-            <label className="text-sm font-medium">Program Website</label>
-            <Input 
-              type="url"
-              placeholder="https://..." 
-              value={formData.website}
-              onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-              className="mt-1"
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-medium">Program Website</label>
+              <Input 
+                type="url"
+                placeholder="https://..." 
+                value={formData.website}
+                onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Preference Rank</label>
+              <Input 
+                type="number"
+                min="1"
+                placeholder="e.g. 1" 
+                value={formData.preference_rank}
+                onChange={(e) => setFormData({ ...formData, preference_rank: e.target.value })}
+                className="mt-1"
+              />
+            </div>
           </div>
 
         </div>
