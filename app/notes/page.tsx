@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
+import { Id } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { cn, formatDate } from "@/lib/utils";
@@ -15,6 +16,13 @@ export default function NotesPage() {
   const notes = useQuery(api.notes.list, { 
     track: activeTab === "all" ? undefined : activeTab 
   });
+  
+  const removeNote = useMutation(api.notes.remove);
+  const updateNote = useMutation(api.notes.update);
+
+  const [editingNoteId, setEditingNoteId] = useState<Id<"notes"> | null>(null);
+  const [editContent, setEditContent] = useState("");
+  const [editType, setEditType] = useState<"decision_change" | "detail_altered" | "general_log">("general_log");
 
   const getIconForType = (type: string) => {
     switch(type) {
@@ -89,37 +97,90 @@ export default function NotesPage() {
           ) : (
             <div className="relative border-l border-border/50 ml-3 space-y-8 pb-8">
               {notes.map((note) => (
-                <div key={note._id} className="relative pl-6">
+                <div key={note._id} className="relative pl-6 group">
                   {/* Timeline dot */}
                   <div className="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full bg-border" />
                   
-                  <div className="bg-card border border-border/50 rounded-lg p-4 hover:border-border transition-colors">
-                    <div className="flex items-start justify-between gap-4 mb-2">
-                      <div className="flex items-center gap-2">
-                        {getIconForType(note.type)}
-                        <span className="font-semibold text-sm capitalize">
-                          {note.type.replace("_", " ")}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Clock className="h-3 w-3" />
-                        {formatDate(note._creationTime)}
-                      </div>
+                  <div className="bg-card border border-border/50 rounded-lg p-4 hover:border-border transition-colors relative">
+                    <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button 
+                        onClick={() => {
+                          setEditingNoteId(note._id);
+                          setEditContent(note.content);
+                          setEditType(note.type as any);
+                        }} 
+                        className="text-xs text-primary hover:underline"
+                      >
+                        Edit
+                      </button>
+                      <button 
+                        onClick={async () => {
+                          if (window.confirm("Are you sure you want to delete this note?")) {
+                            await removeNote({ id: note._id });
+                          }
+                        }} 
+                        className="text-xs text-red-500 hover:underline"
+                      >
+                        Delete
+                      </button>
                     </div>
-                    
-                    <p className="text-sm text-foreground whitespace-pre-wrap">{note.content}</p>
-                    
-                    <div className="mt-3 pt-3 border-t border-border/50 flex flex-wrap gap-2 items-center">
-                      <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border", getTrackColor(note.track))}>
-                        {getTrackIcon(note.track)}
-                        {note.track === "8th_sem" ? "8th Sem" : "Master's Track"}
-                      </span>
-                      {note.entityName && (
-                        <span className="text-xs text-muted-foreground font-medium bg-secondary px-2 py-0.5 rounded-md">
-                          Linked to: {note.entityName}
-                        </span>
-                      )}
-                    </div>
+
+                    {editingNoteId === note._id ? (
+                      <div className="space-y-3">
+                        <select 
+                          value={editType} 
+                          onChange={(e) => setEditType(e.target.value as any)}
+                          className="w-full h-8 text-sm bg-secondary/50 border border-border/50 rounded-md px-2"
+                        >
+                          <option value="general_log">General Log</option>
+                          <option value="decision_change">Decision Change</option>
+                          <option value="detail_altered">Detail Altered</option>
+                        </select>
+                        <textarea 
+                          value={editContent}
+                          onChange={(e) => setEditContent(e.target.value)}
+                          className="w-full h-24 text-sm bg-secondary/50 border border-border/50 rounded-md p-2"
+                        />
+                        <div className="flex gap-2 justify-end">
+                          <Button variant="ghost" size="sm" onClick={() => setEditingNoteId(null)}>Cancel</Button>
+                          <Button size="sm" onClick={async () => {
+                            if (editContent.trim()) {
+                              await updateNote({ id: note._id, content: editContent, type: editType });
+                              setEditingNoteId(null);
+                            }
+                          }}>Save</Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-start justify-between gap-4 mb-2 pr-16">
+                          <div className="flex items-center gap-2">
+                            {getIconForType(note.type)}
+                            <span className="font-semibold text-sm capitalize">
+                              {note.type.replace("_", " ")}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Clock className="h-3 w-3" />
+                            {formatDate(note._creationTime)}
+                          </div>
+                        </div>
+                        
+                        <p className="text-sm text-foreground whitespace-pre-wrap">{note.content}</p>
+                        
+                        <div className="mt-3 pt-3 border-t border-border/50 flex flex-wrap gap-2 items-center">
+                          <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border", getTrackColor(note.track))}>
+                            {getTrackIcon(note.track)}
+                            {note.track === "8th_sem" ? "8th Sem" : "Master's Track"}
+                          </span>
+                          {note.entityName && (
+                            <span className="text-xs text-muted-foreground font-medium bg-secondary px-2 py-0.5 rounded-md">
+                              Linked to: {note.entityName}
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}

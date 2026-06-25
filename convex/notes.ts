@@ -85,3 +85,17 @@ export const remove = mutation({
     await ctx.db.delete(args.id);
   },
 });
+
+export const update = mutation({
+  args: {
+    id: v.id("notes"),
+    content: v.string(),
+    type: v.union(v.literal("decision_change"), v.literal("detail_altered"), v.literal("general_log")),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.patch(args.id, {
+      content: args.content,
+      type: args.type,
+    });
+  },
+});
