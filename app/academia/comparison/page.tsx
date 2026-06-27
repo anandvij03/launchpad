@@ -125,7 +125,7 @@ export default function ProgramComparisonPage() {
                 ))}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
-                <td className="px-6 py-4 font-medium border-r border-border/50">Writing Sample</td>
+                <td className="px-6 py-4 font-medium border-r border-border/50">Statement of Purpose</td>
                 {programs.map(prog => (
                   <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
                     {prog.requirements?.writing_sample_required ? <Check className="h-4 w-4 text-primary mx-auto" /> : <Minus className="h-4 w-4 text-muted-foreground mx-auto" />}

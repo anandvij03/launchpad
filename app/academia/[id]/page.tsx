@@ -420,7 +420,7 @@ export default function ProgramDetailPage() {
                     </div>
                     <div>
                       <label className="text-sm font-medium flex items-center gap-2">
-                        Writing Sample
+                        Statement of Purpose
                         <input 
                           type="checkbox" 
                           className="rounded border-input text-academia focus:ring-academia"
@@ -487,6 +487,11 @@ export default function ProgramDetailPage() {
                           <option value="GBP">GBP (£)</option>
                           <option value="CAD">CAD ($)</option>
                           <option value="SEK">SEK (kr)</option>
+                          <option value="SGD">SGD (S$)</option>
+                          <option value="CNY">CNY (¥)</option>
+                          <option value="JPY">JPY (¥)</option>
+                          <option value="AUD">AUD ($)</option>
+                          <option value="INR">INR (₹)</option>
                         </Select>
                       </div>
                     </div>
@@ -517,6 +522,11 @@ export default function ProgramDetailPage() {
                           <option value="GBP">GBP (£)</option>
                           <option value="CAD">CAD ($)</option>
                           <option value="SEK">SEK (kr)</option>
+                          <option value="SGD">SGD (S$)</option>
+                          <option value="CNY">CNY (¥)</option>
+                          <option value="JPY">JPY (¥)</option>
+                          <option value="AUD">AUD ($)</option>
+                          <option value="INR">INR (₹)</option>
                         </Select>
                       </div>
                     </div>
@@ -608,7 +618,7 @@ export default function ProgramDetailPage() {
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Personal Statement <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
                       )}
                       {programDetails.requirements.writing_sample_required && (
-                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Writing Sample <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
+                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Statement of Purpose <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
                       )}
                       {programDetails.requirements.foreign_language_required && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Foreign Language <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
