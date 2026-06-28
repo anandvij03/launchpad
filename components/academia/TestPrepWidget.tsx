@@ -7,8 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
+import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export function TestPrepWidget() {
+  const programs = useQuery(api.programs.listWithOrg) || [];
+  const activePrograms = programs.filter(p => p.status !== "dropped");
   const grePrep = useQuery(api.testPreps.getByTestType, { test_type: "GRE" });
   const toeflPrep = useQuery(api.testPreps.getByTestType, { test_type: "TOEFL" });
   const ieltsPrep = useQuery(api.testPreps.getByTestType, { test_type: "IELTS" });
@@ -21,15 +24,15 @@ export function TestPrepWidget() {
         </h2>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <TestCard testType="GRE" data={grePrep} />
-        <TestCard testType="TOEFL" data={toeflPrep} />
-        <TestCard testType="IELTS" data={ieltsPrep} />
+        <TestCard testType="GRE" data={grePrep} programs={activePrograms} />
+        <TestCard testType="TOEFL" data={toeflPrep} programs={activePrograms} />
+        <TestCard testType="IELTS" data={ieltsPrep} programs={activePrograms} />
       </div>
     </div>
   );
 }
 
-function TestCard({ testType, data }: { testType: "GRE" | "TOEFL" | "IELTS", data: any }) {
+function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "IELTS", data: any, programs: any[] }) {
   const saveTestPrep = useMutation(api.testPreps.saveTestPrep);
   const [isEditing, setIsEditing] = useState(false);
   const [targetDate, setTargetDate] = useState(data?.target_date ? new Date(data.target_date).toISOString().split('T')[0] : "");
@@ -45,10 +48,43 @@ function TestCard({ testType, data }: { testType: "GRE" | "TOEFL" | "IELTS", dat
     setIsEditing(false);
   };
 
+  const requiringPrograms = programs.filter(p => {
+    if (testType === "GRE") {
+      return p.requirements?.gre_required === "yes" || p.requirements?.gre_required === true;
+    } else {
+      // TOEFL and IELTS fall under English tests
+      return p.requirements?.toefl_required === "yes" || p.requirements?.toefl_required === true;
+    }
+  });
+
   return (
     <div className="border border-border/50 rounded-lg p-4 bg-background">
       <div className="flex justify-between items-center mb-3">
-        <h3 className="font-semibold text-academia">{testType}</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-semibold text-academia">{testType}</h3>
+          {requiringPrograms.length > 0 && (
+            <Dialog>
+              <DialogTrigger asChild>
+                <button className="text-[10px] bg-academia/10 text-academia px-2 py-0.5 rounded-full hover:bg-academia/20 transition-colors">
+                  {requiringPrograms.length} required
+                </button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                  <DialogTitle>Programs Requiring {testType}</DialogTitle>
+                </DialogHeader>
+                <div className="mt-4 flex flex-col gap-2 max-h-[300px] overflow-y-auto">
+                  {requiringPrograms.map(p => (
+                    <div key={p._id} className="text-sm p-2 bg-secondary/10 rounded-md border border-border/50">
+                      <p className="font-medium">{p.university}</p>
+                      {p.program_name && <p className="text-xs text-muted-foreground">{p.program_name}</p>}
+                    </div>
+                  ))}
+                </div>
+              </DialogContent>
+            </Dialog>
+          )}
+        </div>
         {!isEditing && (
           <Button variant="ghost" size="sm" onClick={() => {
             setTargetDate(data?.target_date ? new Date(data.target_date).toISOString().split('T')[0] : "");
