@@ -2,11 +2,14 @@
 
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Mail, Linkedin, User, Building } from "lucide-react";
+import { Mail, Linkedin, User, Building, Edit2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EditContactDialog } from "./EditContactDialog";
+import { useState } from "react";
 
 export function ContactsList() {
   const persons = useQuery(api.persons.listWithOrg);
+  const [editingContact, setEditingContact] = useState<any | null>(null);
 
   if (persons === undefined) {
     return <div className="text-sm text-muted-foreground p-4">Loading contacts...</div>;
@@ -32,13 +35,20 @@ export function ContactsList() {
               </span>
             </div>
             <div className="flex gap-1.5">
+              <button 
+                onClick={() => setEditingContact(person)}
+                className="text-muted-foreground hover:text-primary transition-colors p-1"
+                title="Edit Contact"
+              >
+                <Edit2 className="h-4 w-4" />
+              </button>
               {person.email && (
-                <a href={`mailto:${person.email}`} className="text-muted-foreground hover:text-primary transition-colors">
+                <a href={`mailto:${person.email}`} className="text-muted-foreground hover:text-primary transition-colors p-1">
                   <Mail className="h-4 w-4" />
                 </a>
               )}
               {person.linkedin_url && (
-                <a href={person.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-[#0a66c2] transition-colors">
+                <a href={person.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-[#0a66c2] transition-colors p-1">
                   <Linkedin className="h-4 w-4" />
                 </a>
               )}
@@ -69,6 +79,14 @@ export function ContactsList() {
           </div>
         </div>
       ))}
+
+      {editingContact && (
+        <EditContactDialog 
+          contact={editingContact}
+          open={!!editingContact}
+          onOpenChange={(open) => !open && setEditingContact(null)}
+        />
+      )}
     </div>
   );
 }

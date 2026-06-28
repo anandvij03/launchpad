@@ -11,6 +11,7 @@ import { DocumentManager } from "@/components/documents/DocumentManager";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
+import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 
 export default function ApplicationDetailPage() {
   const params = useParams();
@@ -280,6 +281,16 @@ export default function ApplicationDetailPage() {
               </Button>
             </div>
           </section>
+
+          {/* Key Researchers & Contacts */}
+          <LinkedContactsCard 
+            targetId={opportunity?._id as Id<"opportunities">} 
+            targetType="opportunity" 
+            organizationId={organization?._id as Id<"organizations">} 
+            contacts={appDetails.contacts || []} 
+            theme="industry" 
+            textToScore={opportunity?.jd_text || opportunity?.title} 
+          />
 
           <section className="bg-card border border-border/50 rounded-xl p-6">
             <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">

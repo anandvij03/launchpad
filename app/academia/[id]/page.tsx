@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { cn, formatDate } from "@/lib/utils";
 import { ProgramSoPCard } from "@/components/academia/ProgramSoPCard";
+import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 
 export default function ProgramDetailPage() {
   const params = useParams();
@@ -636,53 +637,14 @@ export default function ProgramDetailPage() {
           </section>
 
           {/* Advisors / Contacts */}
-          <section className="bg-card border border-border/50 rounded-xl p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <Users className="h-5 w-5 text-academia" />
-                Advisors & Contacts
-              </h2>
-              <Button variant="outline" size="sm" onClick={() => router.push('/contacts')}>
-                Add Contact
-              </Button>
-            </div>
-            
-            {advisors.length === 0 ? (
-              <div className="text-sm text-muted-foreground bg-muted/30 p-4 rounded-md border border-border/50 text-center">
-                No advisors linked yet. Add a contact in the Contacts module and link them to this program to evaluate research fit.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {advisors.map(adv => (
-                  <div key={adv._id} className="p-4 border border-border/50 rounded-md bg-secondary/10 flex justify-between items-start">
-                    <div>
-                      <h3 className="font-semibold">{adv.name}</h3>
-                      <p className="text-xs text-muted-foreground uppercase mt-0.5">{adv.role.replace("_", " ")}</p>
-                      {adv.research_areas && adv.research_areas.length > 0 && (
-                        <div className="flex gap-2 mt-2">
-                          {adv.research_areas.map((ra, idx) => (
-                            <span key={idx} className="bg-secondary text-[10px] px-2 py-0.5 rounded-full text-muted-foreground">
-                              {ra}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    {adv.fit_score !== undefined && (
-                      <div className="text-right">
-                        <span className={cn(
-                          "px-2 py-1 rounded-full text-xs font-bold",
-                          adv.fit_score >= 80 ? 'bg-green-100 text-green-800' : adv.fit_score >= 50 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'
-                        )}>
-                          Fit: {adv.fit_score}/100
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <LinkedContactsCard 
+            targetId={programId} 
+            targetType="program" 
+            organizationId={organization?._id} 
+            contacts={advisors || []} 
+            theme="academia" 
+            textToScore={programDetails.requirements_notes || programDetails.program_name} 
+          />
 
           {/* Requirements & Progress Checklist */}
           <section className="bg-card border border-border/50 rounded-xl p-6">

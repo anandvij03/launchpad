@@ -43,7 +43,12 @@ export const getWithDetails = query({
     if (!app) return null;
     const opp = await ctx.db.get(app.opportunity_id);
     const org = opp ? await ctx.db.get(opp.organization_id) : null;
-    return { ...app, opportunity: opp, organization: org };
+    
+    // Fetch persons (contacts) linked to this opportunity
+    const allPersons = await ctx.db.query("persons").collect();
+    const contacts = allPersons.filter(p => p.linked_opportunity_ids?.includes(app.opportunity_id));
+
+    return { ...app, opportunity: opp, organization: org, contacts };
   },
 });
 
