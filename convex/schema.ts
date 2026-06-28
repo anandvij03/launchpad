@@ -284,6 +284,11 @@ export default defineSchema({
       writing_sample_required: v.boolean(),
       foreign_language_required: v.optional(v.boolean()),
     })),
+    sop_prompts: v.optional(v.array(v.object({
+      type: v.string(),
+      prompt: v.string(),
+      word_limit: v.optional(v.number()),
+    }))),
     application_fee: v.optional(v.object({
       amount: v.number(),
       currency: v.string(),

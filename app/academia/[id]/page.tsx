@@ -10,6 +10,7 @@ import { ArrowLeft, Building, Calendar, Users, Target, BookOpen, ExternalLink, A
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { cn, formatDate } from "@/lib/utils";
+import { ProgramSoPCard } from "@/components/academia/ProgramSoPCard";
 
 export default function ProgramDetailPage() {
   const params = useParams();
@@ -769,10 +770,13 @@ export default function ProgramDetailPage() {
           </section>
 
           {/* SOP & Documents */}
+          <ProgramSoPCard programId={programId} programDetails={programDetails} />
+
+          {/* Application Pipeline Status */}
           <section className="bg-card border border-border/50 rounded-xl p-6">
             <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
               <Target className="h-5 w-5 text-academia" />
-              SOP & Application Materials
+              Application Pipeline
             </h2>
             <div className="text-sm text-muted-foreground bg-muted/30 p-4 rounded-md border border-border/50">
               {gradApp ? (
