@@ -134,6 +134,8 @@ export default defineSchema({
     linked_program_ids: v.optional(v.array(v.id("programs"))),
     fit_score: v.optional(v.number()),
     fit_rationale: v.optional(v.string()),
+    profile_url: v.optional(v.string()),
+    is_starred: v.optional(v.boolean()),
   })
     .index("by_role", ["role"])
     .index("by_organization", ["organization_id"])

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
-import { Users, Link as LinkIcon, Plus, Trash2 } from "lucide-react";
+import { Users, Link as LinkIcon, Plus, Trash2, ExternalLink, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface LinkedContactsCardProps {
@@ -30,6 +30,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
     role: "other",
     email: "",
     linkedin_url: "",
+    profile_url: "",
     relationship_type: "cold",
     notes: "",
     research_areas: "", // comma separated
@@ -47,6 +48,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
   const updatePerson = useMutation(api.persons.update);
   const linkToTarget = useMutation(api.persons.linkToTarget);
   const unlinkFromTarget = useMutation(api.persons.unlinkFromTarget);
+  const toggleStar = useMutation(api.persons.toggleStar);
   const scoreFit = useAction(api.ai.scoreFit);
 
   const [isScoring, setIsScoring] = useState<Record<string, boolean>>({});
@@ -67,6 +69,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
       notes: form.notes || "",
     };
     if (form.linkedin_url) args.linkedin_url = form.linkedin_url;
+    if (form.profile_url) args.profile_url = form.profile_url;
     
     if (targetType === "program") {
       args.linked_program_ids = [targetId];
@@ -81,7 +84,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
     }
 
     setForm({
-      name: "", role: "other", email: "", linkedin_url: "", relationship_type: "cold", notes: "", research_areas: ""
+      name: "", role: "other", email: "", linkedin_url: "", profile_url: "", relationship_type: "cold", notes: "", research_areas: ""
     });
     setIsAddOpen(false);
   };
@@ -97,6 +100,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
       role: form.role,
       email: form.email,
       linkedin_url: form.linkedin_url || undefined,
+      profile_url: form.profile_url || undefined,
       relationship_type: form.relationship_type,
       notes: form.notes,
       research_areas: researchAreas,
@@ -111,6 +115,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
       role: contact.role,
       email: contact.email,
       linkedin_url: contact.linkedin_url || "",
+      profile_url: contact.profile_url || "",
       relationship_type: contact.relationship_type,
       notes: contact.notes || "",
       research_areas: contact.research_areas ? contact.research_areas.join(", ") : "",
@@ -185,7 +190,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
           </Dialog>
 
           <Button size="sm" className={cn("text-white", themeClass, hoverClass)} onClick={() => {
-            setForm({ name: "", role: "other", email: "", linkedin_url: "", relationship_type: "cold", notes: "", research_areas: "" });
+            setForm({ name: "", role: "other", email: "", linkedin_url: "", profile_url: "", relationship_type: "cold", notes: "", research_areas: "" });
             setIsAddOpen(true);
           }}>
             <Plus className="w-4 h-4 mr-2" />
@@ -234,6 +239,10 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
               <div className="space-y-2">
                 <label className="text-sm font-medium">LinkedIn URL (Optional)</label>
                 <Input value={form.linkedin_url} onChange={e => setForm({...form, linkedin_url: e.target.value})} placeholder="https://linkedin.com/in/..." />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Profile URL (Optional)</label>
+                <Input value={form.profile_url} onChange={e => setForm({...form, profile_url: e.target.value})} placeholder="https://..." />
               </div>
               
               {form.role === "professor_pi" && (
@@ -304,6 +313,17 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
                       </select>
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">LinkedIn URL</label>
+                      <Input value={form.linkedin_url} onChange={e => setForm({...form, linkedin_url: e.target.value})} className="h-8 text-sm" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Profile URL</label>
+                      <Input value={form.profile_url} onChange={e => setForm({...form, profile_url: e.target.value})} className="h-8 text-sm" />
+                    </div>
+                  </div>
                   
                   {form.role === "professor_pi" && (
                     <div className="space-y-1">
@@ -327,9 +347,22 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="font-semibold text-lg">{contact.name}</h3>
+                      <button
+                        onClick={() => toggleStar({ id: contact._id })}
+                        className={cn("transition-colors p-0.5", contact.is_starred ? "text-yellow-500" : "text-muted-foreground hover:text-yellow-500")}
+                        title={contact.is_starred ? "Unstar" : "Star"}
+                      >
+                        <Star className="h-4 w-4" fill={contact.is_starred ? "currentColor" : "none"} />
+                      </button>
                       {contact.linkedin_url && (
                         <a href={contact.linkedin_url} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline text-xs">
                           LinkedIn
+                        </a>
+                      )}
+                      {contact.profile_url && (
+                        <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline text-xs" title="Profile">
+                          <ExternalLink className="h-3.5 w-3.5 inline mr-0.5" />
+                          Profile
                         </a>
                       )}
                     </div>

@@ -25,6 +25,7 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
     orgId: contact.organization_id || "",
     email: contact.email || "",
     linkedin_url: contact.linkedin_url || "",
+    profile_url: contact.profile_url || "",
     relationship_type: contact.relationship_type || "cold",
     notes: contact.notes || "",
     research_areas: contact.research_areas ? contact.research_areas.join(", ") : "",
@@ -40,6 +41,7 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
         orgId: contact.organization_id || "",
         email: contact.email || "",
         linkedin_url: contact.linkedin_url || "",
+        profile_url: contact.profile_url || "",
         relationship_type: contact.relationship_type || "cold",
         notes: contact.notes || "",
         research_areas: contact.research_areas ? contact.research_areas.join(", ") : "",
@@ -67,6 +69,7 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
         organization_id: formData.orgId || undefined,
         email: formData.email,
         linkedin_url: formData.linkedin_url || undefined,
+        profile_url: formData.profile_url || undefined,
         relationship_type: formData.relationship_type,
         notes: formData.notes,
         research_areas: researchAreas,
@@ -162,6 +165,17 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
               className="mt-1"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="text-sm font-medium">Profile URL</label>
+          <Input 
+            type="url"
+            value={formData.profile_url}
+            onChange={(e) => setFormData({ ...formData, profile_url: e.target.value })}
+            className="mt-1"
+            placeholder="https://..."
+          />
         </div>
 
         {formData.role === "professor_pi" && (

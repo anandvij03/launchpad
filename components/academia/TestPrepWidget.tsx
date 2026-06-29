@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
-import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 
 export function TestPrepWidget() {
   const programs = useQuery(api.programs.listWithOrg) || [];
@@ -35,6 +35,7 @@ export function TestPrepWidget() {
 function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "IELTS", data: any, programs: any[] }) {
   const saveTestPrep = useMutation(api.testPreps.saveTestPrep);
   const [isEditing, setIsEditing] = useState(false);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [targetDate, setTargetDate] = useState(data?.target_date ? new Date(data.target_date).toISOString().split('T')[0] : "");
   const [scoreTarget, setScoreTarget] = useState(data?.score_target || "");
 
@@ -52,38 +53,130 @@ function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "I
     if (testType === "GRE") {
       return p.requirements?.gre_required === "yes" || p.requirements?.gre_required === true;
     } else {
-      // TOEFL and IELTS fall under English tests
       return p.requirements?.toefl_required === "yes" || p.requirements?.toefl_required === true;
     }
   });
+
+  const notRequiringPrograms = programs.filter(p => {
+    if (testType === "GRE") {
+      return p.requirements?.gre_required === "no" || p.requirements?.gre_required === false;
+    } else {
+      return p.requirements?.toefl_required === "no" || p.requirements?.toefl_required === false;
+    }
+  });
+
+  const maybePrograms = programs.filter(p => {
+    if (testType === "GRE") {
+      return p.requirements?.gre_required === "maybe";
+    } else {
+      return p.requirements?.toefl_required === "maybe";
+    }
+  });
+
+  const unknownPrograms = programs.filter(p => 
+    !requiringPrograms.includes(p) && 
+    !notRequiringPrograms.includes(p) && 
+    !maybePrograms.includes(p)
+  );
 
   return (
     <div className="border border-border/50 rounded-lg p-4 bg-background">
       <div className="flex justify-between items-center mb-3">
         <div className="flex items-center gap-2">
-          <h3 className="font-semibold text-academia">{testType}</h3>
-          {requiringPrograms.length > 0 && (
-            <Dialog>
-              <DialogTrigger asChild>
-                <button className="text-[10px] bg-academia/10 text-academia px-2 py-0.5 rounded-full hover:bg-academia/20 transition-colors">
-                  {requiringPrograms.length} required
-                </button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader>
-                  <DialogTitle>Programs Requiring {testType}</DialogTitle>
-                </DialogHeader>
-                <div className="mt-4 flex flex-col gap-2 max-h-[300px] overflow-y-auto">
-                  {requiringPrograms.map(p => (
-                    <div key={p._id} className="text-sm p-2 bg-secondary/10 rounded-md border border-border/50">
-                      <p className="font-medium">{p.university}</p>
-                      {p.program_name && <p className="text-xs text-muted-foreground">{p.program_name}</p>}
-                    </div>
-                  ))}
+          <button 
+            className="flex items-center gap-2 text-left hover:opacity-80 transition-opacity"
+            onClick={() => setIsStatsOpen(true)}
+          >
+            <h3 className="font-semibold text-academia underline decoration-academia/30 underline-offset-4">{testType}</h3>
+            {requiringPrograms.length > 0 && (
+              <span className="text-[10px] bg-academia/10 text-academia px-2 py-0.5 rounded-full">
+                {requiringPrograms.length} required
+              </span>
+            )}
+          </button>
+          
+          <Dialog
+            open={isStatsOpen}
+            onClose={() => setIsStatsOpen(false)}
+            title={`${testType} Requirements Summary`}
+          >
+            <div className="flex flex-col gap-6 max-h-[60vh] overflow-y-auto pr-2">
+              <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="bg-secondary/20 p-2 rounded-md">
+                  <div className="text-xl font-bold">{requiringPrograms.length}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Required</div>
                 </div>
-              </DialogContent>
-            </Dialog>
-          )}
+                <div className="bg-secondary/20 p-2 rounded-md">
+                  <div className="text-xl font-bold">{notRequiringPrograms.length}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Not Req.</div>
+                </div>
+                <div className="bg-secondary/20 p-2 rounded-md">
+                  <div className="text-xl font-bold">{maybePrograms.length}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Maybe</div>
+                </div>
+                <div className="bg-secondary/20 p-2 rounded-md">
+                  <div className="text-xl font-bold">{unknownPrograms.length}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Unknown</div>
+                </div>
+              </div>
+
+              {requiringPrograms.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-2">Required</h4>
+                  <div className="flex flex-col gap-2">
+                    {requiringPrograms.map(p => (
+                      <div key={p._id} className="text-sm p-2 bg-secondary/10 rounded-md border border-border/50">
+                        <p className="font-medium">{p.university}</p>
+                        {p.program_name && <p className="text-xs text-muted-foreground">{p.program_name}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {notRequiringPrograms.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-2">Not Required</h4>
+                  <div className="flex flex-col gap-2">
+                    {notRequiringPrograms.map(p => (
+                      <div key={p._id} className="text-sm p-2 bg-secondary/10 rounded-md border border-border/50">
+                        <p className="font-medium">{p.university}</p>
+                        {p.program_name && <p className="text-xs text-muted-foreground">{p.program_name}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {maybePrograms.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-2">Maybe / Optional</h4>
+                  <div className="flex flex-col gap-2">
+                    {maybePrograms.map(p => (
+                      <div key={p._id} className="text-sm p-2 bg-secondary/10 rounded-md border border-border/50">
+                        <p className="font-medium">{p.university}</p>
+                        {p.program_name && <p className="text-xs text-muted-foreground">{p.program_name}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {unknownPrograms.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-2">Unknown (Not specified)</h4>
+                  <div className="flex flex-col gap-2">
+                    {unknownPrograms.map(p => (
+                      <div key={p._id} className="text-sm p-2 bg-secondary/10 rounded-md border border-border/50 opacity-70">
+                        <p className="font-medium">{p.university}</p>
+                        {p.program_name && <p className="text-xs text-muted-foreground">{p.program_name}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </Dialog>
         </div>
         {!isEditing && (
           <Button variant="ghost" size="sm" onClick={() => {

@@ -1,15 +1,50 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Mail, Linkedin, User, Building, Edit2 } from "lucide-react";
+import { Mail, Linkedin, User, Building, Edit2, Search, Filter, ExternalLink, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EditContactDialog } from "./EditContactDialog";
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { Input } from "@/components/ui/input";
 
 export function ContactsList() {
   const persons = useQuery(api.persons.listWithOrg);
   const [editingContact, setEditingContact] = useState<any | null>(null);
+  const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [instituteFilter, setInstituteFilter] = useState("all");
+  const toggleStar = useMutation(api.persons.toggleStar);
+
+  const orgs = useMemo(() => {
+    if (!persons) return [];
+    return Array.from(new Set(persons.map(p => p.organization?.name).filter(Boolean))) as string[];
+  }, [persons]);
+
+  const filteredPersons = useMemo(() => {
+    if (!persons) return [];
+    let filtered = persons.filter(p => {
+      if (instituteFilter !== "all" && p.organization?.name !== instituteFilter) return false;
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        const matchesName = p.name.toLowerCase().includes(q);
+        const matchesOrg = p.organization?.name?.toLowerCase().includes(q);
+        const matchesRole = p.role.toLowerCase().replace("_", " ").includes(q);
+        const matchesNotes = p.notes?.toLowerCase().includes(q);
+        const matchesResearch = p.research_areas?.some((ra: string) => ra.toLowerCase().includes(q));
+        return matchesName || matchesOrg || matchesRole || matchesNotes || matchesResearch;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (a.is_starred && !b.is_starred) return -1;
+      if (!a.is_starred && b.is_starred) return 1;
+      return 0;
+    });
+
+    return filtered;
+  }, [persons, searchQuery, instituteFilter]);
 
   if (persons === undefined) {
     return <div className="text-sm text-muted-foreground p-4">Loading contacts...</div>;
@@ -24,32 +59,85 @@ export function ContactsList() {
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      {persons.map((person) => (
-        <div key={person._id} className="bg-card rounded-md border border-border p-4 shadow-sm flex flex-col gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search by name, role, notes, research areas..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 bg-background h-9"
+          />
+        </div>
+        <div className="relative min-w-[200px]">
+          <Filter className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <select
+            className="flex h-9 w-full rounded-md border border-input bg-background py-1 pl-9 pr-3 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 appearance-none cursor-pointer"
+            value={instituteFilter}
+            onChange={(e) => setInstituteFilter(e.target.value)}
+          >
+            <option value="all">All Institutes</option>
+            {orgs.map((org) => (
+              <option key={org} value={org}>
+                {org}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {filteredPersons.length === 0 ? (
+        <div className="text-sm text-muted-foreground p-8 bg-secondary/20 rounded-md border border-border/50 text-center">
+          No contacts match your search or filter criteria.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredPersons.map((person) => {
+        const isExpanded = expandedContactId === person._id;
+        return (
+        <div 
+          key={person._id} 
+          className="bg-card rounded-md border border-border p-4 shadow-sm flex flex-col gap-3 cursor-pointer hover:border-primary/50 transition-colors"
+          onClick={() => setExpandedContactId(isExpanded ? null : person._id)}
+        >
           <div className="flex justify-between items-start">
             <div>
-              <h3 className="font-medium text-foreground">{person.name}</h3>
+              <h3 className="font-medium text-foreground flex items-center gap-2">
+                {person.name}
+                <button
+                  onClick={(e) => { e.stopPropagation(); toggleStar({ id: person._id }); }}
+                  className={cn("transition-colors p-0.5", person.is_starred ? "text-yellow-500" : "text-muted-foreground hover:text-yellow-500")}
+                  title={person.is_starred ? "Unstar" : "Star"}
+                >
+                  <Star className="h-4 w-4" fill={person.is_starred ? "currentColor" : "none"} />
+                </button>
+              </h3>
               <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground bg-secondary px-1.5 py-0.5 rounded-sm mt-1 inline-block">
                 {person.role.replace("_", " ")}
               </span>
             </div>
             <div className="flex gap-1.5">
               <button 
-                onClick={() => setEditingContact(person)}
+                onClick={(e) => { e.stopPropagation(); setEditingContact(person); }}
                 className="text-muted-foreground hover:text-primary transition-colors p-1"
                 title="Edit Contact"
               >
                 <Edit2 className="h-4 w-4" />
               </button>
               {person.email && (
-                <a href={`mailto:${person.email}`} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                <a href={`mailto:${person.email}`} onClick={e => e.stopPropagation()} className="text-muted-foreground hover:text-primary transition-colors p-1">
                   <Mail className="h-4 w-4" />
                 </a>
               )}
               {person.linkedin_url && (
-                <a href={person.linkedin_url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-[#0a66c2] transition-colors p-1">
+                <a href={person.linkedin_url} onClick={e => e.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-[#0a66c2] transition-colors p-1">
                   <Linkedin className="h-4 w-4" />
+                </a>
+              )}
+              {person.profile_url && (
+                <a href={person.profile_url} onClick={e => e.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors p-1" title="Profile">
+                  <ExternalLink className="h-4 w-4" />
                 </a>
               )}
             </div>
@@ -70,6 +158,7 @@ export function ContactsList() {
           <div className="mt-2 pt-2 border-t border-border/50">
             <button
               disabled
+              onClick={e => e.stopPropagation()}
               className="w-full py-1.5 px-3 bg-secondary/50 hover:bg-secondary text-muted-foreground text-xs font-medium rounded transition-colors cursor-not-allowed opacity-50 flex justify-center items-center gap-2"
               title="Generative outreach drafting coming in Phase 3.3"
             >
@@ -77,8 +166,34 @@ export function ContactsList() {
               Draft Outreach (Coming Soon)
             </button>
           </div>
+
+          {isExpanded && (
+            <div className="pt-2 border-t border-border/50 text-sm space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+              {person.research_areas && person.research_areas.length > 0 && (
+                <div>
+                  <span className="font-semibold text-[10px] text-muted-foreground uppercase tracking-wider block mb-1">Research Areas</span>
+                  <div className="flex flex-wrap gap-1">
+                    {person.research_areas.map((ra: string, i: number) => (
+                      <span key={i} className="bg-secondary/60 text-muted-foreground px-2 py-0.5 rounded text-xs">{ra}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {person.notes && (
+                <div>
+                  <span className="font-semibold text-[10px] text-muted-foreground uppercase tracking-wider block mb-1">Notes</span>
+                  <p className="text-muted-foreground whitespace-pre-wrap text-xs">{person.notes}</p>
+                </div>
+              )}
+              {!person.notes && (!person.research_areas || person.research_areas.length === 0) && (
+                <p className="text-muted-foreground text-xs italic">No additional details provided.</p>
+              )}
+            </div>
+          )}
         </div>
-      ))}
+      )})}
+        </div>
+      )}
 
       {editingContact && (
         <EditContactDialog 

@@ -39,6 +39,8 @@ export const create = mutation({
     notes: v.string(),
     linked_program_ids: v.optional(v.array(v.id("programs"))),
     linked_opportunity_ids: v.optional(v.array(v.id("opportunities"))),
+    profile_url: v.optional(v.string()),
+    is_starred: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("persons", args);
@@ -96,6 +98,8 @@ export const update = mutation({
     notes: v.optional(v.string()),
     research_areas: v.optional(v.array(v.string())),
     organization_id: v.optional(v.id("organizations")),
+    profile_url: v.optional(v.string()),
+    is_starred: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const { id, ...patch } = args;
@@ -148,5 +152,14 @@ export const unlinkFromTarget = mutation({
       const updated = current.filter(oid => oid !== targetId);
       await ctx.db.patch(id, { linked_opportunity_ids: updated });
     }
+  },
+});
+
+export const toggleStar = mutation({
+  args: { id: v.id("persons") },
+  handler: async (ctx, { id }) => {
+    const person = await ctx.db.get(id);
+    if (!person) throw new Error("Person not found");
+    await ctx.db.patch(id, { is_starred: !person.is_starred });
   },
 });
