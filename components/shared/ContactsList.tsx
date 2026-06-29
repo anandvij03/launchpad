@@ -14,6 +14,7 @@ export function ContactsList() {
   const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [instituteFilter, setInstituteFilter] = useState("all");
+  const [showStarredOnly, setShowStarredOnly] = useState(false);
   const toggleStar = useMutation(api.persons.toggleStar);
 
   const orgs = useMemo(() => {
@@ -24,6 +25,7 @@ export function ContactsList() {
   const filteredPersons = useMemo(() => {
     if (!persons) return [];
     let filtered = persons.filter(p => {
+      if (showStarredOnly && !p.is_starred) return false;
       if (instituteFilter !== "all" && p.organization?.name !== instituteFilter) return false;
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
@@ -85,6 +87,14 @@ export function ContactsList() {
             ))}
           </select>
         </div>
+        <button
+          onClick={() => setShowStarredOnly(!showStarredOnly)}
+          className={cn("flex shrink-0 items-center justify-center h-9 px-3 rounded-md border text-sm transition-colors", showStarredOnly ? "bg-yellow-500/10 border-yellow-500/50 text-yellow-600 dark:text-yellow-400" : "bg-background border-input text-muted-foreground hover:bg-secondary/50")}
+          title="Filter by starred"
+        >
+          <Star className="h-4 w-4 mr-2" fill={showStarredOnly ? "currentColor" : "none"} />
+          Starred
+        </button>
       </div>
 
       {filteredPersons.length === 0 ? (

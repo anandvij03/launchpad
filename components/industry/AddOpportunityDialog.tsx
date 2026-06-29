@@ -48,6 +48,7 @@ export function AddOpportunityDialog({
       | "cold_email"
       | "manual_other",
     application_deadline: "",
+    website: "",
     jd_text: "",
   });
 
@@ -66,6 +67,7 @@ export function AddOpportunityDialog({
       type: "internship",
       source: "manual_other",
       application_deadline: "",
+      website: "",
       jd_text: "",
     });
     setOrgForm({ name: "", type: "company", location: "", website: "" });
@@ -113,10 +115,7 @@ export function AddOpportunityDialog({
       setError("Select or create an organization.");
       return;
     }
-    if (!form.jd_text.trim()) {
-      setError("Paste at least a brief description or notes.");
-      return;
-    }
+
     setIsSubmitting(true);
     try {
       await createOpportunity({
@@ -129,6 +128,7 @@ export function AddOpportunityDialog({
         application_deadline: form.application_deadline
           ? new Date(form.application_deadline).getTime()
           : undefined,
+        website: form.website.trim() || undefined,
         jd_text: form.jd_text.trim(),
         ingestion_method: ingestionMode === "vision" ? "screenshot_vision_api" : "manual_paste",
       });
@@ -420,7 +420,18 @@ export function AddOpportunityDialog({
             />
           </FormField>
 
-          <FormField label="JD / Notes" required>
+          <FormField label="Opportunity Link / Website">
+            <Input
+              type="url"
+              placeholder="https://..."
+              value={form.website}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, website: e.target.value }))
+              }
+            />
+          </FormField>
+
+          <FormField label="Job Description / Notes (Optional)">
             <Textarea
               value={form.jd_text}
               onChange={(e) =>

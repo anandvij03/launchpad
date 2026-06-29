@@ -360,9 +360,15 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
                         </a>
                       )}
                       {contact.profile_url && (
-                        <a href={contact.profile_url} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline text-xs" title="Profile">
-                          <ExternalLink className="h-3.5 w-3.5 inline mr-0.5" />
-                          Profile
+                        <a 
+                          href={contact.profile_url} 
+                          target="_blank" 
+                          rel="noreferrer" 
+                          className="inline-flex items-center justify-center whitespace-nowrap rounded text-xs font-medium transition-colors bg-green-500/15 text-green-700 hover:bg-green-500/25 dark:text-green-400 dark:hover:bg-green-500/30 px-2 py-0.5" 
+                          title="Profile Website"
+                        >
+                          <ExternalLink className="h-3 w-3 mr-1" />
+                          Website
                         </a>
                       )}
                     </div>

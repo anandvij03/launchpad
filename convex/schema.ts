@@ -165,6 +165,8 @@ export default defineSchema({
     ),
     posted_date: v.optional(v.number()),         // Unix ms timestamp
     application_deadline: v.optional(v.number()), // Unix ms; nullable — rolling admissions
+    department: v.optional(v.string()),          // Program department
+    website: v.optional(v.string()),             // Opportunity or program link
     jd_text: v.string(),
     /**
      * Opportunity lifecycle — deliberately narrow.
@@ -183,6 +185,7 @@ export default defineSchema({
       v.literal("active"),
       v.literal("archived"),
     ),
+    preference_rank: v.optional(v.number()),
     fit_score: v.optional(v.number()),           // 0–100, computed (Phase 4)
     fit_rationale: v.optional(v.string()),        // short generated rationale (Phase 4)
     primary_contact_id: v.optional(v.id("persons")),

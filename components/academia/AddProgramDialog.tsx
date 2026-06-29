@@ -23,7 +23,8 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     degree_type: "",
     funding_type: "self_funded" as "funded_assistantship" | "self_funded" | "mixed_unclear",
     deadline: "",
-    website: "",
+    orgWebsite: "",
+    programWebsite: "",
     tier: "match" as "reach" | "match" | "safety",
     preference_rank: "",
   });
@@ -46,7 +47,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
           name: formData.universityName,
           type: "university",
           location: "Unknown", // Can be updated later
-          website: formData.website,
+          website: formData.orgWebsite,
         });
       }
 
@@ -58,7 +59,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         organization_id: finalOrgId as any,
         funding_type: formData.funding_type,
         application_deadline: formData.deadline ? new Date(formData.deadline).getTime() : Date.now(),
-        website: formData.website,
+        website: formData.programWebsite,
         tier: formData.tier,
         preference_rank: formData.preference_rank ? parseInt(formData.preference_rank) : undefined,
       });
@@ -72,7 +73,8 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         degree_type: "MS",
         funding_type: "self_funded",
         deadline: "",
-        website: "",
+        orgWebsite: "",
+        programWebsite: "",
         tier: "match",
         preference_rank: "",
       });
@@ -116,14 +118,23 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
                 <Button variant="outline" onClick={() => setIsCreatingOrg(true)}>New</Button>
               </div>
             ) : (
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <Input 
+                    placeholder="University Name" 
+                    value={formData.universityName}
+                    onChange={(e) => setFormData({ ...formData, universityName: e.target.value })}
+                    className="flex-1"
+                  />
+                  <Button variant="outline" onClick={() => setIsCreatingOrg(false)}>Cancel</Button>
+                </div>
                 <Input 
-                  placeholder="University Name" 
-                  value={formData.universityName}
-                  onChange={(e) => setFormData({ ...formData, universityName: e.target.value })}
-                  className="flex-1"
+                  placeholder="University Website (e.g. https://mit.edu)" 
+                  value={formData.orgWebsite}
+                  onChange={(e) => setFormData({ ...formData, orgWebsite: e.target.value })}
+                  type="url"
+                  className="mt-1"
                 />
-                <Button variant="outline" onClick={() => setIsCreatingOrg(false)}>Cancel</Button>
               </div>
             )}
           </div>
@@ -202,8 +213,8 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
               <Input 
                 type="url"
                 placeholder="https://..." 
-                value={formData.website}
-                onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                value={formData.programWebsite}
+                onChange={(e) => setFormData({ ...formData, programWebsite: e.target.value })}
                 className="mt-1"
               />
             </div>

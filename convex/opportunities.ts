@@ -85,6 +85,7 @@ export const create = mutation({
     ),
     posted_date: v.optional(v.number()),
     application_deadline: v.optional(v.number()),
+    website: v.optional(v.string()),
     jd_text: v.string(),
     ingestion_method: v.union(
       v.literal("manual_paste"),
@@ -168,8 +169,12 @@ export const update = mutation({
       ),
     ),
     application_deadline: v.optional(v.number()),
+    posted_date: v.optional(v.number()),
+    department: v.optional(v.string()),
+    website: v.optional(v.string()),
     jd_text: v.optional(v.string()),
     primary_contact_id: v.optional(v.id("persons")),
+    preference_rank: v.optional(v.number()),
   },
   handler: async (ctx, { id, ...fields }) => {
     const patch = Object.fromEntries(

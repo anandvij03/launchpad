@@ -155,7 +155,7 @@ export function KanbanBoard() {
   return (
     <>
       <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
-        <div className="flex gap-4 h-[calc(100vh-16rem)] overflow-x-auto pb-4 items-start">
+        <div className="flex gap-4 h-full overflow-x-auto pb-4">
           {columnsWithApps.map((col) => (
             <KanbanColumn 
               key={col.id} 

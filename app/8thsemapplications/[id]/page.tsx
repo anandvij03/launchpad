@@ -6,7 +6,7 @@ import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Building, Calendar, Mail, FileText, CheckSquare, Edit, Trash2 } from "lucide-react";
+import { ArrowLeft, Building, Calendar, Mail, FileText, CheckSquare, Edit, Trash2, Check, X } from "lucide-react";
 import { DocumentManager } from "@/components/documents/DocumentManager";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,8 @@ export default function ApplicationDetailPage() {
   const updateOrg = useMutation(api.organizations.update);
   const calculateScore = useAction(api.ai.scoreFit);
   const deleteApp = useMutation(api.applications.remove);
+  const acceptDraft = useMutation(api.opportunities.acceptDraft);
+  const discardDraft = useMutation(api.opportunities.discardDraft);
   
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<any>({});
@@ -50,6 +52,19 @@ export default function ApplicationDetailPage() {
     }
   };
 
+  const handleAccept = async () => {
+    if (!appDetails?.opportunity) return;
+    await acceptDraft({ id: appDetails.opportunity._id });
+  };
+
+  const handleDiscard = async () => {
+    if (!appDetails?.opportunity) return;
+    if (confirm("Are you sure you want to discard this draft?")) {
+      await discardDraft({ id: appDetails.opportunity._id });
+      router.push('/8thsemapplications');
+    }
+  };
+
   const handleSave = async () => {
     if (!appDetails?.opportunity) return;
     
@@ -58,6 +73,11 @@ export default function ApplicationDetailPage() {
     if (editForm.title !== undefined) oppFields.title = editForm.title;
     if (editForm.jd_text !== undefined) oppFields.jd_text = editForm.jd_text;
     if (editForm.application_deadline !== undefined) oppFields.application_deadline = editForm.application_deadline;
+    if (editForm.posted_date !== undefined) oppFields.posted_date = editForm.posted_date;
+    if (editForm.department !== undefined) oppFields.department = editForm.department;
+    if (editForm.website !== undefined) oppFields.website = editForm.website;
+    if (editForm.type !== undefined) oppFields.type = editForm.type;
+    if (editForm.source !== undefined) oppFields.source = editForm.source;
     
     if (Object.keys(oppFields).length > 0) {
       await updateOpp({ id: appDetails.opportunity._id, ...oppFields });
@@ -103,10 +123,23 @@ export default function ApplicationDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Button variant="destructive" size="sm" onClick={handleDelete}>
-            <Trash2 className="h-4 w-4 mr-2" />
-            Delete
-          </Button>
+          {appDetails.status === "draft" ? (
+            <>
+              <Button variant="outline" size="sm" className="border-destructive/30 text-destructive hover:bg-destructive/10" onClick={handleDiscard}>
+                <X className="h-4 w-4 mr-2" />
+                Discard Draft
+              </Button>
+              <Button size="sm" onClick={handleAccept}>
+                <Check className="h-4 w-4 mr-2" />
+                Accept Draft
+              </Button>
+            </>
+          ) : (
+            <Button variant="destructive" size="sm" onClick={handleDelete}>
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete
+            </Button>
+          )}
         </div>
       </header>
 
@@ -142,20 +175,88 @@ export default function ApplicationDetailPage() {
                     onChange={e => setEditForm({ ...editForm, jd_text: e.target.value })}
                   />
                 </div>
-                <div>
-                  <label className="text-sm font-medium">Application Deadline</label>
-                  <Input 
-                    type="date" 
-                    className="mt-1"
-                    value={
-                      editForm.application_deadline 
-                        ? new Date(editForm.application_deadline).toISOString().split('T')[0]
-                        : opportunity?.application_deadline 
-                          ? new Date(opportunity.application_deadline).toISOString().split('T')[0]
-                          : ""
-                    }
-                    onChange={e => setEditForm({ ...editForm, application_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm font-medium">Type</label>
+                    <select 
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors mt-1"
+                      value={editForm.type ?? opportunity?.type ?? "internship"} 
+                      onChange={e => setEditForm({ ...editForm, type: e.target.value })}
+                    >
+                      <option value="internship">Internship</option>
+                      <option value="job">Job</option>
+                      <option value="capstone">Capstone</option>
+                      <option value="undergrad_thesis">Undergrad Thesis</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">Source</label>
+                    <select 
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors mt-1"
+                      value={editForm.source ?? opportunity?.source ?? "manual_other"} 
+                      onChange={e => setEditForm({ ...editForm, source: e.target.value })}
+                    >
+                      <option value="career_page">Career Page</option>
+                      <option value="linkedin">LinkedIn</option>
+                      <option value="professor_outreach">Professor Outreach</option>
+                      <option value="iaeste_daad_program">IAESTE / DAAD</option>
+                      <option value="cold_email">Cold Email</option>
+                      <option value="manual_other">Other / Manual</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm font-medium">Program Department</label>
+                    <Input 
+                      className="mt-1"
+                      placeholder="e.g. Computer Science"
+                      value={editForm.department ?? opportunity?.department ?? ""} 
+                      onChange={e => setEditForm({ ...editForm, department: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">Opportunity Link / Website</label>
+                    <Input 
+                      className="mt-1"
+                      type="url"
+                      placeholder="https://..."
+                      value={editForm.website ?? opportunity?.website ?? ""} 
+                      onChange={e => setEditForm({ ...editForm, website: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-sm font-medium">Opening / Posted Date</label>
+                    <Input 
+                      type="date" 
+                      className="mt-1"
+                      value={
+                        editForm.posted_date 
+                          ? new Date(editForm.posted_date).toISOString().split('T')[0]
+                          : opportunity?.posted_date 
+                            ? new Date(opportunity.posted_date).toISOString().split('T')[0]
+                            : ""
+                      }
+                      onChange={e => setEditForm({ ...editForm, posted_date: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">Application Deadline</label>
+                    <Input 
+                      type="date" 
+                      className="mt-1"
+                      value={
+                        editForm.application_deadline 
+                          ? new Date(editForm.application_deadline).toISOString().split('T')[0]
+                          : opportunity?.application_deadline 
+                            ? new Date(opportunity.application_deadline).toISOString().split('T')[0]
+                            : ""
+                      }
+                      onChange={e => setEditForm({ ...editForm, application_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                    />
+                  </div>
                 </div>
                 <div className="flex justify-end pt-2">
                   <Button onClick={handleSave}>Save Changes</Button>
@@ -167,12 +268,35 @@ export default function ApplicationDetailPage() {
                   {opportunity?.jd_text || "No notes provided."}
                 </div>
                 
+                {opportunity?.department && (
+                  <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">Department:</span> {opportunity.department}
+                  </div>
+                )}
+                {opportunity?.posted_date && (
+                  <div className="mt-2 flex items-center gap-2 text-sm">
+                    <Calendar className="h-4 w-4 text-primary" />
+                    Opening Date: {formatDate(opportunity.posted_date)}
+                  </div>
+                )}
                 {opportunity?.application_deadline && (
-                  <div className="mt-4 flex items-center gap-2 text-sm">
+                  <div className="mt-2 flex items-center gap-2 text-sm">
                     <Calendar className="h-4 w-4 text-primary" />
                     Deadline: {formatDate(opportunity.application_deadline)}
                   </div>
                 )}
+                {opportunity?.website && (
+                  <div className="mt-2 text-sm">
+                    <span className="text-muted-foreground font-medium">Link: </span>
+                    <a href={opportunity.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                      {opportunity.website}
+                    </a>
+                  </div>
+                )}
+                <div className="mt-4 grid grid-cols-2 gap-y-2 text-sm">
+                  <div><span className="text-muted-foreground">Type:</span> <span className="capitalize">{opportunity?.type?.replace(/_/g, " ")}</span></div>
+                  <div><span className="text-muted-foreground">Source:</span> <span className="capitalize">{opportunity?.source?.replace(/_/g, " ")}</span></div>
+                </div>
               </>
             )}
 

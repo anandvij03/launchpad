@@ -25,6 +25,7 @@ export function AddContactDialog({ children }: { children: React.ReactNode }) {
     orgName: "", // for new org
     email: "",
     linkedin_url: "",
+    profile_url: "",
     relationship_type: "cold" as "cold" | "warm_intro" | "met_in_person" | "existing_mentor",
     notes: "",
     linked_program_id: "", // optional
@@ -63,6 +64,7 @@ export function AddContactDialog({ children }: { children: React.ReactNode }) {
         organization_id: finalOrgId as any,
         email: formData.email,
         linkedin_url: formData.linkedin_url,
+        profile_url: formData.profile_url,
         relationship_type: formData.relationship_type,
         notes: formData.notes,
         linked_program_ids: formData.linked_program_id ? [formData.linked_program_id as any] : undefined,
@@ -76,6 +78,7 @@ export function AddContactDialog({ children }: { children: React.ReactNode }) {
         orgName: "",
         email: "",
         linkedin_url: "",
+        profile_url: "",
         relationship_type: "cold",
         notes: "",
         linked_program_id: "",
@@ -185,6 +188,15 @@ export function AddContactDialog({ children }: { children: React.ReactNode }) {
                 type="url"
                 value={formData.linkedin_url}
                 onChange={(e) => setFormData({ ...formData, linkedin_url: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Profile URL</label>
+              <Input 
+                type="url"
+                value={formData.profile_url}
+                onChange={(e) => setFormData({ ...formData, profile_url: e.target.value })}
                 className="mt-1"
               />
             </div>
