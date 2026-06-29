@@ -16,13 +16,13 @@ import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 export default function ApplicationDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const appId = params.id as Id<"applications">;
+  const oppId = params.id as Id<"opportunities">;
   
-  const appDetails = useQuery(api.applications.getWithDetails, { id: appId });
+  const appDetails = useQuery(api.opportunities.getWithAppDetails, { id: oppId });
   const updateOpp = useMutation(api.opportunities.update);
   const updateOrg = useMutation(api.organizations.update);
   const calculateScore = useAction(api.ai.scoreFit);
-  const deleteApp = useMutation(api.applications.remove);
+  const deleteOpp = useMutation(api.opportunities.remove);
   const acceptDraft = useMutation(api.opportunities.acceptDraft);
   const discardDraft = useMutation(api.opportunities.discardDraft);
   
@@ -46,8 +46,8 @@ export default function ApplicationDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (confirm("Are you sure you want to delete this application and its associated opportunity? This action cannot be undone.")) {
-      await deleteApp({ id: appId });
+    if (confirm("Are you sure you want to delete this opportunity and its associated application? This action cannot be undone.")) {
+      await deleteOpp({ id: oppId });
       router.push('/8thsemapplications');
     }
   };

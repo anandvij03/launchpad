@@ -32,6 +32,35 @@ export const get = query({
   },
 });
 
+// ─── Get opportunity with full application details ────────────────────────
+export const getWithAppDetails = query({
+  args: { id: v.id("opportunities") },
+  handler: async (ctx, { id }) => {
+    const opp = await ctx.db.get(id);
+    if (!opp) return null;
+    
+    const org = await ctx.db.get(opp.organization_id);
+    
+    // Fetch persons (contacts) linked to this opportunity
+    const allPersons = await ctx.db.query("persons").collect();
+    const contacts = allPersons.filter(p => p.linked_opportunity_ids?.includes(id));
+
+    // Fetch the application if it exists
+    let app = null;
+    if (opp.application_id) {
+      app = await ctx.db.get(opp.application_id);
+    }
+
+    return {
+      ...(app || { document_ids: [], outreach_log: [] }),
+      status: app ? app.status : opp.status,
+      opportunity: opp,
+      organization: org,
+      contacts,
+    };
+  },
+});
+
 // ─── List opportunities with joined org name ───────────────────────────
 export const listWithOrg = query({
   args: {

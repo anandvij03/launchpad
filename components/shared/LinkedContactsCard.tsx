@@ -153,7 +153,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
     }
   };
 
-  const themeClass = theme === "academia" ? "text-academia bg-academia" : "text-industry bg-industry";
+  const themeClass = theme === "academia" ? "bg-academia" : "bg-industry";
   const hoverClass = theme === "academia" ? "hover:bg-academia/90" : "hover:bg-industry/90";
 
   return (

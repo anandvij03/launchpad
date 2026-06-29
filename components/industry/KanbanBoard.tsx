@@ -162,7 +162,7 @@ export function KanbanBoard() {
               id={col.id} 
               label={col.label} 
               apps={col.apps} 
-              onAppClick={(app) => router.push(`/8thsemapplications/${app._id}`)} 
+              onAppClick={(app) => router.push(`/8thsemapplications/${app.opportunity_id}`)} 
             />
           ))}
         </div>
