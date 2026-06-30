@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserButton } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
 import {
   Calendar,
@@ -68,6 +69,9 @@ export function Sidebar() {
           );
         })}
       </nav>
+      <div className="p-4 border-t border-border/50 flex items-center justify-between mt-auto">
+        <UserButton showName />
+      </div>
     </>
   );
 
