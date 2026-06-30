@@ -640,10 +640,10 @@ export default function ProgramDetailPage() {
           <LinkedContactsCard 
             targetId={programId} 
             targetType="program" 
-            organizationId={organization?._id} 
+            organizationId={organization?._id as Id<"organizations">} 
             contacts={advisors || []} 
             theme="academia" 
-            textToScore={programDetails.requirements_notes || programDetails.program_name} 
+            textToScore={(programDetails as any).requirements_notes || programDetails.program_name} 
           />
 
           {/* Requirements & Progress Checklist */}

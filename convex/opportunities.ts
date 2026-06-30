@@ -52,7 +52,7 @@ export const getWithAppDetails = query({
     }
 
     return {
-      ...(app || { document_ids: [], outreach_log: [] }),
+      ...(app || { document_ids: [], outreach_log: [], checklist: [], lor_status: [] }),
       status: app ? app.status : opp.status,
       opportunity: opp,
       organization: org,
