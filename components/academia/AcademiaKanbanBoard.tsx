@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, AlertCircle } from "lucide-react";
+import { Clock, AlertCircle, ExternalLink, Plus } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 
 const COLUMNS = [
@@ -91,12 +91,15 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
   onDragStart: (e: React.DragEvent) => void,
   onClick: () => void
 }) {
-  const deadline = app.program.application_deadline;
+  const regularDeadline = app.program.application_deadline;
+  const scholarshipDeadline = app.program.scholarship_deadline;
   const opening = app.program.application_opening_date;
   const isRolling = app.program.rolling_admissions;
 
   const now = Date.now();
-  const daysUntilDeadline = Math.ceil((deadline - now) / (1000 * 60 * 60 * 24));
+  // Target scholarship deadline if it exists, otherwise regular deadline
+  const targetDeadline = scholarshipDeadline || regularDeadline;
+  const daysUntilDeadline = Math.ceil((targetDeadline - now) / (1000 * 60 * 60 * 24));
   
   let deadlineUrgency = "normal";
   if (daysUntilDeadline < 0) deadlineUrgency = "passed";
@@ -128,18 +131,50 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-1 text-muted-foreground">
             <Clock className="h-3 w-3" />
-            <span>
-              {formatDate(deadline)}
-              {isRolling && " (Rolling)"}
+            <span className="flex flex-col">
+              <span className={scholarshipDeadline ? "font-semibold text-academia" : ""}>
+                {scholarshipDeadline ? `Scholarship: ${formatDate(scholarshipDeadline)}` : formatDate(regularDeadline)}
+                {isRolling && !scholarshipDeadline && " (Rolling)"}
+              </span>
+              {scholarshipDeadline && (
+                <span className="text-[9px] opacity-70">
+                  (Final: {formatDate(regularDeadline)}{isRolling && " Rolling"})
+                </span>
+              )}
             </span>
           </div>
-          {deadlineUrgency === "urgent" && <AlertCircle className="h-3 w-3 text-red-500" />}
+          {deadlineUrgency === "urgent" && <AlertCircle className="h-3 w-3 text-red-500 shrink-0" />}
         </div>
         {isOpenedRolling && (
           <div className="text-[10px] font-medium text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded w-fit">
             Rolling Applications Open!
           </div>
         )}
+        <div className="mt-1">
+          {app.program.portal_url ? (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                window.open(app.program.portal_url, '_blank', 'noopener,noreferrer');
+              }}
+              className="w-full flex items-center justify-center gap-1 text-[10px] font-semibold bg-academia/10 text-academia hover:bg-academia/20 py-1.5 rounded transition-colors"
+            >
+              Continue Application <ExternalLink className="h-3 w-3" />
+            </button>
+          ) : (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                // This triggers the parent onClick which routes to the detail page
+                // where the user can then add the portal link.
+                onClick();
+              }}
+              className="w-full flex items-center justify-center gap-1 text-[10px] font-semibold bg-secondary/50 text-muted-foreground hover:bg-secondary py-1.5 rounded transition-colors border border-border border-dashed"
+            >
+              <Plus className="h-3 w-3" /> Add Portal Link
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

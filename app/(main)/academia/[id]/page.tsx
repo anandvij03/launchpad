@@ -46,6 +46,7 @@ export default function ProgramDetailPage() {
     preference_rank: number;
     funding_type: "funded_assistantship" | "self_funded" | "mixed_unclear";
     application_deadline: number;
+    scholarship_deadline?: number;
     application_opening_date?: number;
     rolling_admissions?: boolean;
     progWebsite: string;
@@ -53,9 +54,16 @@ export default function ProgramDetailPage() {
     orgLocation: string;
     orgQsRanking?: number;
     orgWebsite: string;
+    portal_url: string;
+    portal_username: string;
     requirements: {
       gre_required: "yes" | "no" | "maybe" | boolean;
       toefl_required: "yes" | "no" | "maybe" | boolean;
+      min_gre_verbal?: string;
+      min_gre_quant?: string;
+      min_gre_writing?: string;
+      min_toefl_score?: string;
+      min_ielts_score?: string;
       lor_count: number;
       personal_statement_required: boolean;
       writing_sample_required: boolean;
@@ -108,9 +116,12 @@ export default function ProgramDetailPage() {
     if (editForm.preference_rank !== undefined) progFields.preference_rank = editForm.preference_rank;
     if (editForm.funding_type !== undefined) progFields.funding_type = editForm.funding_type;
     if (editForm.application_deadline !== undefined) progFields.application_deadline = editForm.application_deadline;
+    if (editForm.scholarship_deadline !== undefined) progFields.scholarship_deadline = editForm.scholarship_deadline;
     if (editForm.application_opening_date !== undefined) progFields.application_opening_date = editForm.application_opening_date;
     if (editForm.rolling_admissions !== undefined) progFields.rolling_admissions = editForm.rolling_admissions;
     if (editForm.progWebsite !== undefined) progFields.website = editForm.progWebsite;
+    if (editForm.portal_url !== undefined) progFields.portal_url = editForm.portal_url;
+    if (editForm.portal_username !== undefined) progFields.portal_username = editForm.portal_username;
     if (editForm.requirements !== undefined) progFields.requirements = editForm.requirements;
     if (editForm.application_fee !== undefined) progFields.application_fee = editForm.application_fee;
     if (editForm.course_fee !== undefined) progFields.course_fee = editForm.course_fee;
@@ -208,9 +219,16 @@ export default function ProgramDetailPage() {
                   <Button variant="outline" size="sm" onClick={() => {
                     setEditForm({
                       preference_rank: programDetails.preference_rank,
+                      portal_url: programDetails.portal_url,
+                      portal_username: programDetails.portal_username,
                       requirements: programDetails.requirements ?? {
                         gre_required: "no",
                         toefl_required: "no",
+                        min_gre_verbal: "",
+                        min_gre_quant: "",
+                        min_gre_writing: "",
+                        min_toefl_score: "",
+                        min_ielts_score: "",
                         lor_count: 0,
                         personal_statement_required: false,
                         writing_sample_required: false,
@@ -322,12 +340,48 @@ export default function ProgramDetailPage() {
                       />
                     </div>
                     <div>
+                      <label className="text-sm font-medium flex items-center gap-1">
+                        Scholarship Deadline <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
+                      </label>
+                      <Input 
+                        type="date"
+                        className="mt-1"
+                        value={
+                          editForm.scholarship_deadline 
+                            ? new Date(editForm.scholarship_deadline).toISOString().split('T')[0]
+                            : programDetails.scholarship_deadline 
+                              ? new Date(programDetails.scholarship_deadline).toISOString().split('T')[0]
+                              : ""
+                        }
+                        onChange={e => setEditForm({ ...editForm, scholarship_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                      />
+                    </div>
+                    <div>
                       <label className="text-sm font-medium">Program Website</label>
                       <Input 
                         type="url"
                         className="mt-1"
                         value={editForm.progWebsite ?? programDetails.website ?? ""} 
                         onChange={e => setEditForm({ ...editForm, progWebsite: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Application Portal URL</label>
+                      <Input 
+                        type="url"
+                        className="mt-1"
+                        value={editForm.portal_url ?? programDetails.portal_url ?? ""} 
+                        onChange={e => setEditForm({ ...editForm, portal_url: e.target.value })}
+                        placeholder="e.g. https://apply.grad.edu"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Portal Username</label>
+                      <Input 
+                        className="mt-1"
+                        value={editForm.portal_username ?? programDetails.portal_username ?? ""} 
+                        onChange={e => setEditForm({ ...editForm, portal_username: e.target.value })}
+                        placeholder="Username or Email"
                       />
                     </div>
                   </div>
@@ -391,6 +445,35 @@ export default function ProgramDetailPage() {
                         <option value="maybe">Maybe / Optional</option>
                       </Select>
                     </div>
+                    <div className="col-span-2">
+                      <label className="text-sm font-medium">Min GRE Scores</label>
+                      <div className="flex gap-2 mt-1">
+                        <Input 
+                          value={editForm.requirements?.min_gre_verbal ?? ""} 
+                          onChange={e => setEditForm({
+                            ...editForm,
+                            requirements: { ...editForm.requirements!, min_gre_verbal: e.target.value }
+                          })}
+                          placeholder="Verbal"
+                        />
+                        <Input 
+                          value={editForm.requirements?.min_gre_quant ?? ""} 
+                          onChange={e => setEditForm({
+                            ...editForm,
+                            requirements: { ...editForm.requirements!, min_gre_quant: e.target.value }
+                          })}
+                          placeholder="Quant"
+                        />
+                        <Input 
+                          value={editForm.requirements?.min_gre_writing ?? ""} 
+                          onChange={e => setEditForm({
+                            ...editForm,
+                            requirements: { ...editForm.requirements!, min_gre_writing: e.target.value }
+                          })}
+                          placeholder="AWA"
+                        />
+                      </div>
+                    </div>
                     <div>
                       <label className="text-sm font-medium">TOEFL/IELTS Required</label>
                       <Select 
@@ -405,6 +488,30 @@ export default function ProgramDetailPage() {
                         <option value="no">No</option>
                         <option value="maybe">Maybe / Optional</option>
                       </Select>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Min TOEFL Score</label>
+                      <Input 
+                        className="mt-1"
+                        value={editForm.requirements?.min_toefl_score ?? ""} 
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          requirements: { ...editForm.requirements!, min_toefl_score: e.target.value }
+                        })}
+                        placeholder="e.g. 100"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Min IELTS Score</label>
+                      <Input 
+                        className="mt-1"
+                        value={editForm.requirements?.min_ielts_score ?? ""} 
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          requirements: { ...editForm.requirements!, min_ielts_score: e.target.value }
+                        })}
+                        placeholder="e.g. 7.5"
+                      />
                     </div>
                     <div>
                       <label className="text-sm font-medium flex items-center gap-2">
@@ -555,11 +662,24 @@ export default function ProgramDetailPage() {
                   <span className="capitalize">{programDetails.funding_type.replace("_", " ")}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Deadline</span> 
-                  <span className="font-medium">
-                    {formatDate(programDetails.application_deadline)}
-                    {programDetails.rolling_admissions && " (Rolling)"}
-                  </span>
+                  <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">
+                    {programDetails.scholarship_deadline ? "Scholarship Deadline" : "Deadline"}
+                  </span> 
+                  <div className="flex flex-col">
+                    <span className="font-medium text-academia">
+                      {programDetails.scholarship_deadline 
+                        ? formatDate(programDetails.scholarship_deadline)
+                        : formatDate(programDetails.application_deadline)
+                      }
+                      {programDetails.rolling_admissions && !programDetails.scholarship_deadline && " (Rolling)"}
+                    </span>
+                    {programDetails.scholarship_deadline && (
+                      <span className="text-xs text-muted-foreground mt-0.5">
+                        Final Deadline: {formatDate(programDetails.application_deadline)}
+                        {programDetails.rolling_admissions && " (Rolling)"}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {programDetails.application_opening_date && (
                   <div>
@@ -573,6 +693,17 @@ export default function ProgramDetailPage() {
                     <a href={programDetails.website} target="_blank" className="text-primary hover:underline flex items-center gap-1">
                       {programDetails.website} <ExternalLink className="h-3 w-3" />
                     </a>
+                  </div>
+                )}
+                {programDetails.portal_url && (
+                  <div className="col-span-2">
+                    <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Application Portal</span>
+                    <a href={programDetails.portal_url} target="_blank" className="text-academia font-medium hover:underline flex items-center gap-1">
+                      Continue Application <ExternalLink className="h-3 w-3" />
+                    </a>
+                    {programDetails.portal_username && (
+                      <span className="text-xs text-muted-foreground mt-1 block">Username: {programDetails.portal_username}</span>
+                    )}
                   </div>
                 )}
                 {organization?.website && (
@@ -601,12 +732,23 @@ export default function ProgramDetailPage() {
                         </span>
                       )}
                       {programDetails.requirements.gre_required && (
-                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
-                          GRE: 
-                          {programDetails.requirements.gre_required === "yes" || programDetails.requirements.gre_required === true ? <Check className="w-3 h-3 text-green-500" /> : 
-                           programDetails.requirements.gre_required === "maybe" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
-                           <X className="w-3 h-3 text-red-500" />}
-                        </span>
+                        <div className="flex gap-2">
+                          <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
+                            GRE: 
+                            {programDetails.requirements.gre_required === "yes" || programDetails.requirements.gre_required === true ? <Check className="w-3 h-3 text-green-500" /> : 
+                             programDetails.requirements.gre_required === "maybe" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
+                             <X className="w-3 h-3 text-red-500" />}
+                          </span>
+                          {programDetails.requirements.min_gre_verbal && (
+                            <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">V: {programDetails.requirements.min_gre_verbal}</span>
+                          )}
+                          {programDetails.requirements.min_gre_quant && (
+                            <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Q: {programDetails.requirements.min_gre_quant}</span>
+                          )}
+                          {programDetails.requirements.min_gre_writing && (
+                            <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">AWA: {programDetails.requirements.min_gre_writing}</span>
+                          )}
+                        </div>
                       )}
                       {programDetails.requirements.toefl_required && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
@@ -615,6 +757,12 @@ export default function ProgramDetailPage() {
                            programDetails.requirements.toefl_required === "maybe" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
                            <X className="w-3 h-3 text-red-500" />}
                         </span>
+                      )}
+                      {programDetails.requirements.min_toefl_score && (
+                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Min TOEFL: {programDetails.requirements.min_toefl_score}</span>
+                      )}
+                      {programDetails.requirements.min_ielts_score && (
+                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Min IELTS: {programDetails.requirements.min_ielts_score}</span>
                       )}
                       {programDetails.requirements.personal_statement_required && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Personal Statement <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>

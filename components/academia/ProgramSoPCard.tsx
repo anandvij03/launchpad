@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { FileText, Plus, Trash2, Edit2, Check, ExternalLink } from "lucide-react";
+import { FileText, Plus, Trash2, Edit2, Check, ExternalLink, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,7 +16,7 @@ export function ProgramSoPCard({ programId, programDetails }: { programId: Id<"p
   const deleteDocument = useMutation(api.documents.deleteDocument);
 
   const [isEditingPrompts, setIsEditingPrompts] = useState(false);
-  const [prompts, setPrompts] = useState<{ type: string; prompt: string; word_limit?: number }[]>(
+  const [prompts, setPrompts] = useState<{ type: string; prompt: string; word_limit?: number | string }[]>(
     programDetails?.sop_prompts || []
   );
 
@@ -104,14 +104,14 @@ export function ProgramSoPCard({ programId, programDetails }: { programId: Id<"p
                         placeholder="e.g. Statement of Purpose, Diversity Essay"
                       />
                     </div>
-                    <div className="w-32">
-                      <label className="text-xs font-medium text-muted-foreground">Word Limit</label>
+                    <div className="w-40">
+                      <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">Word / Page Limit</label>
                       <Input 
-                        type="number"
+                        type="text"
                         value={p.word_limit || ""} 
-                        onChange={e => handleUpdatePrompt(idx, "word_limit", e.target.value ? parseInt(e.target.value) : undefined)} 
+                        onChange={e => handleUpdatePrompt(idx, "word_limit", e.target.value || undefined)} 
                         className="h-8 mt-1" 
-                        placeholder="e.g. 500"
+                        placeholder="e.g. 500 words"
                       />
                     </div>
                   </div>
@@ -143,17 +143,22 @@ export function ProgramSoPCard({ programId, programDetails }: { programId: Id<"p
             <div className="space-y-3">
               {programDetails?.sop_prompts && programDetails.sop_prompts.length > 0 ? (
                 programDetails.sop_prompts.map((p: any, idx: number) => (
-                  <div key={idx} className="p-4 border border-border/50 rounded-lg bg-secondary/5">
-                    <div className="flex justify-between items-start mb-2">
-                      <h4 className="font-semibold text-sm">{p.type}</h4>
+                  <details key={idx} className="group border border-border/50 rounded-lg bg-secondary/5 overflow-hidden">
+                    <summary className="p-4 flex justify-between items-center cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-secondary/10 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:-rotate-180" />
+                        <h4 className="font-semibold text-sm">{p.type}</h4>
+                      </div>
                       {p.word_limit && (
                         <span className="text-xs font-medium bg-academia/10 text-academia px-2 py-0.5 rounded-full">
-                          {p.word_limit} words
+                          {p.word_limit}{String(p.word_limit).match(/^\d+$/) ? " words" : ""}
                         </span>
                       )}
+                    </summary>
+                    <div className="px-4 pb-4 pt-1 border-t border-border/50">
+                      <p className="text-sm text-muted-foreground whitespace-pre-wrap mt-2">{p.prompt}</p>
                     </div>
-                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">{p.prompt}</p>
-                  </div>
+                  </details>
                 ))
               ) : (
                 <div className="text-sm text-muted-foreground italic p-4 border border-border/50 border-dashed rounded-lg text-center">

@@ -58,6 +58,7 @@ export const create = mutation({
       v.literal("mixed_unclear")
     ),
     application_deadline: v.number(),
+    scholarship_deadline: v.optional(v.number()),
     website: v.string(),
     tier: v.union(v.literal("reach"), v.literal("match"), v.literal("safety")),
   },
@@ -113,13 +114,21 @@ export const update = mutation({
       v.literal("mixed_unclear")
     )),
     application_deadline: v.optional(v.number()),
+    scholarship_deadline: v.optional(v.number()),
     application_opening_date: v.optional(v.number()),
     rolling_admissions: v.optional(v.boolean()),
     preference_rank: v.optional(v.number()),
     website: v.optional(v.string()),
+    portal_url: v.optional(v.string()),
+    portal_username: v.optional(v.string()),
     requirements: v.optional(v.object({
       gre_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
       toefl_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
+      min_gre_verbal: v.optional(v.string()),
+      min_gre_quant: v.optional(v.string()),
+      min_gre_writing: v.optional(v.string()),
+      min_toefl_score: v.optional(v.string()),
+      min_ielts_score: v.optional(v.string()),
       lor_count: v.number(),
       personal_statement_required: v.boolean(),
       writing_sample_required: v.boolean(),
@@ -128,7 +137,7 @@ export const update = mutation({
     sop_prompts: v.optional(v.array(v.object({
       type: v.string(),
       prompt: v.string(),
-      word_limit: v.optional(v.number()),
+      word_limit: v.optional(v.union(v.number(), v.string())),
     }))),
     application_fee: v.optional(v.object({
       amount: v.number(),

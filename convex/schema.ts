@@ -267,6 +267,7 @@ export default defineSchema({
     ),
     application_opening_date: v.optional(v.number()), // Unix ms timestamp
     application_deadline: v.number(),           // required per spec (not nullable)
+    scholarship_deadline: v.optional(v.number()), // Unix ms timestamp
     rolling_admissions: v.optional(v.boolean()),
     website: v.string(),
     portal_url: v.optional(v.string()),         // per doc 05: portal URL on Program
@@ -284,6 +285,11 @@ export default defineSchema({
     requirements: v.optional(v.object({
       gre_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
       toefl_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
+      min_gre_verbal: v.optional(v.string()),
+      min_gre_quant: v.optional(v.string()),
+      min_gre_writing: v.optional(v.string()),
+      min_toefl_score: v.optional(v.string()),
+      min_ielts_score: v.optional(v.string()),
       lor_count: v.number(),
       personal_statement_required: v.boolean(),
       writing_sample_required: v.boolean(),
@@ -292,7 +298,7 @@ export default defineSchema({
     sop_prompts: v.optional(v.array(v.object({
       type: v.string(),
       prompt: v.string(),
-      word_limit: v.optional(v.number()),
+      word_limit: v.optional(v.union(v.number(), v.string())),
     }))),
     application_fee: v.optional(v.object({
       amount: v.number(),

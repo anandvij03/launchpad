@@ -23,6 +23,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     degree_type: "",
     funding_type: "self_funded" as "funded_assistantship" | "self_funded" | "mixed_unclear",
     deadline: "",
+    scholarship_deadline: "",
     orgWebsite: "",
     programWebsite: "",
     tier: "match" as "reach" | "match" | "safety",
@@ -59,6 +60,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         organization_id: finalOrgId as any,
         funding_type: formData.funding_type,
         application_deadline: formData.deadline ? new Date(formData.deadline).getTime() : Date.now(),
+        scholarship_deadline: formData.scholarship_deadline ? new Date(formData.scholarship_deadline).getTime() : undefined,
         website: formData.programWebsite,
         tier: formData.tier,
         preference_rank: formData.preference_rank ? parseInt(formData.preference_rank) : undefined,
@@ -73,6 +75,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         degree_type: "MS",
         funding_type: "self_funded",
         deadline: "",
+        scholarship_deadline: "",
         orgWebsite: "",
         programWebsite: "",
         tier: "match",
@@ -196,12 +199,24 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
                 <option value="mixed_unclear">Mixed / Unclear</option>
               </Select>
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium">Deadline</label>
+              <label className="text-sm font-medium">Regular Deadline</label>
               <Input 
                 type="date"
                 value={formData.deadline}
                 onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Scholarship Deadline (Optional)</label>
+              <Input 
+                type="date"
+                value={formData.scholarship_deadline}
+                onChange={(e) => setFormData({ ...formData, scholarship_deadline: e.target.value })}
                 className="mt-1"
               />
             </div>
