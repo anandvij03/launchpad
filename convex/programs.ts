@@ -63,7 +63,7 @@ export const create = mutation({
     tier: v.union(v.literal("reach"), v.literal("match"), v.literal("safety")),
   },
   handler: async (ctx, args) => {
-    return await ctx.db.insert("programs", {
+    const programId = await ctx.db.insert("programs", {
       ...args,
       status: "under_consideration",
       advisor_ids: [],
@@ -73,6 +73,16 @@ export const create = mutation({
         reason: "Initial program import/creation"
       }],
     });
+    
+    await ctx.db.insert("grad_applications", {
+      program_id: programId,
+      status: "shortlisted",
+      required_docs_checklist: [],
+      lor_status: [],
+      test_scores_required: [],
+    });
+    
+    return programId;
   },
 });
 

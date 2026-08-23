@@ -23,6 +23,7 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
     name: contact.name || "",
     role: contact.role || "other",
     orgId: contact.organization_id || "",
+    orgName: "", // for new org
     email: contact.email || "",
     linkedin_url: contact.linkedin_url || "",
     profile_url: contact.profile_url || "",
@@ -31,7 +32,9 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
     research_areas: contact.research_areas ? contact.research_areas.join(", ") : "",
   });
 
+  const [isCreatingOrg, setIsCreatingOrg] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const createOrg = useMutation(api.organizations.create);
 
   useEffect(() => {
     if (open) {
@@ -39,6 +42,7 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
         name: contact.name || "",
         role: contact.role || "other",
         orgId: contact.organization_id || "",
+        orgName: "",
         email: contact.email || "",
         linkedin_url: contact.linkedin_url || "",
         profile_url: contact.profile_url || "",
@@ -46,6 +50,7 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
         notes: contact.notes || "",
         research_areas: contact.research_areas ? contact.research_areas.join(", ") : "",
       });
+      setIsCreatingOrg(false);
     }
   }, [open, contact]);
 
@@ -62,11 +67,21 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
         ? formData.research_areas.split(",").map((s: string) => s.trim()).filter(Boolean)
         : undefined;
 
+      let finalOrgId = formData.orgId;
+      if (isCreatingOrg && formData.orgName) {
+        finalOrgId = await createOrg({
+          name: formData.orgName,
+          type: "university", // Assume university by default for now
+          location: "Unknown",
+          website: ""
+        });
+      }
+
       await updateContact({
         id: contact._id,
         name: formData.name,
         role: formData.role,
-        organization_id: formData.orgId || undefined,
+        organization_id: finalOrgId || undefined,
         email: formData.email,
         linkedin_url: formData.linkedin_url || undefined,
         profile_url: formData.profile_url || undefined,
@@ -132,18 +147,33 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
           </div>
         </div>
 
-        <div>
+        <div className="flex flex-col gap-2">
           <label className="text-sm font-medium">Organization</label>
-          <select 
-            value={formData.orgId} 
-            onChange={(e) => setFormData({ ...formData, orgId: e.target.value })}
-            className="flex h-9 w-full rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors mt-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <option value="">Select organization...</option>
-            {orgs?.map(o => (
-              <option key={o._id} value={o._id}>{o.name}</option>
-            ))}
-          </select>
+          {!isCreatingOrg ? (
+            <div className="flex gap-2">
+              <select 
+                value={formData.orgId} 
+                onChange={(e) => setFormData({ ...formData, orgId: e.target.value })}
+                className="flex h-9 flex-1 rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="">Select organization...</option>
+                {orgs?.map(o => (
+                  <option key={o._id} value={o._id}>{o.name}</option>
+                ))}
+              </select>
+              <Button variant="outline" onClick={() => setIsCreatingOrg(true)}>New</Button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Input 
+                placeholder="Organization Name" 
+                value={formData.orgName}
+                onChange={(e) => setFormData({ ...formData, orgName: e.target.value })}
+                className="flex-1"
+              />
+              <Button variant="outline" onClick={() => setIsCreatingOrg(false)}>Cancel</Button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-4">

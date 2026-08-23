@@ -9,7 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 
-export function AddContactDialog({ children }: { children: React.ReactNode }) {
+export function AddContactDialog({ 
+  children, 
+  defaultRole = "professor_pi" 
+}: { 
+  children: React.ReactNode, 
+  defaultRole?: "recruiter" | "professor_pi" | "alumnus" | "hr_contact" | "recommender" | "other" 
+}) {
   const [open, setOpen] = useState(false);
   
   const orgs = useQuery(api.organizations.list);
@@ -20,7 +26,7 @@ export function AddContactDialog({ children }: { children: React.ReactNode }) {
 
   const [formData, setFormData] = useState({
     name: "",
-    role: "professor_pi" as "recruiter" | "professor_pi" | "alumnus" | "hr_contact" | "recommender" | "other",
+    role: defaultRole,
     orgId: "",
     orgName: "", // for new org
     email: "",

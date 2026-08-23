@@ -1,58 +1,51 @@
 "use client";
 
-import { useState } from "react";
-import { ProgramList } from "@/components/academia/ProgramList";
-import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
-import { AddProgramDialog } from "@/components/academia/AddProgramDialog";
-import { RequirementsOverviewCard } from "@/components/academia/RequirementsOverviewCard";
-
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AcademiaKanbanBoard } from "@/components/academia/AcademiaKanbanBoard";
 
-export default function AcademiaPage() {
-  const programs = useQuery(api.programs.listWithOrg);
-  const uniqueColleges = programs ? new Set(programs.map(p => p.university)).size : 0;
+export default function AcademiaPipelinePage() {
+  const router = useRouter();
+  const pipelineApps = useQuery(api.gradApplications.getPipeline);
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
-      <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>
-          <p className="text-sm text-muted-foreground">Academia Track Shortlist</p>
-        </div>
-        <div className="flex items-center gap-3 flex-wrap self-start sm:self-auto">
-          <Button variant="outline" onClick={() => window.location.href = '/academia/pipeline'}>
-            Pipeline Dashboard
+      <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => router.push('/academia/shortlist')} className="h-8 w-8">
+            <ArrowLeft className="h-4 w-4" />
           </Button>
-          <AddProgramDialog>
-            <Button className="bg-academia hover:bg-academia/90 text-white">
-              <Plus className="h-4 w-4 mr-2" />
-              Add Program
-            </Button>
-          </AddProgramDialog>
+          <div>
+            <h1 className="text-lg font-bold tracking-tight">Academia Pipeline</h1>
+            <p className="text-sm text-muted-foreground">Track your ongoing master's and PhD applications</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={() => router.push('/academia/recommenders')}>
+            Recommenders
+          </Button>
+          <Button variant="outline" onClick={() => router.push('/academia/shortlist')}>
+            Program Shortlist
+          </Button>
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-4 md:p-6 flex flex-col gap-8">
-        <RequirementsOverviewCard />
-        
-        <section>
-          <div className="mb-4">
-            <h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground flex items-center gap-2">
-              Program Shortlist
-              {programs !== undefined && (
-                <span className="bg-secondary text-secondary-foreground px-2 py-0.5 rounded-full text-xs font-medium">
-                  {programs.length} {programs.length === 1 ? 'Program' : 'Programs'} across {uniqueColleges} {uniqueColleges === 1 ? 'College' : 'Colleges'}
-                </span>
-              )}
-            </h2>
-            <p className="text-xs text-muted-foreground mt-1">
-              MS and PhD programs under consideration. Edit tiers inline.
-            </p>
+      <main className="flex-1 overflow-y-auto overflow-x-hidden p-6">
+        {pipelineApps === undefined ? (
+          <div className="h-full flex items-center justify-center text-muted-foreground">Loading pipeline...</div>
+        ) : pipelineApps.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-muted-foreground">
+            <p>No active applications in the pipeline.</p>
+            <Button variant="outline" className="mt-4" onClick={() => router.push('/academia/shortlist')}>
+              Go to Shortlist
+            </Button>
           </div>
-          <ProgramList />
-        </section>
+        ) : (
+          <AcademiaKanbanBoard applications={pipelineApps} />
+        )}
       </main>
     </div>
   );

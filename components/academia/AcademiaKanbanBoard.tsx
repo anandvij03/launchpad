@@ -9,15 +9,13 @@ import { Clock, AlertCircle, ExternalLink, Plus } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 
 const COLUMNS = [
-  { id: "shortlisted", title: "Shortlisted" },
-  { id: "requirements_mapped", title: "Reqs Mapped" },
-  { id: "test_prep_in_progress", title: "Test Prep" },
-  { id: "sop_drafting", title: "SOP Drafting" },
-  { id: "lors_requested", title: "LORs Requested" },
-  { id: "materials_complete", title: "Materials Complete" },
-  { id: "submitted", title: "Submitted" },
-  { id: "interview_additional_requested", title: "Interview/Additional" },
-  { id: "decision_received", title: "Decision" },
+  { id: "shortlisted", title: "Shortlisted", className: "col-span-1 md:col-span-2 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
+  { id: "requirements_mapped", title: "Requirements Mapped", className: "col-span-1 md:col-span-2 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
+  { id: "application_started", title: "Application Started", className: "col-span-1 md:col-span-2 lg:col-span-2 row-span-1", innerClassName: "grid grid-cols-1 xl:grid-cols-2 gap-4 content-start" },
+  { id: "materials_complete", title: "Materials Complete", className: "col-span-1 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
+  { id: "submitted", title: "Submitted", className: "col-span-1 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
+  { id: "interview_additional_requested", title: "Interview / Additional", className: "col-span-1 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
+  { id: "decision_received", title: "Decision Received", className: "col-span-1 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
 ] as const;
 
 type Status = typeof COLUMNS[number]["id"];
@@ -43,31 +41,44 @@ export function AcademiaKanbanBoard({ applications }: { applications: any[] }) {
     if (!id) return;
 
     const app = applications.find(a => a._id === id);
+    // Automatically map old unmapped statuses to application_started when dropping if needed
+    // or just assume we have standard statuses
     if (app && app.status !== newStatus) {
       await updateStatus({ id: id as Id<"grad_applications">, status: newStatus });
     }
   };
 
+  // Ensure applications with old legacy statuses map to "application_started" in UI
+  const getMappedStatus = (status: string) => {
+    if (["test_prep_in_progress", "sop_drafting", "lors_requested"].includes(status)) {
+      return "application_started";
+    }
+    return status;
+  };
+
   return (
-    <div className="flex h-full gap-4 overflow-x-auto pb-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 min-h-full pb-4 auto-rows-[400px]">
       {COLUMNS.map((col) => {
-        const columnApps = applications.filter(a => a.status === col.id);
+        const columnApps = applications.filter(a => getMappedStatus(a.status) === col.id);
         
         return (
           <div 
             key={col.id} 
-            className="flex-none w-80 bg-secondary/30 rounded-xl flex flex-col h-full border border-border/50"
+            className={cn(
+              "bg-secondary/30 rounded-2xl flex flex-col h-full border border-border/50 shadow-sm overflow-hidden",
+              col.className
+            )}
             onDragOver={handleDragOver}
             onDrop={(e) => handleDrop(e, col.id)}
           >
-            <div className="p-3 border-b border-border/50 flex items-center justify-between font-medium text-sm">
+            <div className="p-4 border-b border-border/50 flex items-center justify-between font-semibold bg-secondary/10">
               <span className="uppercase tracking-wider text-muted-foreground text-xs">{col.title}</span>
-              <span className="bg-secondary text-secondary-foreground text-xs px-2 py-0.5 rounded-full">
+              <span className="bg-academia/10 text-academia text-xs px-2.5 py-0.5 rounded-full font-bold">
                 {columnApps.length}
               </span>
             </div>
             
-            <div className="flex-1 p-3 overflow-y-auto space-y-3">
+            <div className={cn("flex-1 p-4 overflow-y-auto", col.innerClassName)}>
               {columnApps.map((app) => (
                 <KanbanCard 
                   key={app._id} 
@@ -77,6 +88,11 @@ export function AcademiaKanbanBoard({ applications }: { applications: any[] }) {
                   onClick={() => router.push(`/academia/${app.program._id}`)}
                 />
               ))}
+              {columnApps.length === 0 && (
+                <div className="h-full flex items-center justify-center text-muted-foreground text-xs italic">
+                  Drag applications here
+                </div>
+              )}
             </div>
           </div>
         );

@@ -342,9 +342,7 @@ export default defineSchema({
     status: v.union(
       v.literal("shortlisted"),
       v.literal("requirements_mapped"),
-      v.literal("test_prep_in_progress"),
-      v.literal("sop_drafting"),
-      v.literal("lors_requested"),
+      v.literal("application_started"),
       v.literal("materials_complete"),
       v.literal("submitted"),
       v.literal("interview_additional_requested"),

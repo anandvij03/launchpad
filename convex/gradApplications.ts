@@ -50,15 +50,36 @@ export const create = mutation({
   },
 });
 
+export const syncPipeline = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const programs = await ctx.db.query("programs").collect();
+    for (const program of programs) {
+      const existing = await ctx.db
+        .query("grad_applications")
+        .withIndex("by_program", (q) => q.eq("program_id", program._id))
+        .first();
+      
+      if (!existing) {
+        await ctx.db.insert("grad_applications", {
+          program_id: program._id,
+          status: "shortlisted",
+          required_docs_checklist: [],
+          lor_status: [],
+          test_scores_required: [],
+        });
+      }
+    }
+  },
+});
+
 export const updateStatus = mutation({
   args: {
     id: v.id("grad_applications"),
     status: v.union(
       v.literal("shortlisted"),
       v.literal("requirements_mapped"),
-      v.literal("test_prep_in_progress"),
-      v.literal("sop_drafting"),
-      v.literal("lors_requested"),
+      v.literal("application_started"),
       v.literal("materials_complete"),
       v.literal("submitted"),
       v.literal("interview_additional_requested"),
@@ -81,3 +102,24 @@ export const getByProgram = query({
       .first();
   },
 });
+
+export const update = mutation({
+  args: {
+    id: v.id("grad_applications"),
+    lor_status: v.optional(v.array(v.object({
+      recommender_id: v.id("persons"),
+      status: v.union(
+        v.literal("not_requested"),
+        v.literal("requested"),
+        v.literal("in_progress"),
+        v.literal("submitted")
+      ),
+      reminder_at: v.optional(v.number()),
+    }))),
+  },
+  handler: async (ctx, args) => {
+    const { id, ...patch } = args;
+    await ctx.db.patch(id, patch);
+  }
+});
+

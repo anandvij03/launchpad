@@ -892,7 +892,7 @@ export default function ProgramDetailPage() {
               {gradApp ? (
                 <div className="flex items-center justify-between">
                   <span>Graduation Application Pipeline is active. Track LORs and Test Prep in the Pipeline dashboard.</span>
-                  <Button variant="secondary" size="sm" onClick={() => router.push('/academia/pipeline')}>
+                  <Button variant="secondary" size="sm" onClick={() => router.push('/academia')}>
                     Open Pipeline
                   </Button>
                 </div>
