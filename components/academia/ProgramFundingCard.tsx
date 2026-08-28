@@ -303,6 +303,6 @@ export function ProgramFundingCard({ programId, programDetails }: ProgramFunding
           <Button onClick={handleSave}>Save</Button>
         </div>
       </Dialog>
-    </section>
+    </div>
   );
 }
