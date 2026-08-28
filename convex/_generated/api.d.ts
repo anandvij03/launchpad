@@ -23,6 +23,7 @@ import type * as opportunities from "../opportunities.js";
 import type * as organizations from "../organizations.js";
 import type * as persons from "../persons.js";
 import type * as programs from "../programs.js";
+import type * as scholarships from "../scholarships.js";
 import type * as seed from "../seed.js";
 import type * as testPreps from "../testPreps.js";
 
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   organizations: typeof organizations;
   persons: typeof persons;
   programs: typeof programs;
+  scholarships: typeof scholarships;
   seed: typeof seed;
   testPreps: typeof testPreps;
 }>;

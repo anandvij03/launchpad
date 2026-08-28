@@ -467,4 +467,22 @@ export default defineSchema({
     profile_keywords: v.array(v.string()),
     research_interests: v.optional(v.string()),
   }),
+
+  // -------------------------------------------------------------------------
+  // Scholarships (doc 05)
+  // -------------------------------------------------------------------------
+  scholarships: defineTable({
+    name: v.string(),
+    provider: v.string(), // "Internal", "External", etc.
+    amount: v.optional(v.string()),
+    deadline: v.optional(v.number()),
+    link: v.optional(v.string()),
+    application_portal: v.optional(v.string()), // Added for portal link
+    status: v.union(v.literal("exploring"), v.literal("applied"), v.literal("awarded"), v.literal("rejected")),
+    requirements: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    program_id: v.optional(v.id("programs")),
+  })
+    .index("by_program", ["program_id"])
+    .index("by_status", ["status"]),
 });

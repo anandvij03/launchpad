@@ -24,6 +24,9 @@ export default function AcademiaPipelinePage() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={() => router.push('/academia/scholarships')}>
+            Scholarships
+          </Button>
           <Button variant="outline" onClick={() => router.push('/academia/recommenders')}>
             Recommenders
           </Button>

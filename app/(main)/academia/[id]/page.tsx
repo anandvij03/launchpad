@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/form";
 import { cn, formatDate } from "@/lib/utils";
 import { ProgramSoPCard } from "@/components/academia/ProgramSoPCard";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
+import { ProgramFundingCard } from "@/components/academia/ProgramFundingCard";
 
 export default function ProgramDetailPage() {
   const params = useParams();
@@ -881,6 +882,9 @@ export default function ProgramDetailPage() {
 
           {/* SOP & Documents */}
           <ProgramSoPCard programId={programId} programDetails={programDetails} />
+
+          {/* Funding & Scholarships */}
+          <ProgramFundingCard programId={programId} programDetails={programDetails} />
 
           {/* Application Pipeline Status */}
           <section className="bg-card border border-border/50 rounded-xl p-6">
