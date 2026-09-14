@@ -20,6 +20,14 @@ const COLUMNS = [
 
 type Status = typeof COLUMNS[number]["id"];
 
+// Ensure applications with old legacy statuses map to "application_started" in UI
+function getMappedStatus(status: string) {
+  if (["test_prep_in_progress", "sop_drafting", "lors_requested"].includes(status)) {
+    return "application_started";
+  }
+  return status;
+}
+
 export function AcademiaKanbanBoard({ applications }: { applications: any[] }) {
   const router = useRouter();
   const updateStatus = useMutation(api.gradApplications.updateStatus);
@@ -46,14 +54,6 @@ export function AcademiaKanbanBoard({ applications }: { applications: any[] }) {
     if (app && app.status !== newStatus) {
       await updateStatus({ id: id as Id<"grad_applications">, status: newStatus });
     }
-  };
-
-  // Ensure applications with old legacy statuses map to "application_started" in UI
-  const getMappedStatus = (status: string) => {
-    if (["test_prep_in_progress", "sop_drafting", "lors_requested"].includes(status)) {
-      return "application_started";
-    }
-    return status;
   };
 
   return (
@@ -122,8 +122,23 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
   else if (daysUntilDeadline <= 14) deadlineUrgency = "urgent";
   else if (daysUntilDeadline <= 30) deadlineUrgency = "soon";
 
-  // Check if rolling and opened
-  const isOpenedRolling = isRolling && opening && now > opening;
+  // Check if opened and not yet started
+  const mappedStatus = getMappedStatus(app.status);
+  const isOpened = Boolean((opening && now > opening) || isRolling);
+  const isNotYetStarted = mappedStatus === "shortlisted" || mappedStatus === "requirements_mapped";
+  const shouldHighlightOpen = isOpened && isNotYetStarted;
+
+  // Determine card border styling with clear differentiation:
+  let cardHighlightClass = "border-border/50";
+  if (app.status !== "submitted" && app.status !== "decision_received") {
+    if (deadlineUrgency === "urgent" || deadlineUrgency === "passed") {
+      cardHighlightClass = "border-red-500/70 bg-red-500/5 shadow-sm shadow-red-500/10";
+    } else if (shouldHighlightOpen) {
+      cardHighlightClass = "border-emerald-500/70 bg-emerald-500/5 dark:bg-emerald-950/20 shadow-sm shadow-emerald-500/10";
+    } else if (deadlineUrgency === "soon") {
+      cardHighlightClass = "border-amber-500/50 bg-amber-500/5";
+    }
+  }
 
   return (
     <div 
@@ -131,9 +146,8 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
       onDragStart={onDragStart}
       onClick={onClick}
       className={cn(
-        "bg-card border rounded-lg p-3 cursor-grab active:cursor-grabbing hover:border-primary/50 transition-colors shadow-sm",
-        isDragging ? "opacity-50 border-primary" : "border-border/50",
-        (deadlineUrgency === "urgent" || isOpenedRolling) && app.status !== "submitted" && app.status !== "decision_received" ? "border-red-500/50 bg-red-500/5" : ""
+        "bg-card border rounded-lg p-3 cursor-grab active:cursor-grabbing hover:border-primary/50 transition-all shadow-sm",
+        isDragging ? "opacity-50 border-primary" : cardHighlightClass
       )}
     >
       <div className="text-xs font-semibold text-academia mb-1">
@@ -148,7 +162,10 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
           <div className="flex items-center gap-1 text-muted-foreground">
             <Clock className="h-3 w-3" />
             <span className="flex flex-col">
-              <span className={scholarshipDeadline ? "font-semibold text-academia" : ""}>
+              <span className={cn(
+                scholarshipDeadline ? "font-semibold text-academia" : "",
+                deadlineUrgency === "urgent" ? "text-red-500 font-semibold" : ""
+              )}>
                 {scholarshipDeadline ? `Scholarship: ${formatDate(scholarshipDeadline)}` : formatDate(regularDeadline)}
                 {isRolling && !scholarshipDeadline && " (Rolling)"}
               </span>
@@ -161,9 +178,14 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
           </div>
           {deadlineUrgency === "urgent" && <AlertCircle className="h-3 w-3 text-red-500 shrink-0" />}
         </div>
-        {isOpenedRolling && (
-          <div className="text-[10px] font-medium text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded w-fit">
-            Rolling Applications Open!
+        {shouldHighlightOpen && (
+          <div className={cn(
+            "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit border",
+            isRolling 
+              ? "text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/20" 
+              : "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+          )}>
+            {isRolling ? "Rolling Apps Open!" : "Applications Open!"}
           </div>
         )}
         <div className="mt-1">

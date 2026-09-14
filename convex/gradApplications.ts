@@ -123,3 +123,147 @@ export const update = mutation({
   }
 });
 
+export const assignRecommender = mutation({
+  args: {
+    program_id: v.id("programs"),
+    recommender_id: v.id("persons"),
+    status: v.optional(
+      v.union(
+        v.literal("not_requested"),
+        v.literal("requested"),
+        v.literal("in_progress"),
+        v.literal("submitted")
+      )
+    ),
+  },
+  handler: async (ctx, args) => {
+    let app = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
+      .first();
+
+    const newEntry = {
+      recommender_id: args.recommender_id,
+      status: args.status ?? "not_requested",
+    };
+
+    if (!app) {
+      await ctx.db.insert("grad_applications", {
+        program_id: args.program_id,
+        status: "shortlisted",
+        required_docs_checklist: [],
+        lor_status: [newEntry],
+        test_scores_required: [],
+      });
+    } else {
+      const currentLor = app.lor_status || [];
+      const existingIndex = currentLor.findIndex(
+        (l) => l.recommender_id === args.recommender_id
+      );
+
+      if (existingIndex === -1) {
+        await ctx.db.patch(app._id, {
+          lor_status: [...currentLor, newEntry],
+        });
+      } else if (args.status) {
+        const updated = [...currentLor];
+        updated[existingIndex] = { ...updated[existingIndex], status: args.status };
+        await ctx.db.patch(app._id, { lor_status: updated });
+      }
+    }
+
+    // Also link in persons table
+    const person = await ctx.db.get(args.recommender_id);
+    if (person) {
+      const linked = person.linked_program_ids || [];
+      if (!linked.includes(args.program_id)) {
+        await ctx.db.patch(person._id, {
+          linked_program_ids: [...linked, args.program_id],
+        });
+      }
+    }
+
+    // Also link in programs table
+    const program = await ctx.db.get(args.program_id);
+    if (program) {
+      const advisors = program.advisor_ids || [];
+      if (!advisors.includes(args.recommender_id)) {
+        await ctx.db.patch(program._id, {
+          advisor_ids: [...advisors, args.recommender_id],
+        });
+      }
+    }
+  },
+});
+
+export const unassignRecommender = mutation({
+  args: {
+    program_id: v.id("programs"),
+    recommender_id: v.id("persons"),
+  },
+  handler: async (ctx, args) => {
+    const app = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
+      .first();
+
+    if (app && app.lor_status) {
+      await ctx.db.patch(app._id, {
+        lor_status: app.lor_status.filter(
+          (l) => l.recommender_id !== args.recommender_id
+        ),
+      });
+    }
+
+    // Also remove from persons linked_program_ids
+    const person = await ctx.db.get(args.recommender_id);
+    if (person && person.linked_program_ids) {
+      await ctx.db.patch(person._id, {
+        linked_program_ids: person.linked_program_ids.filter(
+          (id) => id !== args.program_id
+        ),
+      });
+    }
+
+    // Also remove from programs advisor_ids
+    const program = await ctx.db.get(args.program_id);
+    if (program && program.advisor_ids) {
+      await ctx.db.patch(program._id, {
+        advisor_ids: program.advisor_ids.filter(
+          (id) => id !== args.recommender_id
+        ),
+      });
+    }
+  },
+});
+
+export const updateLorStatus = mutation({
+  args: {
+    program_id: v.id("programs"),
+    recommender_id: v.id("persons"),
+    status: v.union(
+      v.literal("not_requested"),
+      v.literal("requested"),
+      v.literal("in_progress"),
+      v.literal("submitted")
+    ),
+  },
+  handler: async (ctx, args) => {
+    const app = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
+      .first();
+
+    if (!app || !app.lor_status) return;
+
+    await ctx.db.patch(app._id, {
+      lor_status: app.lor_status.map((l) =>
+        l.recommender_id === args.recommender_id
+          ? { ...l, status: args.status }
+          : l
+      ),
+    });
+  },
+});
+
+

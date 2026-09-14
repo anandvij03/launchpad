@@ -13,6 +13,7 @@ import { cn, formatDate } from "@/lib/utils";
 import { ProgramSoPCard } from "@/components/academia/ProgramSoPCard";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 import { ProgramFundingCard } from "@/components/academia/ProgramFundingCard";
+import { ProgramLORCard } from "@/components/academia/ProgramLORCard";
 
 export default function ProgramDetailPage() {
   const params = useParams();
@@ -685,7 +686,17 @@ export default function ProgramDetailPage() {
                 {programDetails.application_opening_date && (
                   <div>
                     <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Opening Date</span> 
-                    <span className="font-medium">{formatDate(programDetails.application_opening_date)}</span>
+                    <div className="flex flex-col gap-1 items-start">
+                      <span className="font-medium">{formatDate(programDetails.application_opening_date)}</span>
+                      {Date.now() > programDetails.application_opening_date && (
+                        <span className={cn(
+                          "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit",
+                          programDetails.rolling_admissions ? "text-red-500 bg-red-500/10" : "text-green-600 bg-green-500/10"
+                        )}>
+                          {programDetails.rolling_admissions ? "Rolling Apps Open!" : "Applications Open!"}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
                 {programDetails.website && (
@@ -794,6 +805,9 @@ export default function ProgramDetailPage() {
             theme="academia" 
             textToScore={(programDetails as any).requirements_notes || programDetails.program_name} 
           />
+
+          {/* Letter of Recommendation (LOR) Tracker */}
+          <ProgramLORCard programId={programId} programDetails={programDetails} />
 
           {/* Requirements & Progress Checklist */}
           <section className="bg-card border border-border/50 rounded-xl p-6">

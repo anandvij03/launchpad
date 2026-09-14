@@ -147,7 +147,19 @@ export function ProgramList() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <span className="font-medium text-foreground">{formatDate(prog.application_deadline)}</span>
+                    <div className="flex flex-col gap-1 items-start">
+                      <span className="font-medium text-foreground">{formatDate(prog.application_deadline)}</span>
+                      {prog.application_opening_date && Date.now() > prog.application_opening_date && (
+                        <span className={cn(
+                          "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit border",
+                          prog.rolling_admissions 
+                            ? "text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/20" 
+                            : "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+                        )}>
+                          {prog.rolling_admissions ? "Rolling Apps Open!" : "Applications Open!"}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <span className="font-medium capitalize">{prog.tier}</span>
