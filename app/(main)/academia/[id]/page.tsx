@@ -563,13 +563,17 @@ export default function ProgramDetailPage() {
                         type="number"
                         min={0}
                         max={10}
-                        className="mt-1 w-20"
+                        className="mt-1 w-24"
                         value={editForm.requirements?.lor_count ?? 0} 
-                        onChange={e => setEditForm({
-                          ...editForm,
-                          requirements: { ...editForm.requirements!, lor_count: parseInt(e.target.value) || 0 }
-                        })}
+                        onChange={e => {
+                          const val = e.target.value === "" ? 0 : parseInt(e.target.value, 10);
+                          setEditForm({
+                            ...editForm,
+                            requirements: { ...editForm.requirements!, lor_count: isNaN(val) ? 0 : Math.max(0, val) }
+                          });
+                        }}
                       />
+                      <span className="text-[10px] text-muted-foreground block mt-0.5">0 if none required</span>
                     </div>
                     <div>
                       <label className="text-sm font-medium">Application Fee</label>
@@ -785,8 +789,16 @@ export default function ProgramDetailPage() {
                       {programDetails.requirements.foreign_language_required && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Foreign Language <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
                       )}
-                      {programDetails.requirements.lor_count > 0 && (
-                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">{programDetails.requirements.lor_count} Recommendations</span>
+                      {programDetails.requirements.lor_count !== undefined && (
+                        programDetails.requirements.lor_count === 0 ? (
+                          <span className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded-md text-xs font-medium">
+                            0 Recommendations (None Required)
+                          </span>
+                        ) : (
+                          <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">
+                            {programDetails.requirements.lor_count} Recommendations
+                          </span>
+                        )
                       )}
                     </div>
                   </div>

@@ -31,7 +31,9 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
   }, [persons]);
 
   const assignedLors = gradApp?.lor_status || [];
-  const requiredCount = programDetails?.requirements?.lor_count || 0;
+  const hasRequirements = programDetails?.requirements && typeof programDetails.requirements.lor_count === "number";
+  const requiredCount = hasRequirements ? programDetails.requirements.lor_count : null;
+  const isZeroRequired = requiredCount === 0;
   const assignedCount = assignedLors.length;
   const submittedCount = assignedLors.filter((l: any) => l.status === "submitted").length;
 
@@ -55,7 +57,7 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
     }
   };
 
-  const isRequirementMet = requiredCount > 0 && assignedCount >= requiredCount;
+  const isRequirementMet = isZeroRequired || (requiredCount !== null && requiredCount > 0 && assignedCount >= requiredCount);
 
   return (
     <section className="bg-card border border-border/50 rounded-xl p-6 relative">
@@ -66,7 +68,9 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
             Letters of Recommendation (LORs)
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Assign recommenders and track submission status for this program
+            {isZeroRequired
+              ? "This program requires 0 recommendation letters. You can still assign optional recommenders below."
+              : "Assign recommenders and track submission status for this program"}
           </p>
         </div>
 
@@ -81,7 +85,11 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
                 : "bg-secondary text-muted-foreground border-border/50"
             )}
           >
-            {assignedCount} / {requiredCount || "?"} Letters Assigned
+            {isZeroRequired
+              ? assignedCount > 0
+                ? `${assignedCount} Assigned (Optional - 0 required)`
+                : "0 Required (None needed)"
+              : `${assignedCount} / ${requiredCount ?? "?"} Letters Assigned`}
           </span>
           <Link href="/academia/recommenders">
             <Button variant="outline" size="sm" className="h-7 text-xs">
@@ -94,8 +102,20 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
       {/* Assigned Recommenders List */}
       <div className="space-y-3 mb-4">
         {assignedLors.length === 0 ? (
-          <div className="text-center py-6 text-muted-foreground text-sm bg-secondary/10 rounded-lg border border-dashed border-border/50">
-            No recommenders assigned to this program yet.
+          <div className={cn(
+            "text-center py-6 text-sm rounded-lg border border-dashed",
+            isZeroRequired 
+              ? "bg-emerald-500/5 border-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+              : "bg-secondary/10 border-border/50 text-muted-foreground"
+          )}>
+            {isZeroRequired ? (
+              <>
+                <p className="font-medium">No recommendation letters required for this program.</p>
+                <p className="text-xs opacity-80 mt-1">If the institute accepts optional recommendations, you can still assign someone from your pool below.</p>
+              </>
+            ) : (
+              <p>No recommenders assigned to this program yet.</p>
+            )}
           </div>
         ) : (
           assignedLors.map((lor: any) => {

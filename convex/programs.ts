@@ -61,10 +61,21 @@ export const create = mutation({
     scholarship_deadline: v.optional(v.number()),
     website: v.string(),
     tier: v.union(v.literal("reach"), v.literal("match"), v.literal("safety")),
+    lor_count: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    const { lor_count, ...restArgs } = args;
+    const requirements = lor_count !== undefined ? {
+      lor_count,
+      gre_required: "no" as const,
+      toefl_required: "no" as const,
+      personal_statement_required: false,
+      writing_sample_required: false,
+    } : undefined;
+
     const programId = await ctx.db.insert("programs", {
-      ...args,
+      ...restArgs,
+      requirements,
       status: "under_consideration",
       advisor_ids: [],
       decision_log: [{

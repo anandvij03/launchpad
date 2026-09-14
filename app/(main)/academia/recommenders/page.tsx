@@ -89,8 +89,10 @@ export default function RecommendersPage() {
   const fullyStaffedProgramsCount = programs.filter((p) => {
     const app = gradApps.find((a) => a.program_id === p._id);
     const assigned = app?.lor_status?.length || 0;
-    const required = p.requirements?.lor_count || 0;
-    return required > 0 && assigned >= required;
+    const required = typeof p.requirements?.lor_count === "number" ? p.requirements.lor_count : null;
+    if (required === 0) return true;
+    if (required !== null && required > 0) return assigned >= required;
+    return false;
   }).length;
 
   // Filtered recommenders
@@ -515,7 +517,7 @@ function OverviewStatsView({
 }) {
   const totalAssigned = gradApps.reduce((acc, app) => acc + (app.lor_status?.length || 0), 0);
   const totalRequired = programs.reduce((acc, p) => acc + (p.requirements?.lor_count || 0), 0);
-  const coveragePercent = totalRequired > 0 ? Math.min(100, Math.round((totalAssigned / totalRequired) * 100)) : 0;
+  const coveragePercent = totalRequired > 0 ? Math.min(100, Math.round((totalAssigned / totalRequired) * 100)) : 100;
 
   // Flatten all pending action items (where status != submitted)
   const pendingLetters = useMemo(() => {
@@ -735,10 +737,11 @@ function OverviewStatsView({
             {programs.map((prog) => {
               const app = gradApps.find((a) => a.program_id === prog._id);
               const assignedLors = app?.lor_status || [];
-              const requiredCount = prog.requirements?.lor_count || 0;
+              const requiredCount = typeof prog.requirements?.lor_count === "number" ? prog.requirements.lor_count : null;
+              const isZeroRequired = requiredCount === 0;
               const assignedCount = assignedLors.length;
-              const isFullyStaffed = requiredCount > 0 && assignedCount >= requiredCount;
-              const gap = Math.max(0, requiredCount - assignedCount);
+              const isFullyStaffed = isZeroRequired || (requiredCount !== null && requiredCount > 0 && assignedCount >= requiredCount);
+              const gap = isZeroRequired || requiredCount === null ? 0 : Math.max(0, requiredCount - assignedCount);
 
               return (
                 <div key={prog._id} className="p-4 hover:bg-secondary/10 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -766,7 +769,11 @@ function OverviewStatsView({
                             : "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
                         )}
                       >
-                        {assignedCount} / {requiredCount || "?"} Letters
+                        {isZeroRequired
+                          ? assignedCount > 0
+                            ? `${assignedCount} Assigned (Optional - 0 req)`
+                            : "0 Required (None needed)"
+                          : `${assignedCount} / ${requiredCount ?? "?"} Letters`}
                       </span>
                       {gap > 0 && (
                         <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
@@ -780,7 +787,9 @@ function OverviewStatsView({
                   <div className="flex-1 flex flex-wrap items-center gap-2">
                     {assignedLors.length === 0 ? (
                       <span className="text-xs text-muted-foreground italic">
-                        No recommenders assigned yet. Click Assign to fill.
+                        {isZeroRequired
+                          ? "None required. You can still assign recommenders optionally."
+                          : "No recommenders assigned yet. Click Assign to fill."}
                       </span>
                     ) : (
                       assignedLors.map((lor: any) => {
@@ -1256,7 +1265,8 @@ function ProgramRecommendersCard({
   const [isAssigning, setIsAssigning] = useState(false);
 
   const assignedLors = app?.lor_status || [];
-  const requiredCount = program.requirements?.lor_count || 0;
+  const requiredCount = typeof program.requirements?.lor_count === "number" ? program.requirements.lor_count : null;
+  const isZeroRequired = requiredCount === 0;
   const assignedCount = assignedLors.length;
   const submittedCount = assignedLors.filter((l: any) => l.status === "submitted").length;
 
@@ -1277,7 +1287,7 @@ function ProgramRecommendersCard({
     }
   };
 
-  const isRequirementMet = requiredCount > 0 && assignedCount >= requiredCount;
+  const isRequirementMet = isZeroRequired || (requiredCount !== null && requiredCount > 0 && assignedCount >= requiredCount);
 
   return (
     <div className="bg-card border border-border/50 rounded-xl overflow-hidden shadow-sm flex flex-col justify-between">
@@ -1320,7 +1330,11 @@ function ProgramRecommendersCard({
                     : "bg-secondary text-muted-foreground border-border/50"
                 )}
               >
-                {assignedCount} / {requiredCount || "?"} Letters Assigned
+                {isZeroRequired
+                  ? assignedCount > 0
+                    ? `${assignedCount} Assigned (Optional - 0 req)`
+                    : "0 Required (None needed)"
+                  : `${assignedCount} / ${requiredCount ?? "?"} Letters Assigned`}
               </span>
               {submittedCount > 0 && (
                 <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
@@ -1339,7 +1353,9 @@ function ProgramRecommendersCard({
 
           {assignedCount === 0 ? (
             <p className="text-sm text-muted-foreground italic bg-secondary/10 p-3 rounded-md border border-border/50">
-              No recommenders assigned to this program yet. Pick one below and click Assign & Save.
+              {isZeroRequired
+                ? "0 recommendation letters required for this program. You can optionally pick and assign one below."
+                : "No recommenders assigned to this program yet. Pick one below and click Assign & Save."}
             </p>
           ) : (
             <div className="space-y-2.5 mb-4">

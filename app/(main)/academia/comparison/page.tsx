@@ -104,7 +104,11 @@ export default function ProgramComparisonPage() {
                 <td className="px-6 py-4 font-medium border-r border-border/50">LOR Count</td>
                 {programs.map(prog => (
                   <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                    {prog.requirements?.lor_count || 3}
+                    {prog.requirements?.lor_count !== undefined
+                      ? prog.requirements.lor_count === 0
+                        ? <span className="text-emerald-600 dark:text-emerald-400 font-medium">0 (None)</span>
+                        : prog.requirements.lor_count
+                      : <span className="text-muted-foreground italic">Not set</span>}
                   </td>
                 ))}
               </tr>

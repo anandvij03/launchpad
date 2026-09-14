@@ -28,6 +28,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     programWebsite: "",
     tier: "match" as "reach" | "match" | "safety",
     preference_rank: "",
+    lor_count: "",
   });
 
   const [isCreatingOrg, setIsCreatingOrg] = useState(false);
@@ -64,6 +65,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         website: formData.programWebsite,
         tier: formData.tier,
         preference_rank: formData.preference_rank ? parseInt(formData.preference_rank) : undefined,
+        lor_count: formData.lor_count !== "" ? Math.max(0, parseInt(formData.lor_count) || 0) : undefined,
       });
 
       setOpen(false);
@@ -80,6 +82,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         programWebsite: "",
         tier: "match",
         preference_rank: "",
+        lor_count: "",
       });
     } catch (error: any) {
       alert("Failed to add program: " + error.message);
@@ -244,6 +247,19 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
                 className="mt-1"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium">LORs Required <span className="text-muted-foreground font-normal">(0 if institute requires none)</span></label>
+            <Input 
+              type="number"
+              min="0"
+              max="10"
+              placeholder="e.g. 0 or 3" 
+              value={formData.lor_count}
+              onChange={(e) => setFormData({ ...formData, lor_count: e.target.value })}
+              className="mt-1"
+            />
           </div>
 
         </div>
