@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { X, Plus, Save, Upload, Database, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
+import { SalientExportTool } from "@/components/settings/SalientExportTool";
 
 export default function SettingsPage() {
   const settings = useQuery(api.ai.getUserSettings);
@@ -201,6 +202,9 @@ export default function SettingsPage() {
             </Button>
           </div>
         </div>
+
+        {/* Salient Information Export Tool for Distributing Context */}
+        <SalientExportTool />
 
         <div>
           <h2 className="text-2xl font-bold tracking-tight mb-2 flex items-center gap-2">

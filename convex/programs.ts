@@ -277,3 +277,127 @@ export const deleteDecisionLogEntry = mutation({
     await ctx.db.patch(id, { decision_log: log });
   },
 });
+
+// ─── Get Salient Export Data (Sanitized for Context Distribution) ───────
+export const getSalientExportData = query({
+  args: {},
+  handler: async (ctx) => {
+    // Concurrent retrieval of programs and candidate advisors graph
+    const [programs, allPersons] = await Promise.all([
+      ctx.db.query("programs").collect(),
+      ctx.db.query("persons").collect(),
+    ]);
+    
+    const exportItems = await Promise.all(
+      programs.map(async (p) => {
+        // Concurrently fetch organization metadata and grad application pipeline state
+        const [org, gradApp] = await Promise.all([
+          ctx.db.get(p.organization_id),
+          ctx.db
+            .query("grad_applications")
+            .withIndex("by_program", (q) => q.eq("program_id", p._id))
+            .first(),
+        ]);
+
+        // Resolve prospective faculty PIs & research advisors (public-facing only: name, research areas, profile link)
+        const directAdvisorIds = new Set(p.advisor_ids || []);
+        const matchedAdvisors = allPersons
+          .filter(
+            (person) =>
+              directAdvisorIds.has(person._id) ||
+              (person.linked_program_ids && person.linked_program_ids.includes(p._id))
+          )
+          .map((a) => ({
+            id: a._id,
+            name: a.name,
+            role: a.role,
+            research_areas: a.research_areas || [],
+            profile_url: a.profile_url || a.linkedin_url || null,
+          }));
+
+        // Resolve official document checklist addenda
+        const rawChecklist =
+          (p.requirements_checklist && p.requirements_checklist.length > 0)
+            ? p.requirements_checklist
+            : (gradApp?.required_docs_checklist || []);
+
+        const checklist = rawChecklist.map((c) => ({
+          label: c.label,
+          done: Boolean(c.done),
+          notes: c.notes || null,
+        }));
+
+        // Resolve official SOP & essay prompts addenda
+        const sopPrompts = (p.sop_prompts || []).map((sp) => ({
+          type: sp.type,
+          prompt: sp.prompt,
+          word_limit: sp.word_limit ? String(sp.word_limit) : null,
+        }));
+
+        return {
+          id: p._id,
+          university: p.university,
+          organization_name: org?.name || p.university,
+          location: org?.location || "Unknown",
+          qs_ranking: org?.qs_ranking ?? null,
+          ranking_note: p.ranking_note || null,
+          website: p.website || org?.website || "",
+          portal_url: p.portal_url || null,
+          program_name: p.program_name || p.department,
+          department: p.department,
+          degree_type: p.degree_type,
+          tier: p.tier,
+          preference_rank: p.preference_rank ?? null,
+          funding_type: p.funding_type,
+          application_deadline: p.application_deadline,
+          scholarship_deadline: p.scholarship_deadline ?? null,
+          application_opening_date: p.application_opening_date ?? null,
+          rolling_admissions: Boolean(p.rolling_admissions),
+          pipeline_status: gradApp?.status || p.status,
+          decision_timeline: gradApp?.decision_at ?? null,
+          outcome: gradApp?.outcome ?? null,
+          test_scores_required: gradApp?.test_scores_required || [],
+          requirements: {
+            gre_required: p.requirements?.gre_required ?? "no",
+            min_gre_verbal: p.requirements?.min_gre_verbal || null,
+            min_gre_quant: p.requirements?.min_gre_quant || null,
+            min_gre_writing: p.requirements?.min_gre_writing || null,
+            toefl_required: p.requirements?.toefl_required ?? "no",
+            min_toefl_score: p.requirements?.min_toefl_score || null,
+            min_ielts_score: p.requirements?.min_ielts_score || null,
+            lor_count: p.requirements?.lor_count ?? 0,
+            personal_statement_required: Boolean(p.requirements?.personal_statement_required),
+            writing_sample_required: Boolean(p.requirements?.writing_sample_required),
+            foreign_language_required: Boolean(p.requirements?.foreign_language_required),
+          },
+          requirements_checklist: checklist,
+          sop_prompts: sopPrompts,
+          advisors: matchedAdvisors,
+          application_fee: p.application_fee
+            ? { amount: p.application_fee.amount, currency: p.application_fee.currency }
+            : null,
+          course_fee: p.course_fee
+            ? { amount: p.course_fee.amount, currency: p.course_fee.currency }
+            : null,
+        };
+      })
+    );
+
+    // Sort by preference rank if available, otherwise tier (reach -> match -> safety), then deadline
+    const tierOrder: Record<string, number> = { reach: 1, match: 2, safety: 3 };
+    return exportItems.sort((a, b) => {
+      if (a.preference_rank !== null && b.preference_rank !== null) {
+        return a.preference_rank - b.preference_rank;
+      }
+      if (a.preference_rank !== null) return -1;
+      if (b.preference_rank !== null) return 1;
+
+      const tierA = tierOrder[a.tier] || 99;
+      const tierB = tierOrder[b.tier] || 99;
+      if (tierA !== tierB) return tierA - tierB;
+
+      return (a.application_deadline || 0) - (b.application_deadline || 0);
+    });
+  },
+});
+
