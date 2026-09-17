@@ -29,6 +29,11 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     tier: "match" as "reach" | "match" | "safety",
     preference_rank: "",
     lor_count: "",
+    has_biyearly_intake: false,
+    primary_intake_term: "Fall",
+    secondary_intake_term: "Spring",
+    secondary_intake_deadline: "",
+    target_intake: "primary" as "primary" | "secondary" | "both",
   });
 
   const [isCreatingOrg, setIsCreatingOrg] = useState(false);
@@ -66,6 +71,11 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         tier: formData.tier,
         preference_rank: formData.preference_rank ? parseInt(formData.preference_rank) : undefined,
         lor_count: formData.lor_count !== "" ? Math.max(0, parseInt(formData.lor_count) || 0) : undefined,
+        has_biyearly_intake: formData.has_biyearly_intake,
+        primary_intake_term: formData.has_biyearly_intake ? (formData.primary_intake_term || "Fall") : undefined,
+        secondary_intake_term: formData.has_biyearly_intake ? (formData.secondary_intake_term || "Spring") : undefined,
+        secondary_intake_deadline: formData.has_biyearly_intake && formData.secondary_intake_deadline ? new Date(formData.secondary_intake_deadline).getTime() : undefined,
+        target_intake: formData.has_biyearly_intake ? formData.target_intake : undefined,
       });
 
       setOpen(false);
@@ -83,6 +93,11 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         tier: "match",
         preference_rank: "",
         lor_count: "",
+        has_biyearly_intake: false,
+        primary_intake_term: "Fall",
+        secondary_intake_term: "Spring",
+        secondary_intake_deadline: "",
+        target_intake: "primary",
       });
     } catch (error: any) {
       alert("Failed to add program: " + error.message);
@@ -223,6 +238,67 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
                 className="mt-1"
               />
             </div>
+          </div>
+
+          {/* Biyearly Intake Section */}
+          <div className="border border-border/60 rounded-lg p-3 bg-secondary/10 space-y-3">
+            <label className="flex items-center gap-2 text-sm font-medium cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formData.has_biyearly_intake}
+                onChange={(e) => setFormData({ ...formData, has_biyearly_intake: e.target.checked })}
+                className="rounded border-border text-academia focus:ring-academia"
+              />
+              <span>Biyearly Intake (e.g. Fall & Spring)</span>
+            </label>
+
+            {formData.has_biyearly_intake && (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-muted-foreground">Primary Cycle</label>
+                    <Input
+                      value={formData.primary_intake_term}
+                      onChange={(e) => setFormData({ ...formData, primary_intake_term: e.target.value })}
+                      placeholder="Fall"
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground">Secondary Cycle</label>
+                    <Input
+                      value={formData.secondary_intake_term}
+                      onChange={(e) => setFormData({ ...formData, secondary_intake_term: e.target.value })}
+                      placeholder="Spring"
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-muted-foreground">Secondary Deadline</label>
+                    <Input
+                      type="date"
+                      value={formData.secondary_intake_deadline}
+                      onChange={(e) => setFormData({ ...formData, secondary_intake_deadline: e.target.value })}
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground">Target Evaluation</label>
+                    <Select
+                      value={formData.target_intake}
+                      onChange={(e) => setFormData({ ...formData, target_intake: e.target.value as any })}
+                      className="mt-1 h-8 text-xs w-full bg-background"
+                    >
+                      <option value="primary">Primary ({formData.primary_intake_term || "Fall"})</option>
+                      <option value="secondary">Secondary ({formData.secondary_intake_term || "Spring"})</option>
+                      <option value="both">Evaluate Both Cycles</option>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">

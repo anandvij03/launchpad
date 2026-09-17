@@ -127,6 +127,9 @@ export default function ScholarshipsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <Button variant="outline" size="sm" onClick={() => window.location.href = '/academia/tests'}>
+            Tests & Exams
+          </Button>
           <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" onClick={handleOpenNew}>
             <Plus className="h-4 w-4 mr-2" /> Add Scholarship
           </Button>

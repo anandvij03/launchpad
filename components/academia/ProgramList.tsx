@@ -149,6 +149,11 @@ export function ProgramList() {
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-1 items-start">
                       <span className="font-medium text-foreground">{formatDate(prog.application_deadline)}</span>
+                      {prog.has_biyearly_intake && (
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded w-fit bg-academia/10 text-academia border border-academia/20">
+                          Biyearly: {prog.primary_intake_term || "Fall"} & {prog.secondary_intake_term || "Spring"}
+                        </span>
+                      )}
                       {prog.application_opening_date && Date.now() > prog.application_opening_date && (
                         <span className={cn(
                           "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit border",

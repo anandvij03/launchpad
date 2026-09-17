@@ -75,6 +75,11 @@ const changelogEntry = v.object({
 const practiceEntry = v.object({
   date: v.number(),          // Unix ms timestamp
   practice_score: v.string(),
+  verbal: v.optional(v.string()),
+  quant: v.optional(v.string()),
+  writing: v.optional(v.string()),
+  sections: v.optional(v.string()),
+  source: v.optional(v.string()),
   notes: v.optional(v.string()),
 });
 
@@ -269,6 +274,19 @@ export default defineSchema({
     application_deadline: v.number(),           // required per spec (not nullable)
     scholarship_deadline: v.optional(v.number()), // Unix ms timestamp
     rolling_admissions: v.optional(v.boolean()),
+    has_biyearly_intake: v.optional(v.boolean()),
+    primary_intake_term: v.optional(v.string()),
+    secondary_intake_term: v.optional(v.string()),
+    secondary_intake_deadline: v.optional(v.number()),
+    secondary_scholarship_deadline: v.optional(v.number()),
+    secondary_opening_date: v.optional(v.number()),
+    target_intake: v.optional(
+      v.union(
+        v.literal("primary"),
+        v.literal("secondary"),
+        v.literal("both")
+      )
+    ),
     website: v.string(),
     portal_url: v.optional(v.string()),         // per doc 05: portal URL on Program
     portal_username: v.optional(v.string()),    // per doc 05: username only, never password
@@ -283,8 +301,19 @@ export default defineSchema({
     decision_log: v.array(decisionLogEntry),
     changelog: v.optional(v.array(changelogEntry)),
     requirements: v.optional(v.object({
-      gre_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
-      toefl_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.boolean()),
+      gre_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.literal("optional"), v.boolean()),
+      toefl_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.literal("optional"), v.boolean()),
+      gmat_required: v.optional(v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.literal("optional"), v.boolean())),
+      min_gmat_score: v.optional(v.string()),
+      gate_required: v.optional(v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.literal("optional"), v.boolean())),
+      min_gate_score: v.optional(v.string()),
+      additional_exams: v.optional(v.array(v.object({
+        id: v.optional(v.string()),
+        name: v.string(),
+        required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.literal("optional"), v.literal("recommended")),
+        min_score: v.optional(v.string()),
+        notes: v.optional(v.string()),
+      }))),
       min_gre_verbal: v.optional(v.string()),
       min_gre_quant: v.optional(v.string()),
       min_gre_writing: v.optional(v.string()),
@@ -431,16 +460,36 @@ export default defineSchema({
 
   // -------------------------------------------------------------------------
   // TestPrep — Academia track (doc 01, doc 05)
-  // One record per test type (GRE/TOEFL/IELTS) — shared across all programs.
+  // One record per test type (GRE/TOEFL/IELTS/GMAT/GATE/Custom) — shared across all programs.
   // -------------------------------------------------------------------------
   test_preps: defineTable({
-    test_type: v.union(
-      v.literal("GRE"),
-      v.literal("TOEFL"),
-      v.literal("IELTS"),
-    ),
+    test_type: v.string(),                      // e.g. "GRE", "TOEFL", "IELTS", "GMAT", "GATE", or custom exam name
+    title: v.optional(v.string()),              // e.g. "GMAT Focus Edition", "GATE CS & IT 2027"
+    category: v.optional(v.union(
+      v.literal("general"),
+      v.literal("language"),
+      v.literal("business_management"),
+      v.literal("engineering_technical"),
+      v.literal("subject_specific"),
+      v.literal("entrance_test")
+    )),
+    status: v.optional(v.union(
+      v.literal("planned"),
+      v.literal("registered"),
+      v.literal("completed")
+    )),
     target_date: v.number(),                    // Unix ms timestamp
     score_target: v.string(),
+    registration_date: v.optional(v.number()),
+    registration_deadline: v.optional(v.number()),
+    registration_number: v.optional(v.string()),
+    test_center: v.optional(v.string()),
+    portal_url: v.optional(v.string()),
+    actual_score: v.optional(v.string()),
+    score_breakdown: v.optional(v.string()),
+    score_valid_until: v.optional(v.number()),
+    score_sent_programs: v.optional(v.array(v.id("programs"))),
+    notes: v.optional(v.string()),
     practice_log: v.array(practiceEntry),
   })
     .index("by_test_type", ["test_type"]),

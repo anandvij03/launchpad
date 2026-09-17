@@ -134,6 +134,17 @@ export function SalientExportTool() {
         lines.push(`- **Expected Decision Release**: ${formatDate(p.decision_timeline)}`);
       }
 
+      // Intake Availability & Evaluation
+      if (p.has_biyearly_intake) {
+        const activeTarget = p.target_intake === "secondary" ? p.secondary_intake_term || "Spring" : p.target_intake === "both" ? "Evaluating Both Cycles" : p.primary_intake_term || "Fall";
+        lines.push(`- **Intake Cycles**: Biyearly (${p.primary_intake_term || "Fall"} & ${p.secondary_intake_term || "Spring"}) · Target Evaluation: **${activeTarget}**`);
+        if (p.secondary_intake_deadline) {
+          lines.push(`  - *Secondary Cycle (${p.secondary_intake_term || "Spring"}) Deadline*: ${formatDate(p.secondary_intake_deadline)}${p.secondary_scholarship_deadline ? ` (Scholarship: ${formatDate(p.secondary_scholarship_deadline)})` : ""}`);
+        }
+      } else {
+        lines.push(`- **Intake Cycle**: Single (${p.primary_intake_term || "Fall Only"})`);
+      }
+
       // Requirements
       lines.push(`- **Recommendation Letters (LORs)**: ${p.requirements.lor_count === 0 ? "0 (None required)" : `${p.requirements.lor_count} required`}`);
       lines.push(`- **GRE Requirement**: ${String(p.requirements.gre_required).toUpperCase()}`);
@@ -153,6 +164,15 @@ export function SalientExportTool() {
           p.requirements.min_ielts_score ? `IELTS: ${p.requirements.min_ielts_score}` : null,
         ].filter(Boolean).join(", ");
         lines.push(`  - *Target English Scores*: ${engScores}`);
+      }
+
+      lines.push(`- **GMAT Requirement**: ${String(p.requirements.gmat_required ?? "NO").toUpperCase()}${p.requirements.min_gmat_score ? ` (Target/Cutoff: ${p.requirements.min_gmat_score})` : ""}`);
+      lines.push(`- **GATE Requirement**: ${String(p.requirements.gate_required ?? "NO").toUpperCase()}${p.requirements.min_gate_score ? ` (Cutoff: ${p.requirements.min_gate_score})` : ""}`);
+      if (p.requirements.additional_exams && p.requirements.additional_exams.length > 0) {
+        const examList = p.requirements.additional_exams
+          .map((e: any) => `${e.name} [${e.required.toUpperCase()}${e.min_score ? `, Cutoff: ${e.min_score}` : ""}${e.notes ? ` - ${e.notes}` : ""}]`)
+          .join("; ");
+        lines.push(`- **Additional Examinations**: ${examList}`);
       }
 
       const writingBits: string[] = [];
@@ -230,6 +250,11 @@ export function SalientExportTool() {
       "Application Deadline",
       "Scholarship Deadline",
       "Rolling Admissions",
+      "Intake Availability",
+      "Primary Intake Term",
+      "Secondary Intake Term",
+      "Secondary Intake Deadline",
+      "Target Intake Evaluation",
       "Pipeline Status",
       "Expected Decision",
       "LOR Count",
@@ -240,6 +265,11 @@ export function SalientExportTool() {
       "TOEFL Required",
       "Min TOEFL",
       "Min IELTS",
+      "GMAT Required",
+      "Min GMAT",
+      "GATE Required",
+      "Min GATE",
+      "Additional Exams",
       "SOP Required",
       "Personal Statement Required",
       "Writing Sample Required",
@@ -269,6 +299,10 @@ export function SalientExportTool() {
         .map((a) => `${a.name}${a.research_areas.length > 0 ? ` (${a.research_areas.join(", ")})` : ""}`)
         .join("; ");
 
+      const targetIntakeStr = p.has_biyearly_intake
+        ? (p.target_intake === "secondary" ? p.secondary_intake_term || "Spring" : p.target_intake === "both" ? "Both Cycles" : p.primary_intake_term || "Fall")
+        : p.primary_intake_term || "Fall";
+
       return [
         escapeCsv(p.university),
         escapeCsv(p.degree_type),
@@ -283,6 +317,11 @@ export function SalientExportTool() {
         escapeCsv(formatDate(p.application_deadline)),
         escapeCsv(formatDate(p.scholarship_deadline)),
         escapeCsv(p.rolling_admissions ? "Yes" : "No"),
+        escapeCsv(p.has_biyearly_intake ? "Biyearly Intake" : "Single Intake"),
+        escapeCsv(p.primary_intake_term || "Fall"),
+        escapeCsv(p.has_biyearly_intake ? p.secondary_intake_term || "Spring" : ""),
+        escapeCsv(formatDate(p.secondary_intake_deadline)),
+        escapeCsv(targetIntakeStr),
         escapeCsv(p.pipeline_status),
         escapeCsv(formatDate(p.decision_timeline)),
         escapeCsv(p.requirements.lor_count),
@@ -293,6 +332,11 @@ export function SalientExportTool() {
         escapeCsv(p.requirements.toefl_required),
         escapeCsv(p.requirements.min_toefl_score ?? ""),
         escapeCsv(p.requirements.min_ielts_score ?? ""),
+        escapeCsv(p.requirements.gmat_required ?? "no"),
+        escapeCsv(p.requirements.min_gmat_score ?? ""),
+        escapeCsv(p.requirements.gate_required ?? "no"),
+        escapeCsv(p.requirements.min_gate_score ?? ""),
+        escapeCsv((p.requirements.additional_exams || []).map((e: any) => `${e.name} (${e.required}${e.min_score ? `, min: ${e.min_score}` : ""})`).join("; ")),
         escapeCsv(p.requirements.writing_sample_required ? "Yes" : "Optional/Standard"),
         escapeCsv(p.requirements.personal_statement_required ? "Yes" : "No"),
         escapeCsv(p.requirements.writing_sample_required ? "Yes" : "No"),
@@ -333,12 +377,25 @@ export function SalientExportTool() {
           rolling_admissions: p.rolling_admissions,
           expected_decision_date: formatDate(p.decision_timeline),
         },
+        intake_cycles: {
+          has_biyearly_intake: p.has_biyearly_intake,
+          primary_intake_term: p.primary_intake_term || "Fall",
+          secondary_intake_term: p.secondary_intake_term || (p.has_biyearly_intake ? "Spring" : null),
+          secondary_intake_deadline: p.secondary_intake_deadline ? formatDate(p.secondary_intake_deadline) : null,
+          secondary_scholarship_deadline: p.secondary_scholarship_deadline ? formatDate(p.secondary_scholarship_deadline) : null,
+          target_intake_evaluation: p.target_intake || (p.has_biyearly_intake ? "primary" : null),
+        },
         pipeline_status: p.pipeline_status,
         outcome: p.outcome,
         requirements: {
           lor_count: p.requirements.lor_count,
           gre_required: p.requirements.gre_required,
           toefl_required: p.requirements.toefl_required,
+          gmat_required: p.requirements.gmat_required,
+          min_gmat_score: p.requirements.min_gmat_score,
+          gate_required: p.requirements.gate_required,
+          min_gate_score: p.requirements.min_gate_score,
+          additional_exams: p.requirements.additional_exams,
           sop_required: p.requirements.writing_sample_required,
           personal_statement_required: p.requirements.personal_statement_required,
           writing_sample_required: p.requirements.writing_sample_required,

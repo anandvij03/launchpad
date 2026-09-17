@@ -1,8 +1,15 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
+export const listAll = query({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db.query("test_preps").collect();
+  },
+});
+
 export const getByTestType = query({
-  args: { test_type: v.union(v.literal("GRE"), v.literal("TOEFL"), v.literal("IELTS")) },
+  args: { test_type: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db
       .query("test_preps")
@@ -11,11 +18,45 @@ export const getByTestType = query({
   },
 });
 
+export const getById = query({
+  args: { id: v.id("test_preps") },
+  handler: async (ctx, args) => {
+    return await ctx.db.get(args.id);
+  },
+});
+
 export const saveTestPrep = mutation({
   args: {
-    test_type: v.union(v.literal("GRE"), v.literal("TOEFL"), v.literal("IELTS")),
+    test_type: v.string(),
+    title: v.optional(v.string()),
+    category: v.optional(
+      v.union(
+        v.literal("general"),
+        v.literal("language"),
+        v.literal("business_management"),
+        v.literal("engineering_technical"),
+        v.literal("subject_specific"),
+        v.literal("entrance_test")
+      )
+    ),
+    status: v.optional(
+      v.union(
+        v.literal("planned"),
+        v.literal("registered"),
+        v.literal("completed")
+      )
+    ),
     target_date: v.number(),
     score_target: v.string(),
+    registration_date: v.optional(v.number()),
+    registration_deadline: v.optional(v.number()),
+    registration_number: v.optional(v.string()),
+    test_center: v.optional(v.string()),
+    portal_url: v.optional(v.string()),
+    actual_score: v.optional(v.string()),
+    score_breakdown: v.optional(v.string()),
+    score_valid_until: v.optional(v.number()),
+    notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -25,46 +66,252 @@ export const saveTestPrep = mutation({
 
     if (existing) {
       await ctx.db.patch(existing._id, {
+        title: args.title ?? existing.title,
+        category: args.category ?? existing.category,
+        status: args.status ?? existing.status,
         target_date: args.target_date,
         score_target: args.score_target,
+        registration_date: args.registration_date ?? existing.registration_date,
+        registration_deadline: args.registration_deadline ?? existing.registration_deadline,
+        registration_number: args.registration_number ?? existing.registration_number,
+        test_center: args.test_center ?? existing.test_center,
+        portal_url: args.portal_url ?? existing.portal_url,
+        actual_score: args.actual_score ?? existing.actual_score,
+        score_breakdown: args.score_breakdown ?? existing.score_breakdown,
+        score_valid_until: args.score_valid_until ?? existing.score_valid_until,
+        notes: args.notes ?? existing.notes,
       });
       return existing._id;
     } else {
       return await ctx.db.insert("test_preps", {
         test_type: args.test_type,
+        title: args.title,
+        category: args.category,
+        status: args.status ?? "planned",
         target_date: args.target_date,
         score_target: args.score_target,
+        registration_date: args.registration_date,
+        registration_deadline: args.registration_deadline,
+        registration_number: args.registration_number,
+        test_center: args.test_center,
+        portal_url: args.portal_url,
+        actual_score: args.actual_score,
+        score_breakdown: args.score_breakdown,
+        score_valid_until: args.score_valid_until,
+        score_sent_programs: [],
+        notes: args.notes,
         practice_log: [],
       });
     }
   },
 });
 
+export const update = mutation({
+  args: {
+    id: v.id("test_preps"),
+    test_type: v.optional(v.string()),
+    title: v.optional(v.string()),
+    category: v.optional(
+      v.union(
+        v.literal("general"),
+        v.literal("language"),
+        v.literal("business_management"),
+        v.literal("engineering_technical"),
+        v.literal("subject_specific"),
+        v.literal("entrance_test")
+      )
+    ),
+    status: v.optional(
+      v.union(
+        v.literal("planned"),
+        v.literal("registered"),
+        v.literal("completed")
+      )
+    ),
+    target_date: v.optional(v.number()),
+    score_target: v.optional(v.string()),
+    registration_date: v.optional(v.number()),
+    registration_deadline: v.optional(v.number()),
+    registration_number: v.optional(v.string()),
+    test_center: v.optional(v.string()),
+    portal_url: v.optional(v.string()),
+    actual_score: v.optional(v.string()),
+    score_breakdown: v.optional(v.string()),
+    score_valid_until: v.optional(v.number()),
+    notes: v.optional(v.string()),
+  },
+  handler: async (ctx, { id, ...fields }) => {
+    const patch = Object.fromEntries(
+      Object.entries(fields).filter(([_, val]) => val !== undefined)
+    );
+    if (Object.keys(patch).length > 0) {
+      await ctx.db.patch(id, patch);
+    }
+  },
+});
+
+export const remove = mutation({
+  args: { id: v.id("test_preps") },
+  handler: async (ctx, args) => {
+    await ctx.db.delete(args.id);
+  },
+});
+
+export const toggleScoreSent = mutation({
+  args: {
+    testPrepId: v.id("test_preps"),
+    programId: v.id("programs"),
+  },
+  handler: async (ctx, args) => {
+    const testPrep = await ctx.db.get(args.testPrepId);
+    if (!testPrep) throw new Error("Test prep record not found");
+
+    const currentList = testPrep.score_sent_programs || [];
+    const exists = currentList.includes(args.programId);
+    const updated = exists
+      ? currentList.filter((id) => id !== args.programId)
+      : [...currentList, args.programId];
+
+    await ctx.db.patch(args.testPrepId, { score_sent_programs: updated });
+    return !exists;
+  },
+});
+
 export const addPracticeEntry = mutation({
   args: {
-    test_type: v.union(v.literal("GRE"), v.literal("TOEFL"), v.literal("IELTS")),
+    testPrepId: v.optional(v.id("test_preps")),
+    test_type: v.optional(v.string()),
     date: v.number(),
     score: v.string(),
+    verbal: v.optional(v.string()),
+    quant: v.optional(v.string()),
+    writing: v.optional(v.string()),
+    sections: v.optional(v.string()),
+    source: v.optional(v.string()),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("test_preps")
-      .withIndex("by_test_type", (q) => q.eq("test_type", args.test_type))
-      .first();
+    let testPrep = null;
+    if (args.testPrepId) {
+      testPrep = await ctx.db.get(args.testPrepId);
+    } else if (args.test_type) {
+      testPrep = await ctx.db
+        .query("test_preps")
+        .withIndex("by_test_type", (q) => q.eq("test_type", args.test_type!))
+        .first();
+    }
 
-    if (!existing) {
-      throw new Error(`Test prep for ${args.test_type} not found. Save it first.`);
+    if (!testPrep) {
+      throw new Error(`Test preparation record not found. Please create it first.`);
     }
 
     const practiceEntry = {
       date: args.date,
       practice_score: args.score,
+      verbal: args.verbal,
+      quant: args.quant,
+      writing: args.writing,
+      sections: args.sections,
+      source: args.source,
       notes: args.notes,
     };
 
-    await ctx.db.patch(existing._id, {
-      practice_log: [...existing.practice_log, practiceEntry],
+    await ctx.db.patch(testPrep._id, {
+      practice_log: [...(testPrep.practice_log || []), practiceEntry],
     });
+  },
+});
+
+export const removePracticeEntry = mutation({
+  args: {
+    testPrepId: v.id("test_preps"),
+    entryIndex: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const testPrep = await ctx.db.get(args.testPrepId);
+    if (!testPrep) throw new Error("Test prep record not found");
+
+    const currentLog = [...(testPrep.practice_log || [])];
+    if (args.entryIndex < 0 || args.entryIndex >= currentLog.length) {
+      throw new Error("Invalid practice log entry index");
+    }
+
+    currentLog.splice(args.entryIndex, 1);
+    await ctx.db.patch(args.testPrepId, { practice_log: currentLog });
+  },
+});
+
+export const getTestRequirementsMatrix = query({
+  args: {},
+  handler: async (ctx) => {
+    const [programs, testPreps] = await Promise.all([
+      ctx.db.query("programs").collect(),
+      ctx.db.query("test_preps").collect(),
+    ]);
+
+    // Map test types to preps
+    const prepMap = new Map(testPreps.map((tp) => [tp.test_type.toUpperCase(), tp]));
+
+    // Extract all exams mentioned across programs
+    const matrix = programs.map((p) => {
+      const req = p.requirements;
+      const additionalExams = req?.additional_exams || [];
+
+      return {
+        programId: p._id,
+        university: p.university,
+        programName: p.program_name || p.department,
+        degreeType: p.degree_type,
+        tier: p.tier,
+        status: p.status,
+        deadline: p.application_deadline,
+        tests: {
+          gre: {
+            required: req?.gre_required || "no",
+            verbal: req?.min_gre_verbal || null,
+            quant: req?.min_gre_quant || null,
+            writing: req?.min_gre_writing || null,
+            prep: prepMap.get("GRE") || null,
+            scoreSent: prepMap.get("GRE")?.score_sent_programs?.includes(p._id) || false,
+          },
+          toefl: {
+            required: req?.toefl_required || "no",
+            minScore: req?.min_toefl_score || null,
+            minIelts: req?.min_ielts_score || null,
+            prep: prepMap.get("TOEFL") || prepMap.get("IELTS") || null,
+            scoreSent: (prepMap.get("TOEFL")?.score_sent_programs?.includes(p._id) || 
+                        prepMap.get("IELTS")?.score_sent_programs?.includes(p._id)) || false,
+          },
+          gmat: {
+            required: req?.gmat_required || "no",
+            minScore: req?.min_gmat_score || null,
+            prep: prepMap.get("GMAT") || null,
+            scoreSent: prepMap.get("GMAT")?.score_sent_programs?.includes(p._id) || false,
+          },
+          gate: {
+            required: req?.gate_required || "no",
+            minScore: req?.min_gate_score || null,
+            prep: prepMap.get("GATE") || null,
+            scoreSent: prepMap.get("GATE")?.score_sent_programs?.includes(p._id) || false,
+          },
+          additional: additionalExams.map((ae) => {
+            const prep = prepMap.get(ae.name.toUpperCase()) || null;
+            return {
+              name: ae.name,
+              required: ae.required,
+              minScore: ae.min_score || null,
+              notes: ae.notes || null,
+              prep,
+              scoreSent: prep?.score_sent_programs?.includes(p._id) || false,
+            };
+          }),
+        },
+      };
+    });
+
+    return {
+      matrix,
+      testPreps,
+    };
   },
 });

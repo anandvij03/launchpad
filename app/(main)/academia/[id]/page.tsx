@@ -6,7 +6,7 @@ import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Building, Calendar, Users, Target, BookOpen, ExternalLink, Activity, Check, X, HelpCircle, DollarSign } from "lucide-react";
+import { ArrowLeft, Building, Calendar, Users, Target, BookOpen, ExternalLink, Activity, Check, X, HelpCircle, DollarSign, Award, Plus, Trash2, ClipboardCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { cn, formatDate } from "@/lib/utils";
@@ -51,6 +51,13 @@ export default function ProgramDetailPage() {
     scholarship_deadline?: number;
     application_opening_date?: number;
     rolling_admissions?: boolean;
+    has_biyearly_intake?: boolean;
+    primary_intake_term?: string;
+    secondary_intake_term?: string;
+    secondary_intake_deadline?: number;
+    secondary_scholarship_deadline?: number;
+    secondary_opening_date?: number;
+    target_intake?: "primary" | "secondary" | "both";
     progWebsite: string;
     orgName: string;
     orgLocation: string;
@@ -59,13 +66,18 @@ export default function ProgramDetailPage() {
     portal_url: string;
     portal_username: string;
     requirements: {
-      gre_required: "yes" | "no" | "maybe" | boolean;
-      toefl_required: "yes" | "no" | "maybe" | boolean;
+      gre_required: "yes" | "no" | "maybe" | "optional" | boolean;
+      toefl_required: "yes" | "no" | "maybe" | "optional" | boolean;
       min_gre_verbal?: string;
       min_gre_quant?: string;
       min_gre_writing?: string;
       min_toefl_score?: string;
       min_ielts_score?: string;
+      gmat_required?: "yes" | "no" | "maybe" | "optional" | boolean;
+      min_gmat_score?: string;
+      gate_required?: "yes" | "no" | "maybe" | "optional" | boolean;
+      min_gate_score?: string;
+      additional_exams?: Array<{ id?: string; name: string; required: "yes" | "no" | "maybe" | "optional" | "recommended"; min_score?: string; notes?: string }>;
       lor_count: number;
       personal_statement_required: boolean;
       writing_sample_required: boolean;
@@ -121,6 +133,13 @@ export default function ProgramDetailPage() {
     if (editForm.scholarship_deadline !== undefined) progFields.scholarship_deadline = editForm.scholarship_deadline;
     if (editForm.application_opening_date !== undefined) progFields.application_opening_date = editForm.application_opening_date;
     if (editForm.rolling_admissions !== undefined) progFields.rolling_admissions = editForm.rolling_admissions;
+    if (editForm.has_biyearly_intake !== undefined) progFields.has_biyearly_intake = editForm.has_biyearly_intake;
+    if (editForm.primary_intake_term !== undefined) progFields.primary_intake_term = editForm.primary_intake_term;
+    if (editForm.secondary_intake_term !== undefined) progFields.secondary_intake_term = editForm.secondary_intake_term;
+    if (editForm.secondary_intake_deadline !== undefined) progFields.secondary_intake_deadline = editForm.secondary_intake_deadline;
+    if (editForm.secondary_scholarship_deadline !== undefined) progFields.secondary_scholarship_deadline = editForm.secondary_scholarship_deadline;
+    if (editForm.secondary_opening_date !== undefined) progFields.secondary_opening_date = editForm.secondary_opening_date;
+    if (editForm.target_intake !== undefined) progFields.target_intake = editForm.target_intake;
     if (editForm.progWebsite !== undefined) progFields.website = editForm.progWebsite;
     if (editForm.portal_url !== undefined) progFields.portal_url = editForm.portal_url;
     if (editForm.portal_username !== undefined) progFields.portal_username = editForm.portal_username;
@@ -231,6 +250,11 @@ export default function ProgramDetailPage() {
                         min_gre_writing: "",
                         min_toefl_score: "",
                         min_ielts_score: "",
+                        gmat_required: "no",
+                        min_gmat_score: "",
+                        gate_required: "no",
+                        min_gate_score: "",
+                        additional_exams: [],
                         lor_count: 0,
                         personal_statement_required: false,
                         writing_sample_required: false,
@@ -238,6 +262,13 @@ export default function ProgramDetailPage() {
                       },
                       application_fee: programDetails.application_fee ?? { amount: 0, currency: "USD" },
                       course_fee: programDetails.course_fee ?? { amount: 0, currency: "USD" },
+                      has_biyearly_intake: programDetails.has_biyearly_intake ?? false,
+                      primary_intake_term: programDetails.primary_intake_term ?? "Fall",
+                      secondary_intake_term: programDetails.secondary_intake_term ?? "Spring",
+                      secondary_intake_deadline: programDetails.secondary_intake_deadline,
+                      secondary_scholarship_deadline: programDetails.secondary_scholarship_deadline,
+                      secondary_opening_date: programDetails.secondary_opening_date,
+                      target_intake: programDetails.target_intake ?? "primary",
                     });
                     setIsEditing(true);
                   }}>Edit Details</Button>
@@ -358,6 +389,91 @@ export default function ProgramDetailPage() {
                         onChange={e => setEditForm({ ...editForm, scholarship_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
                       />
                     </div>
+
+                    {/* Biyearly Intake Controls */}
+                    <div className="col-span-2 border border-border/60 rounded-lg p-3.5 bg-secondary/10 space-y-3">
+                      <label className="flex items-center gap-2 text-sm font-medium cursor-pointer select-none">
+                        <input 
+                          type="checkbox" 
+                          className="rounded border-input text-academia focus:ring-academia"
+                          checked={editForm.has_biyearly_intake ?? programDetails.has_biyearly_intake ?? false}
+                          onChange={e => setEditForm({ ...editForm, has_biyearly_intake: e.target.checked })}
+                        />
+                        <span>Biyearly / Dual Intake (e.g. Fall & Spring)</span>
+                      </label>
+                      <div className="text-xs text-muted-foreground">Enable if this program admits students for multiple terms per academic year.</div>
+
+                      {(editForm.has_biyearly_intake ?? programDetails.has_biyearly_intake) && (
+                        <div className="space-y-3 pt-2">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="text-xs text-muted-foreground">Primary Cycle (e.g. Fall)</label>
+                              <Input 
+                                className="mt-1 h-8 text-xs"
+                                placeholder="Fall"
+                                value={editForm.primary_intake_term ?? programDetails.primary_intake_term ?? "Fall"}
+                                onChange={e => setEditForm({ ...editForm, primary_intake_term: e.target.value })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Secondary Cycle (e.g. Spring)</label>
+                              <Input 
+                                className="mt-1 h-8 text-xs"
+                                placeholder="Spring"
+                                value={editForm.secondary_intake_term ?? programDetails.secondary_intake_term ?? "Spring"}
+                                onChange={e => setEditForm({ ...editForm, secondary_intake_term: e.target.value })}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="text-xs text-muted-foreground">Secondary Deadline</label>
+                              <Input 
+                                type="date"
+                                className="mt-1 h-8 text-xs"
+                                value={
+                                  editForm.secondary_intake_deadline 
+                                    ? new Date(editForm.secondary_intake_deadline).toISOString().split('T')[0]
+                                    : programDetails.secondary_intake_deadline 
+                                      ? new Date(programDetails.secondary_intake_deadline).toISOString().split('T')[0]
+                                      : ""
+                                }
+                                onChange={e => setEditForm({ ...editForm, secondary_intake_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Secondary Scholarship (Opt)</label>
+                              <Input 
+                                type="date"
+                                className="mt-1 h-8 text-xs"
+                                value={
+                                  editForm.secondary_scholarship_deadline 
+                                    ? new Date(editForm.secondary_scholarship_deadline).toISOString().split('T')[0]
+                                    : programDetails.secondary_scholarship_deadline 
+                                      ? new Date(programDetails.secondary_scholarship_deadline).toISOString().split('T')[0]
+                                      : ""
+                                }
+                                onChange={e => setEditForm({ ...editForm, secondary_scholarship_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Target Evaluation</label>
+                              <Select 
+                                className="mt-1 h-8 text-xs w-full bg-background border-input"
+                                value={editForm.target_intake ?? programDetails.target_intake ?? "primary"}
+                                onChange={e => setEditForm({ ...editForm, target_intake: e.target.value as any })}
+                              >
+                                <option value="primary">Primary ({editForm.primary_intake_term ?? programDetails.primary_intake_term ?? "Fall"})</option>
+                                <option value="secondary">Secondary ({editForm.secondary_intake_term ?? programDetails.secondary_intake_term ?? "Spring"})</option>
+                                <option value="both">Evaluate Both Cycles</option>
+                              </Select>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     <div>
                       <label className="text-sm font-medium">Program Website</label>
                       <Input 
@@ -516,6 +632,60 @@ export default function ProgramDetailPage() {
                       />
                     </div>
                     <div>
+                      <label className="text-sm font-medium">GMAT Required</label>
+                      <Select 
+                        value={String(editForm.requirements?.gmat_required ?? "no")}
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          requirements: { ...editForm.requirements!, gmat_required: e.target.value as any }
+                        })}
+                        className="mt-1 w-full bg-transparent border-input"
+                      >
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                        <option value="maybe">Maybe / Optional</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Min GMAT Score</label>
+                      <Input 
+                        className="mt-1"
+                        value={editForm.requirements?.min_gmat_score ?? ""} 
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          requirements: { ...editForm.requirements!, min_gmat_score: e.target.value }
+                        })}
+                        placeholder="e.g. 680"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">GATE Required</label>
+                      <Select 
+                        value={String(editForm.requirements?.gate_required ?? "no")}
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          requirements: { ...editForm.requirements!, gate_required: e.target.value as any }
+                        })}
+                        className="mt-1 w-full bg-transparent border-input"
+                      >
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                        <option value="maybe">Maybe / Optional</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Min GATE Score / Cutoff</label>
+                      <Input 
+                        className="mt-1"
+                        value={editForm.requirements?.min_gate_score ?? ""} 
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          requirements: { ...editForm.requirements!, min_gate_score: e.target.value }
+                        })}
+                        placeholder="e.g. 750 / AIR < 200"
+                      />
+                    </div>
+                    <div>
                       <label className="text-sm font-medium flex items-center gap-2">
                         Personal Statement
                         <input 
@@ -646,6 +816,103 @@ export default function ProgramDetailPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Additional Examinations */}
+                  <div className="border border-border/50 rounded-lg p-3 bg-secondary/10 space-y-3 mt-4">
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-medium flex items-center gap-1.5">
+                        <Award className="w-4 h-4 text-academia" /> Additional Examinations / Entrance Tests
+                      </label>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="text-xs h-7"
+                        onClick={() => {
+                          const current = editForm.requirements?.additional_exams || [];
+                          setEditForm({
+                            ...editForm,
+                            requirements: {
+                              ...editForm.requirements!,
+                              additional_exams: [
+                                ...current,
+                                { name: "", required: "yes", min_score: "", notes: "" }
+                              ]
+                            }
+                          });
+                        }}
+                      >
+                        <Plus className="w-3 h-3 mr-1" /> Add Exam
+                      </Button>
+                    </div>
+                    {(!editForm.requirements?.additional_exams || editForm.requirements.additional_exams.length === 0) ? (
+                      <p className="text-xs text-muted-foreground italic">No additional examinations specified (e.g. Subject GRE, university entrance exams).</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {editForm.requirements.additional_exams.map((exam, idx) => (
+                          <div key={idx} className="flex flex-col sm:flex-row items-start sm:items-center gap-2 p-2 bg-background border border-border/50 rounded-md">
+                            <Input
+                              placeholder="Exam Name (e.g. GRE Math Subject)"
+                              value={exam.name}
+                              onChange={e => {
+                                const list = [...editForm.requirements!.additional_exams!];
+                                list[idx] = { ...list[idx], name: e.target.value };
+                                setEditForm({ ...editForm, requirements: { ...editForm.requirements!, additional_exams: list } });
+                              }}
+                              className="h-8 text-xs flex-1"
+                            />
+                            <Select
+                              value={exam.required}
+                              onChange={e => {
+                                const list = [...editForm.requirements!.additional_exams!];
+                                list[idx] = { ...list[idx], required: e.target.value as any };
+                                setEditForm({ ...editForm, requirements: { ...editForm.requirements!, additional_exams: list } });
+                              }}
+                              className="h-8 text-xs w-28 bg-transparent"
+                            >
+                              <option value="yes">Required</option>
+                              <option value="optional">Optional</option>
+                              <option value="recommended">Recommended</option>
+                              <option value="maybe">Maybe</option>
+                              <option value="no">Not Req</option>
+                            </Select>
+                            <Input
+                              placeholder="Min Score"
+                              value={exam.min_score ?? ""}
+                              onChange={e => {
+                                const list = [...editForm.requirements!.additional_exams!];
+                                list[idx] = { ...list[idx], min_score: e.target.value };
+                                setEditForm({ ...editForm, requirements: { ...editForm.requirements!, additional_exams: list } });
+                              }}
+                              className="h-8 text-xs w-24"
+                            />
+                            <Input
+                              placeholder="Notes"
+                              value={exam.notes ?? ""}
+                              onChange={e => {
+                                const list = [...editForm.requirements!.additional_exams!];
+                                list[idx] = { ...list[idx], notes: e.target.value };
+                                setEditForm({ ...editForm, requirements: { ...editForm.requirements!, additional_exams: list } });
+                              }}
+                              className="h-8 text-xs flex-1"
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 shrink-0"
+                              onClick={() => {
+                                const list = editForm.requirements!.additional_exams!.filter((_, i) => i !== idx);
+                                setEditForm({ ...editForm, requirements: { ...editForm.requirements!, additional_exams: list } });
+                              }}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
               </div>
@@ -703,6 +970,134 @@ export default function ProgramDetailPage() {
                     </div>
                   </div>
                 )}
+
+                {/* Intake Cycles & Evaluation Section */}
+                <div className="col-span-2 p-3.5 rounded-lg border border-border/60 bg-secondary/15 space-y-2.5 my-1">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={cn(
+                        "px-2 py-0.5 rounded-md text-xs font-semibold flex items-center gap-1",
+                        programDetails.has_biyearly_intake
+                          ? "bg-academia/20 text-academia border border-academia/30"
+                          : "bg-secondary text-muted-foreground"
+                      )}>
+                        <Calendar className="w-3.5 h-3.5" />
+                        {programDetails.has_biyearly_intake ? "Biyearly Intake Available" : "Single Intake Cycle"}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {programDetails.has_biyearly_intake 
+                          ? `(${programDetails.primary_intake_term || "Fall"} & ${programDetails.secondary_intake_term || "Spring"})`
+                          : `(${programDetails.primary_intake_term || "Fall Only"})`
+                        }
+                      </span>
+                    </div>
+
+                    {programDetails.has_biyearly_intake && (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="text-muted-foreground font-medium">Evaluating:</span>
+                        <div className="inline-flex rounded-md border border-border/70 p-0.5 bg-background shadow-xs">
+                          <button
+                            onClick={async () => {
+                              await updateProgram({ id: programId, target_intake: "primary" });
+                            }}
+                            className={cn(
+                              "px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer",
+                              (programDetails.target_intake ?? "primary") === "primary"
+                                ? "bg-academia text-white font-semibold"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            {programDetails.primary_intake_term || "Fall"}
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await updateProgram({ id: programId, target_intake: "secondary" });
+                            }}
+                            className={cn(
+                              "px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer",
+                              programDetails.target_intake === "secondary"
+                                ? "bg-academia text-white font-semibold"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            {programDetails.secondary_intake_term || "Spring"}
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await updateProgram({ id: programId, target_intake: "both" });
+                            }}
+                            className={cn(
+                              "px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer",
+                              programDetails.target_intake === "both"
+                                ? "bg-academia text-white font-semibold"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            Both Cycles
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {programDetails.has_biyearly_intake && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+                      <div className={cn(
+                        "p-2.5 rounded-md border transition-all",
+                        (programDetails.target_intake ?? "primary") === "primary" || programDetails.target_intake === "both"
+                          ? "border-academia/50 bg-background/90 shadow-2xs"
+                          : "border-border/40 bg-background/40 opacity-70"
+                      )}>
+                        <div className="font-semibold text-foreground flex items-center justify-between">
+                          <span>Primary: {programDetails.primary_intake_term || "Fall"}</span>
+                          {((programDetails.target_intake ?? "primary") === "primary" || programDetails.target_intake === "both") && (
+                            <span className="text-[10px] text-academia font-semibold uppercase tracking-wider px-1 rounded bg-academia/10">Active Target</span>
+                          )}
+                        </div>
+                        <div className="text-muted-foreground mt-1.5 space-y-1">
+                          <div className="flex justify-between">
+                            <span>Deadline:</span>
+                            <span className="font-medium text-foreground">{formatDate(programDetails.application_deadline)}</span>
+                          </div>
+                          {programDetails.scholarship_deadline && (
+                            <div className="flex justify-between">
+                              <span>Scholarship:</span>
+                              <span className="font-medium text-foreground">{formatDate(programDetails.scholarship_deadline)}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className={cn(
+                        "p-2.5 rounded-md border transition-all",
+                        programDetails.target_intake === "secondary" || programDetails.target_intake === "both"
+                          ? "border-academia/50 bg-background/90 shadow-2xs"
+                          : "border-border/40 bg-background/40 opacity-70"
+                      )}>
+                        <div className="font-semibold text-foreground flex items-center justify-between">
+                          <span>Secondary: {programDetails.secondary_intake_term || "Spring"}</span>
+                          {(programDetails.target_intake === "secondary" || programDetails.target_intake === "both") && (
+                            <span className="text-[10px] text-academia font-semibold uppercase tracking-wider px-1 rounded bg-academia/10">Active Target</span>
+                          )}
+                        </div>
+                        <div className="text-muted-foreground mt-1.5 space-y-1">
+                          <div className="flex justify-between">
+                            <span>Deadline:</span>
+                            <span className="font-medium text-foreground">
+                              {programDetails.secondary_intake_deadline ? formatDate(programDetails.secondary_intake_deadline) : "TBD / Check Portal"}
+                            </span>
+                          </div>
+                          {programDetails.secondary_scholarship_deadline && (
+                            <div className="flex justify-between">
+                              <span>Scholarship:</span>
+                              <span className="font-medium text-foreground">{formatDate(programDetails.secondary_scholarship_deadline)}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
                 {programDetails.website && (
                   <div className="col-span-2">
                     <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Program Website</span>
@@ -752,7 +1147,7 @@ export default function ProgramDetailPage() {
                           <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
                             GRE: 
                             {programDetails.requirements.gre_required === "yes" || programDetails.requirements.gre_required === true ? <Check className="w-3 h-3 text-green-500" /> : 
-                             programDetails.requirements.gre_required === "maybe" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
+                             programDetails.requirements.gre_required === "maybe" || programDetails.requirements.gre_required === "optional" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
                              <X className="w-3 h-3 text-red-500" />}
                           </span>
                           {programDetails.requirements.min_gre_verbal && (
@@ -780,6 +1175,47 @@ export default function ProgramDetailPage() {
                       {programDetails.requirements.min_ielts_score && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Min IELTS: {programDetails.requirements.min_ielts_score}</span>
                       )}
+                      {programDetails.requirements.gmat_required && (
+                        <div className="flex gap-2">
+                          <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
+                            GMAT: 
+                            {programDetails.requirements.gmat_required === "yes" || programDetails.requirements.gmat_required === true ? <Check className="w-3 h-3 text-green-500" /> : 
+                             programDetails.requirements.gmat_required === "maybe" || programDetails.requirements.gmat_required === "optional" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
+                             <X className="w-3 h-3 text-red-500" />}
+                          </span>
+                          {programDetails.requirements.min_gmat_score && (
+                            <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Min GMAT: {programDetails.requirements.min_gmat_score}</span>
+                          )}
+                        </div>
+                      )}
+                      {programDetails.requirements.gate_required && (
+                        <div className="flex gap-2">
+                          <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
+                            GATE: 
+                            {programDetails.requirements.gate_required === "yes" || programDetails.requirements.gate_required === true ? <Check className="w-3 h-3 text-green-500" /> : 
+                             programDetails.requirements.gate_required === "maybe" || programDetails.requirements.gate_required === "optional" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
+                             <X className="w-3 h-3 text-red-500" />}
+                          </span>
+                          {programDetails.requirements.min_gate_score && (
+                            <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Cutoff: {programDetails.requirements.min_gate_score}</span>
+                          )}
+                        </div>
+                      )}
+                      {programDetails.requirements.additional_exams && programDetails.requirements.additional_exams.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {programDetails.requirements.additional_exams.map((exam, idx) => (
+                            <span key={idx} className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
+                              <Award className="w-3 h-3 text-academia" />
+                              {exam.name}: 
+                              {exam.required === "yes" ? <Check className="w-3 h-3 text-green-500" /> :
+                               exam.required === "recommended" ? <span className="text-amber-500 text-[10px] font-semibold">REC</span> :
+                               exam.required === "optional" || exam.required === "maybe" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> :
+                               <X className="w-3 h-3 text-red-500" />}
+                              {exam.min_score && <span className="text-muted-foreground ml-1">({exam.min_score})</span>}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       {programDetails.requirements.personal_statement_required && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Personal Statement <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
                       )}
@@ -800,6 +1236,14 @@ export default function ProgramDetailPage() {
                           </span>
                         )
                       )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs h-7 text-academia hover:text-academia/80 px-2 flex items-center gap-1"
+                        onClick={() => router.push('/academia/tests')}
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" /> Tests & Exams Hub
+                      </Button>
                     </div>
                   </div>
                 )}

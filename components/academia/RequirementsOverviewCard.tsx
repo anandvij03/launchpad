@@ -24,14 +24,23 @@ export function RequirementsOverviewCard() {
               Centralized overview of Standardized Tests, Recommendations, and Transcripts.
             </CardDescription>
           </div>
-          <Button 
-            variant="outline" 
-            size="sm" 
-            className="border-academia/50 text-academia hover:bg-academia/10"
-            onClick={() => router.push("/academia/requirements")}
-          >
-            Manage Requirements
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="border-academia/50 text-academia hover:bg-academia/10"
+              onClick={() => router.push("/academia/tests")}
+            >
+              Tests & Exams
+            </Button>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => router.push("/academia/requirements")}
+            >
+              Requirements
+            </Button>
+          </div>
         </div>
       </CardHeader>
       

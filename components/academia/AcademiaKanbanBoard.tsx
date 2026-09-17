@@ -188,6 +188,11 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
             {isRolling ? "Rolling Apps Open!" : "Applications Open!"}
           </div>
         )}
+        {app.program.has_biyearly_intake && (
+          <div className="text-[10px] font-medium px-1.5 py-0.5 rounded w-fit bg-academia/10 text-academia border border-academia/20">
+            Biyearly: {app.program.primary_intake_term || "Fall"} & {app.program.secondary_intake_term || "Spring"}
+          </div>
+        )}
         <div className="mt-1">
           {app.program.portal_url ? (
             <button

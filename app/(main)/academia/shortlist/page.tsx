@@ -22,6 +22,9 @@ export default function AcademiaPage() {
           <p className="text-sm text-muted-foreground">Academia Track Shortlist</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap self-start sm:self-auto">
+          <Button variant="outline" onClick={() => window.location.href = '/academia/tests'}>
+            Tests & Exams
+          </Button>
           <Button variant="outline" onClick={() => window.location.href = '/academia/recommenders'}>
             Recommenders
           </Button>

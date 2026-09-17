@@ -135,6 +135,9 @@ export default function RecommendersPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <Button variant="outline" size="sm" onClick={() => window.location.href = '/academia/tests'}>
+            Tests & Exams
+          </Button>
           <Button
             size="sm"
             onClick={() => handleOpenAssignModal()}

@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Check, X, Minus } from "lucide-react";
+import { ArrowLeft, Check, X, Minus, HelpCircle } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 
 export default function ProgramComparisonPage() {
@@ -70,10 +70,78 @@ export default function ProgramComparisonPage() {
                 ))}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
-                <td className="px-6 py-4 font-medium border-r border-border/50">Deadline</td>
+                <td className="px-6 py-4 font-medium border-r border-border/50">Primary Deadline</td>
                 {programs.map(prog => (
                   <td key={prog._id} className="px-6 py-4 border-r border-border/50">
                     {formatDate(prog.application_deadline)}
+                  </td>
+                ))}
+              </tr>
+              <tr className="hover:bg-secondary/20 transition-colors">
+                <td className="px-6 py-4 font-medium border-r border-border/50">Intake Cycles</td>
+                {programs.map(prog => (
+                  <td key={prog._id} className="px-6 py-4 border-r border-border/50">
+                    {prog.has_biyearly_intake ? (
+                      <div className="flex flex-col gap-1">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-academia/20 text-academia w-fit">
+                          Biyearly Intake
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {prog.primary_intake_term || "Fall"} & {prog.secondary_intake_term || "Spring"}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        Single ({prog.primary_intake_term || "Fall Only"})
+                      </span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr className="hover:bg-secondary/20 transition-colors">
+                <td className="px-6 py-4 font-medium border-r border-border/50">Secondary Intake Deadline</td>
+                {programs.map(prog => (
+                  <td key={prog._id} className="px-6 py-4 border-r border-border/50">
+                    {prog.has_biyearly_intake ? (
+                      <div className="flex flex-col">
+                        <span className="text-xs font-medium text-foreground">
+                          {prog.secondary_intake_deadline ? formatDate(prog.secondary_intake_deadline) : "TBD / Check Portal"}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">
+                          ({prog.secondary_intake_term || "Spring Cycle"})
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground italic">N/A (Single Intake)</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr className="hover:bg-secondary/20 transition-colors">
+                <td className="px-6 py-4 font-medium border-r border-border/50">Target Intake Evaluation</td>
+                {programs.map(prog => (
+                  <td key={prog._id} className="px-6 py-4 border-r border-border/50">
+                    {prog.has_biyearly_intake ? (
+                      <span className={cn(
+                        "text-xs font-medium px-2 py-0.5 rounded capitalize inline-block",
+                        prog.target_intake === "secondary"
+                          ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          : prog.target_intake === "both"
+                            ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
+                            : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                      )}>
+                        {prog.target_intake === "secondary"
+                          ? `Target: ${prog.secondary_intake_term || "Spring"}`
+                          : prog.target_intake === "both"
+                            ? "Evaluating Both"
+                            : `Target: ${prog.primary_intake_term || "Fall"}`
+                        }
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {prog.primary_intake_term || "Fall"}
+                      </span>
+                    )}
                   </td>
                 ))}
               </tr>
@@ -86,19 +154,131 @@ export default function ProgramComparisonPage() {
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">GRE Required</td>
-                {programs.map(prog => (
-                  <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                    {prog.requirements?.gre_required ? <Check className="h-4 w-4 text-red-400 mx-auto" /> : <X className="h-4 w-4 text-green-400 mx-auto" />}
-                  </td>
-                ))}
+                {programs.map(prog => {
+                  const req = prog.requirements?.gre_required;
+                  const isYes = req === "yes" || req === true;
+                  const isOpt = req === "maybe" || req === "optional";
+                  const minScores = [
+                    prog.requirements?.min_gre_verbal ? `V: ${prog.requirements.min_gre_verbal}` : null,
+                    prog.requirements?.min_gre_quant ? `Q: ${prog.requirements.min_gre_quant}` : null,
+                  ].filter(Boolean).join(", ");
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                      {isYes ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <Check className="h-4 w-4 text-red-400 mx-auto" />
+                          {minScores && <span className="text-[10px] text-muted-foreground">{minScores}</span>}
+                        </div>
+                      ) : isOpt ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
+                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
+                        </div>
+                      ) : (
+                        <X className="h-4 w-4 text-green-400 mx-auto" />
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
-                <td className="px-6 py-4 font-medium border-r border-border/50">TOEFL Required</td>
-                {programs.map(prog => (
-                  <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                    {prog.requirements?.toefl_required ? <Check className="h-4 w-4 text-red-400 mx-auto" /> : <X className="h-4 w-4 text-green-400 mx-auto" />}
-                  </td>
-                ))}
+                <td className="px-6 py-4 font-medium border-r border-border/50">TOEFL / IELTS Required</td>
+                {programs.map(prog => {
+                  const req = prog.requirements?.toefl_required;
+                  const isYes = req === "yes" || req === true;
+                  const isOpt = req === "maybe" || req === "optional";
+                  const minScore = prog.requirements?.min_toefl_score || prog.requirements?.min_ielts_score;
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                      {isYes ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <Check className="h-4 w-4 text-red-400 mx-auto" />
+                          {minScore && <span className="text-[10px] text-muted-foreground">{minScore}</span>}
+                        </div>
+                      ) : isOpt ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
+                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
+                        </div>
+                      ) : (
+                        <X className="h-4 w-4 text-green-400 mx-auto" />
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr className="hover:bg-secondary/20 transition-colors">
+                <td className="px-6 py-4 font-medium border-r border-border/50">GMAT Required</td>
+                {programs.map(prog => {
+                  const req = prog.requirements?.gmat_required;
+                  const isYes = req === "yes" || req === true;
+                  const isOpt = req === "maybe" || req === "optional";
+                  const minScore = prog.requirements?.min_gmat_score;
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                      {isYes ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <Check className="h-4 w-4 text-red-400 mx-auto" />
+                          {minScore && <span className="text-[10px] text-muted-foreground">{minScore}</span>}
+                        </div>
+                      ) : isOpt ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
+                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
+                        </div>
+                      ) : (
+                        <X className="h-4 w-4 text-green-400 mx-auto" />
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr className="hover:bg-secondary/20 transition-colors">
+                <td className="px-6 py-4 font-medium border-r border-border/50">GATE Required</td>
+                {programs.map(prog => {
+                  const req = prog.requirements?.gate_required;
+                  const isYes = req === "yes" || req === true;
+                  const isOpt = req === "maybe" || req === "optional";
+                  const minScore = prog.requirements?.min_gate_score;
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                      {isYes ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <Check className="h-4 w-4 text-red-400 mx-auto" />
+                          {minScore && <span className="text-[10px] text-muted-foreground">{minScore}</span>}
+                        </div>
+                      ) : isOpt ? (
+                        <div className="flex flex-col items-center gap-1">
+                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
+                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
+                        </div>
+                      ) : (
+                        <X className="h-4 w-4 text-green-400 mx-auto" />
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr className="hover:bg-secondary/20 transition-colors">
+                <td className="px-6 py-4 font-medium border-r border-border/50">Additional Exams</td>
+                {programs.map(prog => {
+                  const additional = prog.requirements?.additional_exams || [];
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                      {additional.length === 0 ? (
+                        <Minus className="h-4 w-4 text-muted-foreground mx-auto" />
+                      ) : (
+                        <div className="flex flex-col gap-1 items-center">
+                          {additional.map((ae: any, i: number) => (
+                            <span key={i} className="text-xs bg-secondary px-1.5 py-0.5 rounded border border-border/50 truncate max-w-[140px]">
+                              {ae.name} {ae.min_score ? `(${ae.min_score})` : ''}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">LOR Count</td>
