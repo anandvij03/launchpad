@@ -1,25 +1,55 @@
+"use client";
+
+import Link from "next/link";
+import { GraduationCap, Briefcase, ClipboardCheck, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { TodayDashboard } from "@/components/dashboard/TodayDashboard";
 
 export default function Home() {
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
-      <header className="flex-none border-b border-border/50 bg-card px-6 py-4">
-        <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>
-        <p className="text-sm text-muted-foreground">Today's Radar</p>
+      {/* Top Main Navigation Header */}
+      <header className="flex-none border-b border-border/50 bg-card px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>
+            <span className="bg-academia/10 text-academia border border-academia/20 text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">
+              System Map
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Mission control for admissions, standardized tests, deadlines, and industry recruitment
+          </p>
+        </div>
+
+        {/* Quick Route Shortcuts */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
+          <Link href="/academia">
+            <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 shrink-0">
+              <GraduationCap className="w-3.5 h-3.5 text-academia" /> Academia Track
+            </Button>
+          </Link>
+          <Link href="/8thsemapplications">
+            <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 shrink-0">
+              <Briefcase className="w-3.5 h-3.5 text-industry" /> 8th Sem Track
+            </Button>
+          </Link>
+          <Link href="/academia/tests">
+            <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 shrink-0">
+              <ClipboardCheck className="w-3.5 h-3.5 text-amber-500" /> Tests & Exams
+            </Button>
+          </Link>
+          <Link href="/contacts">
+            <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 shrink-0">
+              <Users className="w-3.5 h-3.5 text-cyan-500" /> Contacts
+            </Button>
+          </Link>
+        </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-6 flex flex-col gap-8 max-w-4xl">
-        <section>
-          <div className="mb-4">
-            <h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
-              Cross-Track Action Items
-            </h2>
-            <p className="text-xs text-muted-foreground mt-1">
-              Sorted by dynamic urgency score (deadline pressure + momentum decay).
-            </p>
-          </div>
-          <TodayDashboard />
-        </section>
+      {/* Main Interactive System Map */}
+      <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <TodayDashboard />
       </main>
     </div>
   );

@@ -25,6 +25,7 @@ import type * as persons from "../persons.js";
 import type * as programs from "../programs.js";
 import type * as scholarships from "../scholarships.js";
 import type * as seed from "../seed.js";
+import type * as systemMap from "../systemMap.js";
 import type * as testPreps from "../testPreps.js";
 
 import type {
@@ -51,6 +52,7 @@ declare const fullApi: ApiFromModules<{
   programs: typeof programs;
   scholarships: typeof scholarships;
   seed: typeof seed;
+  systemMap: typeof systemMap;
   testPreps: typeof testPreps;
 }>;
 

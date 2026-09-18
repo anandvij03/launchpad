@@ -814,7 +814,7 @@ export default function TestsHub() {
                               <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
                                 {eligiblePrograms.map(prog => {
                                   const reqInfo = getProgramExamRequirement(test.test_type, test.title, prog);
-                                  const isChecked = test.score_sent_programs?.includes(prog._id);
+                                  const isChecked = Boolean(test.score_sent_programs && test.score_sent_programs.includes(prog._id));
                                   return (
                                     <label
                                       key={prog._id}
@@ -969,13 +969,13 @@ export default function TestsHub() {
             {testForm.test_type === "Custom" && (
               <div className="space-y-2">
                 <label className="text-sm font-medium">Custom Test Name *</label>
-                <Input required value={testForm.custom_type} onChange={e => setTestForm({...testForm, custom_type: e.target.value})} placeholder="e.g. LSAT" />
+                <Input required value={testForm.custom_type || ""} onChange={e => setTestForm({...testForm, custom_type: e.target.value})} placeholder="e.g. LSAT" />
               </div>
             )}
             {testForm.test_type !== "Custom" && (
               <div className="space-y-2">
                 <label className="text-sm font-medium">Title (Optional)</label>
-                <Input value={testForm.title} onChange={e => setTestForm({...testForm, title: e.target.value})} placeholder="e.g. Subject Test" />
+                <Input value={testForm.title || ""} onChange={e => setTestForm({...testForm, title: e.target.value})} placeholder="e.g. Subject Test" />
               </div>
             )}
           </div>
@@ -984,7 +984,7 @@ export default function TestsHub() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Category</label>
               <select
-                value={testForm.category}
+                value={testForm.category || ""}
                 onChange={e => setTestForm({...testForm, category: e.target.value as any})}
                 className="flex h-9 w-full rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors mt-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
@@ -1000,7 +1000,7 @@ export default function TestsHub() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Status</label>
               <select
-                value={testForm.status}
+                value={testForm.status || "planned"}
                 onChange={e => setTestForm({...testForm, status: e.target.value as any})}
                 className="flex h-9 w-full rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors mt-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
@@ -1014,54 +1014,54 @@ export default function TestsHub() {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="text-sm font-medium">Target Date *</label>
-              <Input type="date" required value={testForm.target_date} onChange={e => setTestForm({...testForm, target_date: e.target.value})} />
+              <Input type="date" required value={testForm.target_date || ""} onChange={e => setTestForm({...testForm, target_date: e.target.value})} />
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Score Target *</label>
-              <Input required value={testForm.score_target} onChange={e => setTestForm({...testForm, score_target: e.target.value})} placeholder="e.g. 330+, 100+" />
+              <Input required value={testForm.score_target || ""} onChange={e => setTestForm({...testForm, score_target: e.target.value})} placeholder="e.g. 330+, 100+" />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
              <div className="space-y-2">
                 <label className="text-sm font-medium">Registration Date</label>
-                <Input type="date" value={testForm.registration_date} onChange={e => setTestForm({...testForm, registration_date: e.target.value})} />
+                <Input type="date" value={testForm.registration_date || ""} onChange={e => setTestForm({...testForm, registration_date: e.target.value})} />
              </div>
              <div className="space-y-2">
                 <label className="text-sm font-medium">Registration Deadline</label>
-                <Input type="date" value={testForm.registration_deadline} onChange={e => setTestForm({...testForm, registration_deadline: e.target.value})} />
+                <Input type="date" value={testForm.registration_deadline || ""} onChange={e => setTestForm({...testForm, registration_deadline: e.target.value})} />
              </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
              <div className="space-y-2">
                 <label className="text-sm font-medium">Registration Number</label>
-                <Input value={testForm.registration_number} onChange={e => setTestForm({...testForm, registration_number: e.target.value})} placeholder="e.g. REG-12345" />
+                <Input value={testForm.registration_number || ""} onChange={e => setTestForm({...testForm, registration_number: e.target.value})} placeholder="e.g. REG-12345" />
              </div>
              <div className="space-y-2">
                 <label className="text-sm font-medium">Portal URL</label>
-                <Input type="url" value={testForm.portal_url} onChange={e => setTestForm({...testForm, portal_url: e.target.value})} placeholder="https://..." />
+                <Input type="url" value={testForm.portal_url || ""} onChange={e => setTestForm({...testForm, portal_url: e.target.value})} placeholder="https://..." />
              </div>
           </div>
 
           <div className="space-y-2">
              <label className="text-sm font-medium">Test Center / Details</label>
-             <Input value={testForm.test_center} onChange={e => setTestForm({...testForm, test_center: e.target.value})} placeholder="e.g. Prometric Center, New York (or 'Online At Home')" />
+             <Input value={testForm.test_center || ""} onChange={e => setTestForm({...testForm, test_center: e.target.value})} placeholder="e.g. Prometric Center, New York (or 'Online At Home')" />
           </div>
 
           {testForm.status === 'completed' && (
             <div className="grid grid-cols-2 gap-4 p-4 border border-green-500/30 bg-green-500/5 rounded-lg">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-green-700 dark:text-green-400">Actual Score</label>
-                <Input value={testForm.actual_score} onChange={e => setTestForm({...testForm, actual_score: e.target.value})} placeholder="e.g. 332" />
+                <Input value={testForm.actual_score || ""} onChange={e => setTestForm({...testForm, actual_score: e.target.value})} placeholder="e.g. 332" />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-green-700 dark:text-green-400">Score Valid Until</label>
-                <Input type="date" value={testForm.score_valid_until} onChange={e => setTestForm({...testForm, score_valid_until: e.target.value})} />
+                <Input type="date" value={testForm.score_valid_until || ""} onChange={e => setTestForm({...testForm, score_valid_until: e.target.value})} />
               </div>
               <div className="col-span-2 space-y-2">
                 <label className="text-sm font-medium text-green-700 dark:text-green-400">Score Breakdown</label>
-                <Input value={testForm.score_breakdown} onChange={e => setTestForm({...testForm, score_breakdown: e.target.value})} placeholder="e.g. Quant: 170, Verbal: 162, AWA: 5.0" />
+                <Input value={testForm.score_breakdown || ""} onChange={e => setTestForm({...testForm, score_breakdown: e.target.value})} placeholder="e.g. Quant: 170, Verbal: 162, AWA: 5.0" />
               </div>
             </div>
           )}
@@ -1069,7 +1069,7 @@ export default function TestsHub() {
           <div className="space-y-2">
             <label className="text-sm font-medium">Notes</label>
             <Textarea 
-              value={testForm.notes} 
+              value={testForm.notes || ""} 
               onChange={e => setTestForm({...testForm, notes: e.target.value})} 
               placeholder="Preparation notes, materials, etc."
               className="resize-none h-20"
@@ -1086,26 +1086,415 @@ export default function TestsHub() {
       </Dialog>
 
       {/* Practice Log Dialog */}
-      <Dialog open={isPracticeDialogOpen} onClose={() => setIsPracticeDialogOpen(false)} title="Add Practice Score" className="sm:max-w-[400px]">
-        <form onSubmit={handleSavePractice} className="space-y-4 mt-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Date *</label>
-            <Input type="date" required value={practiceForm.date} onChange={e => setPracticeForm({...practiceForm, date: e.target.value})} />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Score *</label>
-            <Input required value={practiceForm.score} onChange={e => setPracticeForm({...practiceForm, score: e.target.value})} placeholder="e.g. 325" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Notes (Optional)</label>
-            <Input value={practiceForm.notes} onChange={e => setPracticeForm({...practiceForm, notes: e.target.value})} placeholder="e.g. Official Mock 1" />
-          </div>
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={() => setIsPracticeDialogOpen(false)}>Cancel</Button>
-            <Button type="submit">Save Practice Score</Button>
-          </div>
-        </form>
-      </Dialog>
+      {(() => {
+        const activeTest = tests?.find(t => t._id === activeTestForPractice);
+        const activeTestType = (activeTest?.test_type || "").trim().toUpperCase();
+        const currentSources = MOCK_SOURCES[activeTestType] || [];
+
+        return (
+          <Dialog 
+            open={isPracticeDialogOpen} 
+            onClose={() => setIsPracticeDialogOpen(false)} 
+            title={activeTest ? `Log Mock: ${activeTest.test_type}${activeTest.title ? ` (${activeTest.title})` : ''}` : "Add Practice Score"} 
+            className="sm:max-w-[540px]"
+          >
+            <form onSubmit={handleSavePractice} className="space-y-4 mt-2">
+              {activeTest && (
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-secondary/40 border border-border/50 text-xs">
+                  <div className="flex items-center gap-2">
+                    <Target className="w-3.5 h-3.5 text-academia" />
+                    <span className="text-muted-foreground">Target Score:</span>
+                    <span className="font-bold text-foreground">{activeTest.score_target}</span>
+                  </div>
+                  {activeTest.category && (
+                    <span className="text-[11px] text-muted-foreground bg-secondary px-2 py-0.5 rounded capitalize">
+                      {activeTest.category.replace('_', ' ')}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* GRE Specific Sectional Form */}
+              {activeTestType === "GRE" && (
+                <div className="space-y-3 p-3.5 bg-secondary/30 rounded-lg border border-border/60">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" /> GRE Sectional Scores
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">Scale: 130–170 / AWA: 0–6.0</span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-blue-500 flex items-center gap-1">
+                        Verbal (V)
+                      </label>
+                      <Input 
+                        type="number"
+                        min={130}
+                        max={170}
+                        placeholder="130–170"
+                        value={practiceForm.verbal || ""}
+                        onChange={e => handleGreScoreChange('verbal', e.target.value)}
+                        className="bg-card text-center font-semibold"
+                      />
+                      <span className="text-[10px] text-muted-foreground block text-center">130 to 170</span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-purple-500 flex items-center gap-1">
+                        Quantitative (Q)
+                      </label>
+                      <Input 
+                        type="number"
+                        min={130}
+                        max={170}
+                        placeholder="130–170"
+                        value={practiceForm.quant || ""}
+                        onChange={e => handleGreScoreChange('quant', e.target.value)}
+                        className="bg-card text-center font-semibold"
+                      />
+                      <span className="text-[10px] text-muted-foreground block text-center">130 to 170</span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-amber-500 flex items-center gap-1">
+                        AWA (Writing)
+                      </label>
+                      <Input 
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={6.0}
+                        placeholder="0.0–6.0"
+                        value={practiceForm.writing || ""}
+                        onChange={e => handleGreScoreChange('writing', e.target.value)}
+                        className="bg-card text-center font-semibold"
+                      />
+                      <span className="text-[10px] text-muted-foreground block text-center">0.0 to 6.0</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between p-2 rounded bg-card border border-border/70 text-xs">
+                    <span className="text-muted-foreground">
+                      Auto-sum (V + Q):{" "}
+                      <strong className="text-foreground">
+                        {practiceForm.verbal || "—"} + {practiceForm.quant || "—"}
+                      </strong>
+                    </span>
+                    <span className="text-xs font-semibold text-academia">
+                      {practiceForm.score ? `${practiceForm.score} / 340` : "—"}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* TOEFL Specific Sectional Form */}
+              {activeTestType === "TOEFL" && (
+                <div className="space-y-3 p-3.5 bg-secondary/30 rounded-lg border border-border/60">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" /> TOEFL Sections (0–30 each)
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">Total scale: 0–120</span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Reading</label>
+                      <Input 
+                        type="number"
+                        min={0}
+                        max={30}
+                        placeholder="0–30"
+                        value={sectionalHelper.s1 || ""}
+                        onChange={e => handleToeflSectionChange('s1', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Listening</label>
+                      <Input 
+                        type="number"
+                        min={0}
+                        max={30}
+                        placeholder="0–30"
+                        value={sectionalHelper.s2 || ""}
+                        onChange={e => handleToeflSectionChange('s2', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Speaking</label>
+                      <Input 
+                        type="number"
+                        min={0}
+                        max={30}
+                        placeholder="0–30"
+                        value={sectionalHelper.s3 || ""}
+                        onChange={e => handleToeflSectionChange('s3', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Writing</label>
+                      <Input 
+                        type="number"
+                        min={0}
+                        max={30}
+                        placeholder="0–30"
+                        value={sectionalHelper.s4 || ""}
+                        onChange={e => handleToeflSectionChange('s4', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* IELTS Specific Sectional Form */}
+              {activeTestType === "IELTS" && (
+                <div className="space-y-3 p-3.5 bg-secondary/30 rounded-lg border border-border/60">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" /> IELTS Bands (0.0–9.0)
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">Overall Band Score</span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Listening</label>
+                      <Input 
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={9.0}
+                        placeholder="0–9"
+                        value={sectionalHelper.s1 || ""}
+                        onChange={e => handleIeltsSectionChange('s1', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Reading</label>
+                      <Input 
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={9.0}
+                        placeholder="0–9"
+                        value={sectionalHelper.s2 || ""}
+                        onChange={e => handleIeltsSectionChange('s2', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Writing</label>
+                      <Input 
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={9.0}
+                        placeholder="0–9"
+                        value={sectionalHelper.s3 || ""}
+                        onChange={e => handleIeltsSectionChange('s3', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Speaking</label>
+                      <Input 
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={9.0}
+                        placeholder="0–9"
+                        value={sectionalHelper.s4 || ""}
+                        onChange={e => handleIeltsSectionChange('s4', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* GMAT Specific Sectional Form */}
+              {activeTestType === "GMAT" && (
+                <div className="space-y-3 p-3.5 bg-secondary/30 rounded-lg border border-border/60">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" /> GMAT Sectional Breakdown
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">Focus Edition (205–805)</span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-purple-500 block text-center">Quantitative</label>
+                      <Input 
+                        placeholder="e.g. 84"
+                        value={sectionalHelper.s1 || ""}
+                        onChange={e => handleGmatSectionChange('s1', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-blue-500 block text-center">Verbal</label>
+                      <Input 
+                        placeholder="e.g. 82"
+                        value={sectionalHelper.s2 || ""}
+                        onChange={e => handleGmatSectionChange('s2', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-amber-500 block text-center">Data Insights</label>
+                      <Input 
+                        placeholder="e.g. 80"
+                        value={sectionalHelper.s3 || ""}
+                        onChange={e => handleGmatSectionChange('s3', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* GATE Specific Sectional Form */}
+              {activeTestType === "GATE" && (
+                <div className="space-y-3 p-3.5 bg-secondary/30 rounded-lg border border-border/60">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" /> GATE Details
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">Marks / Score / Rank</span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">Marks (out of 100)</label>
+                      <Input 
+                        placeholder="e.g. 74.5"
+                        value={sectionalHelper.s1 || ""}
+                        onChange={e => handleGateSectionChange('s1', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">GATE Score (/1000)</label>
+                      <Input 
+                        placeholder="e.g. 820"
+                        value={sectionalHelper.s2 || ""}
+                        onChange={e => handleGateSectionChange('s2', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground block text-center">AIR / Rank</label>
+                      <Input 
+                        placeholder="e.g. 142"
+                        value={sectionalHelper.s3 || ""}
+                        onChange={e => handleGateSectionChange('s3', e.target.value)}
+                        className="bg-card text-center text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Score & Date row */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium flex items-center gap-1">
+                    Total Mock Score *
+                  </label>
+                  <Input 
+                    required 
+                    value={practiceForm.score || ""} 
+                    onChange={e => setPracticeForm({...practiceForm, score: e.target.value})} 
+                    placeholder={
+                      activeTestType === 'GRE' ? "e.g. 328" :
+                      activeTestType === 'TOEFL' ? "e.g. 108" :
+                      activeTestType === 'IELTS' ? "e.g. 7.5" :
+                      activeTestType === 'GMAT' ? "e.g. 685" : "e.g. 320"
+                    }
+                    className="font-semibold text-foreground"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium">Date Taken *</label>
+                  <Input 
+                    type="date" 
+                    required 
+                    value={practiceForm.date || ""} 
+                    onChange={e => setPracticeForm({...practiceForm, date: e.target.value})} 
+                  />
+                </div>
+              </div>
+
+              {/* Mock Test Source / Provider */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Mock Test Source / Provider</label>
+                {currentSources.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <select
+                      className="flex h-9 w-full rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      value={currentSources.includes(practiceForm.source) ? practiceForm.source : (practiceForm.source ? "custom" : "")}
+                      onChange={e => {
+                        if (e.target.value === "custom") {
+                          setPracticeForm(prev => ({ ...prev, source: "" }));
+                        } else {
+                          setPracticeForm(prev => ({ ...prev, source: e.target.value }));
+                        }
+                      }}
+                    >
+                      <option value="">-- Select Mock Test Provider or Preset --</option>
+                      {currentSources.map(src => (
+                        <option key={src} value={src}>{src}</option>
+                      ))}
+                      <option value="custom">Custom Provider / Other...</option>
+                    </select>
+
+                    {(!currentSources.includes(practiceForm.source) || practiceForm.source === "") && (
+                      <Input 
+                        placeholder="Enter mock exam provider or test name..."
+                        value={practiceForm.source || ""}
+                        onChange={e => setPracticeForm({...practiceForm, source: e.target.value})}
+                        className="text-xs"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <Input 
+                    placeholder="e.g. Official Practice Test 1, Diagnostic Mock..."
+                    value={practiceForm.source || ""}
+                    onChange={e => setPracticeForm({...practiceForm, source: e.target.value})}
+                  />
+                )}
+              </div>
+
+              {/* Diagnostic Notes */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Diagnostic Notes & Areas to Improve</label>
+                <Textarea
+                  value={practiceForm.notes || ""} 
+                  onChange={e => setPracticeForm({...practiceForm, notes: e.target.value})} 
+                  placeholder="e.g. Good pacing on Verbal; need to review Probability and Coordinate Geometry."
+                  className="resize-none h-20 text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-border/50">
+                <Button type="button" variant="outline" onClick={() => setIsPracticeDialogOpen(false)}>Cancel</Button>
+                <Button type="submit" className="bg-academia hover:bg-academia/90 text-white font-medium">
+                  Save Practice Score
+                </Button>
+              </div>
+            </form>
+          </Dialog>
+        );
+      })()}
 
     </div>
   );

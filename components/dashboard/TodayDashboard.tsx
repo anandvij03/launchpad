@@ -1,77 +1,148 @@
 "use client";
 
+import React, { useState, useMemo } from "react";
+import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Calendar, Briefcase, GraduationCap, AlertCircle, Clock } from "lucide-react";
-import { cn, formatDate } from "@/lib/utils";
+import { 
+  AlertTriangle, 
+  ChevronRight, 
+  GraduationCap, 
+  Briefcase, 
+  ExternalLink, 
+  CheckCircle2, 
+  Sparkles,
+  RefreshCw
+} from "lucide-react";
+import { SystemMapHeader } from "./SystemMapHeader";
+import { UpcomingTimelineView } from "./UpcomingTimelineView";
+import { DecisionMapView } from "./DecisionMapView";
+import { cn } from "@/lib/utils";
 
 export function TodayDashboard() {
-  const events = useQuery(api.deadline_events.list);
+  const data = useQuery(api.systemMap.getSystemMapData);
+  const [selectedTrack, setSelectedTrack] = useState<"all" | "academia" | "industry">("all");
+  const [viewMode, setViewMode] = useState<"timeline" | "decision_map">("timeline");
+  const [alertsDismissed, setAlertsDismissed] = useState<Record<string, boolean>>({});
 
-  if (events === undefined) {
-    return <div className="text-sm text-muted-foreground p-4">Loading today's agenda...</div>;
-  }
+  // Filter alerts by track and dismissed state
+  const activeAlerts = useMemo(() => {
+    if (!data?.alerts) return [];
+    return data.alerts.filter((alert) => {
+      if (alertsDismissed[alert.id]) return false;
+      if (selectedTrack !== "all" && alert.track !== selectedTrack) return false;
+      return true;
+    });
+  }, [data?.alerts, selectedTrack, alertsDismissed]);
 
-  if (events.length === 0) {
+  if (data === undefined) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center border border-border/50 bg-secondary/10 rounded-md">
-        <Clock className="h-8 w-8 text-muted-foreground mb-3 opacity-50" />
-        <h3 className="text-sm font-medium text-foreground">You're all caught up!</h3>
-        <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-          There are no upcoming deadlines or urgent actions required right now.
-        </p>
+      <div className="space-y-6 animate-pulse">
+        {/* Skeleton HUD */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-28 bg-card border border-border/50 rounded-xl" />
+          ))}
+        </div>
+        {/* Skeleton Content */}
+        <div className="h-10 bg-secondary/30 rounded-lg w-72" />
+        <div className="space-y-3">
+          <div className="h-24 bg-card border border-border/50 rounded-xl" />
+          <div className="h-24 bg-card border border-border/50 rounded-xl" />
+        </div>
       </div>
     );
   }
 
-  // Helper to color-code urgency
-  const getUrgencyColor = (score: number = 0) => {
-    if (score >= 80) return "bg-destructive text-destructive-foreground";
-    if (score >= 50) return "bg-orange-500/20 text-orange-500";
-    return "bg-secondary text-muted-foreground";
-  };
-
   return (
-    <div className="flex flex-col gap-3">
-      {events.map((event) => {
-        const score = event.urgency_score || 0;
-        const Icon = event.track === "industry" ? Briefcase : GraduationCap;
-        const trackColor = event.track === "industry" ? "text-industry" : "text-academia";
+    <div className="space-y-7 pb-10">
+      {/* ─── 1. TOP SYSTEM MAP HUD & CONTROLS ─────────────────────────────── */}
+      <SystemMapHeader
+        stats={data.stats}
+        selectedTrack={selectedTrack}
+        onSelectTrack={setSelectedTrack}
+        viewMode={viewMode}
+        onSelectViewMode={setViewMode}
+      />
 
-        return (
-          <div
-            key={event._id}
-            className="flex items-center justify-between p-4 bg-card border border-border/50 rounded-md hover:bg-secondary/20 transition-colors group cursor-pointer"
-          >
-            <div className="flex items-start gap-4">
-              <div className="mt-0.5">
-                <Icon className={cn("h-5 w-5", trackColor)} />
-              </div>
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2">
-                  <h4 className="text-sm font-medium text-foreground">{event.label}</h4>
-                  <span className={cn("text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded-sm uppercase", getUrgencyColor(score))}>
-                    Urgency: {score.toFixed(0)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5" />
-                    {formatDate(event.date)}
-                  </span>
-                  <span className="capitalize border-l border-border/50 pl-3">
-                    {event.linked_entity_type.replace(/_/g, " ")}
-                  </span>
-                </div>
-              </div>
+      {/* ─── 2. READINESS & BOTTLENECK ALERTS BANNER ──────────────────────── */}
+      {activeAlerts.length > 0 && (
+        <div className="bg-rose-500/10 border border-rose-500/25 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-rose-500 font-bold text-sm">
+              <AlertTriangle className="w-4 h-4" />
+              <span>Readiness Bottlenecks & Warnings</span>
+              <span className="bg-rose-500/20 text-rose-500 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                {activeAlerts.length} Action{activeAlerts.length > 1 ? "s" : ""}
+              </span>
             </div>
-            
-            <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-              <AlertCircle className="h-4 w-4 text-muted-foreground" />
-            </div>
+            <span className="text-[11px] text-muted-foreground hidden sm:inline">
+              Requires immediate checklist progression or mock tests
+            </span>
           </div>
-        );
-      })}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {activeAlerts.map((alert) => (
+              <div
+                key={alert.id}
+                className="bg-card/90 border border-rose-500/20 rounded-xl p-3.5 flex flex-col justify-between gap-2 shadow-xs hover:border-rose-500/40 transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span
+                      className={cn(
+                        "text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border",
+                        alert.track === "academia"
+                          ? "bg-academia/10 text-academia border-academia/20"
+                          : "bg-industry/10 text-industry border-industry/20"
+                      )}
+                    >
+                      {alert.track}
+                    </span>
+                    <button
+                      onClick={() =>
+                        setAlertsDismissed((prev) => ({ ...prev, [alert.id]: true }))
+                      }
+                      className="text-[10px] text-muted-foreground hover:text-foreground"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  <h4 className="font-bold text-sm text-foreground">
+                    {alert.title}
+                  </h4>
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                    {alert.description}
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-border/40 flex justify-end">
+                  <Link
+                    href={alert.linkUrl}
+                    className="text-xs font-semibold text-rose-500 hover:text-rose-400 flex items-center gap-0.5"
+                  >
+                    Fix Bottleneck <ChevronRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ─── 3. ACTIVE VIEW: TIMELINE VS DECISION MAP ──────────────────────── */}
+      {viewMode === "timeline" ? (
+        <UpcomingTimelineView
+          items={data.timeline}
+          selectedTrack={selectedTrack}
+        />
+      ) : (
+        <DecisionMapView
+          funnel={data.funnel}
+          decisionForks={data.decisionForks}
+          selectedTrack={selectedTrack}
+        />
+      )}
     </div>
   );
 }
