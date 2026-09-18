@@ -261,6 +261,16 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
                   {item.details.term}
                 </span>
               )}
+              {item.details.is_target_intake !== undefined && (
+                <span className={cn(
+                  "px-1.5 py-0.5 rounded font-semibold text-[10px] border",
+                  item.details.is_target_intake
+                    ? "bg-academia/15 text-academia border-academia/30"
+                    : "bg-secondary text-muted-foreground border-border/40"
+                )}>
+                  {item.details.is_target_intake ? "Target Cycle" : "Alternate Cycle"}
+                </span>
+              )}
               {item.details.score_target && (
                 <span className="text-amber-500 font-medium">
                   Target: {item.details.score_target}

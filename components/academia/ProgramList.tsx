@@ -56,7 +56,13 @@ export function ProgramList() {
     } else if (sortField === "degree") {
       cmp = a.degree_type.localeCompare(b.degree_type);
     } else if (sortField === "deadline") {
-      cmp = a.application_deadline - b.application_deadline;
+      const aDeadline = (a.has_biyearly_intake && a.target_intake === "secondary" && a.secondary_intake_deadline) 
+        ? a.secondary_intake_deadline 
+        : a.application_deadline;
+      const bDeadline = (b.has_biyearly_intake && b.target_intake === "secondary" && b.secondary_intake_deadline) 
+        ? b.secondary_intake_deadline 
+        : b.application_deadline;
+      cmp = aDeadline - bDeadline;
     } else if (sortField === "tier") {
       const tierRank = { "reach": 1, "match": 2, "safety": 3 };
       cmp = tierRank[a.tier as keyof typeof tierRank] - tierRank[b.tier as keyof typeof tierRank];
@@ -148,22 +154,78 @@ export function ProgramList() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-1 items-start">
-                      <span className="font-medium text-foreground">{formatDate(prog.application_deadline)}</span>
-                      {prog.has_biyearly_intake && (
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded w-fit bg-academia/10 text-academia border border-academia/20">
-                          Biyearly: {prog.primary_intake_term || "Fall"} & {prog.secondary_intake_term || "Spring"}
-                        </span>
-                      )}
-                      {prog.application_opening_date && Date.now() > prog.application_opening_date && (
-                        <span className={cn(
-                          "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit border",
-                          prog.rolling_admissions 
-                            ? "text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/20" 
-                            : "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
-                        )}>
-                          {prog.rolling_admissions ? "Rolling Apps Open!" : "Applications Open!"}
-                        </span>
-                      )}
+                      {(() => {
+                        if (!prog.has_biyearly_intake) {
+                          return (
+                            <span className="font-medium text-foreground">
+                              {formatDate(prog.application_deadline)}
+                            </span>
+                          );
+                        }
+
+                        const target = prog.target_intake || "primary";
+                        if (target === "both") {
+                          return (
+                            <>
+                              <div className="flex flex-col text-xs leading-tight">
+                                <span className="font-medium text-foreground">
+                                  {prog.primary_intake_term || "Fall"}: {formatDate(prog.application_deadline)}
+                                </span>
+                                <span className="font-medium text-foreground/80">
+                                  {prog.secondary_intake_term || "Spring"}: {prog.secondary_intake_deadline ? formatDate(prog.secondary_intake_deadline) : "TBD"}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded w-fit bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                                Dual Target
+                              </span>
+                            </>
+                          );
+                        }
+
+                        if (target === "secondary") {
+                          return (
+                            <>
+                              <span className="font-medium text-amber-600 dark:text-amber-400">
+                                {prog.secondary_intake_deadline ? formatDate(prog.secondary_intake_deadline) : formatDate(prog.application_deadline)}
+                              </span>
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded w-fit bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                Target: {prog.secondary_intake_term || "Spring"}
+                              </span>
+                            </>
+                          );
+                        }
+
+                        // Default / Primary
+                        return (
+                          <>
+                            <span className="font-medium text-foreground">
+                              {formatDate(prog.application_deadline)}
+                            </span>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded w-fit bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                              Target: {prog.primary_intake_term || "Fall"}
+                            </span>
+                          </>
+                        );
+                      })()}
+                      {(() => {
+                        const target = prog.target_intake || "primary";
+                        const activeOpening = (prog.has_biyearly_intake && target === "secondary")
+                          ? (prog.secondary_opening_date ?? prog.application_opening_date)
+                          : prog.application_opening_date;
+
+                        if (!activeOpening || Date.now() <= activeOpening) return null;
+
+                        return (
+                          <span className={cn(
+                            "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit border",
+                            prog.rolling_admissions 
+                              ? "text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/20" 
+                              : "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+                          )}>
+                            {prog.rolling_admissions ? "Rolling Apps Open!" : "Applications Open!"}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </td>
                   <td className="px-4 py-3">

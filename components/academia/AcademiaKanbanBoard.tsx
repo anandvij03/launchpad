@@ -59,7 +59,20 @@ export function AcademiaKanbanBoard({ applications }: { applications: any[] }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 min-h-full pb-4 auto-rows-[400px]">
       {COLUMNS.map((col) => {
-        const columnApps = applications.filter(a => getMappedStatus(a.status) === col.id);
+        const columnApps = applications
+          .filter(a => getMappedStatus(a.status) === col.id)
+          .sort((a, b) => {
+            const getAppTargetDeadline = (item: any) => {
+              const hasBiyearly = Boolean(item.program?.has_biyearly_intake);
+              const target = item.program?.target_intake || "primary";
+              if (hasBiyearly && target === "secondary" && item.program?.secondary_intake_deadline) {
+                return item.program.secondary_scholarship_deadline || item.program.secondary_intake_deadline;
+              }
+              // If "both" or "primary", prioritize earlier (Fall/Primary)
+              return item.program?.scholarship_deadline || item.program?.application_deadline || 0;
+            };
+            return getAppTargetDeadline(a) - getAppTargetDeadline(b);
+          });
         
         return (
           <div 
@@ -107,9 +120,36 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
   onDragStart: (e: React.DragEvent) => void,
   onClick: () => void
 }) {
-  const regularDeadline = app.program.application_deadline;
-  const scholarshipDeadline = app.program.scholarship_deadline;
-  const opening = app.program.application_opening_date;
+  const hasBiyearly = Boolean(app.program.has_biyearly_intake);
+  const targetIntake = app.program.target_intake || "primary";
+  const isSecondary = hasBiyearly && targetIntake === "secondary";
+  const isBoth = hasBiyearly && targetIntake === "both";
+
+  const primaryTerm = app.program.primary_intake_term || "Fall";
+  const secondaryTerm = app.program.secondary_intake_term || "Spring";
+
+  // If "both" is selected, the earlier cycle (Fall) is prioritized per user instruction:
+  // "If both cycles are selected, then it should be the one that is earlier, ie; fall."
+  const isPrioritizingSecondary = isSecondary;
+  const prioritizedTerm = isPrioritizingSecondary ? secondaryTerm : primaryTerm;
+  const alternateTerm = isPrioritizingSecondary ? primaryTerm : secondaryTerm;
+
+  const regularDeadline = isPrioritizingSecondary && app.program.secondary_intake_deadline
+    ? app.program.secondary_intake_deadline
+    : app.program.application_deadline;
+
+  const scholarshipDeadline = isPrioritizingSecondary
+    ? app.program.secondary_scholarship_deadline
+    : app.program.scholarship_deadline;
+
+  const opening = isPrioritizingSecondary && app.program.secondary_opening_date
+    ? app.program.secondary_opening_date
+    : app.program.application_opening_date;
+
+  const altDeadline = isPrioritizingSecondary
+    ? app.program.application_deadline
+    : app.program.secondary_intake_deadline;
+
   const isRolling = app.program.rolling_admissions;
 
   const now = Date.now();
@@ -150,28 +190,65 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
         isDragging ? "opacity-50 border-primary" : cardHighlightClass
       )}
     >
-      <div className="text-xs font-semibold text-academia mb-1">
+      <div className="text-xs font-semibold text-academia mb-1 truncate">
         {app.organization?.name || "Unknown University"}
       </div>
       <div className="font-medium text-sm leading-snug mb-2">
         {app.program.degree_type} {app.program.department}
       </div>
+
+      {/* Prominently Highlight Targeted Intake Cycle */}
+      {hasBiyearly && (
+        <div className="mb-2.5 flex items-center justify-between gap-1.5 flex-wrap">
+          <span className={cn(
+            "text-[10px] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1.5 shadow-2xs",
+            isPrioritizingSecondary
+              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+              : isBoth
+                ? "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+          )}>
+            <span className={cn(
+              "w-1.5 h-1.5 rounded-full shrink-0",
+              isPrioritizingSecondary ? "bg-amber-500" : isBoth ? "bg-blue-500" : "bg-emerald-500"
+            )} />
+            <span>
+              {isPrioritizingSecondary
+                ? `Target: ${secondaryTerm} Cycle`
+                : isBoth
+                  ? `Dual Target (${primaryTerm} Prioritized)`
+                  : `Target: ${primaryTerm} Cycle`
+              }
+            </span>
+          </span>
+          {altDeadline && (
+            <span className="text-[10px] text-muted-foreground/80">
+              Alt: {formatDate(altDeadline)}
+            </span>
+          )}
+        </div>
+      )}
       
-      <div className="flex flex-col gap-1.5 mt-3 border-t border-border/50 pt-2">
+      <div className="flex flex-col gap-1.5 mt-2 border-t border-border/50 pt-2">
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-1 text-muted-foreground">
             <Clock className="h-3 w-3" />
             <span className="flex flex-col">
               <span className={cn(
-                scholarshipDeadline ? "font-semibold text-academia" : "",
-                deadlineUrgency === "urgent" ? "text-red-500 font-semibold" : ""
+                scholarshipDeadline ? "font-semibold text-academia" : "font-semibold text-foreground",
+                deadlineUrgency === "urgent" ? "text-red-500 font-bold" : ""
               )}>
+                {hasBiyearly && (
+                  <span className="opacity-80 font-normal mr-1">
+                    [{prioritizedTerm}]:
+                  </span>
+                )}
                 {scholarshipDeadline ? `Scholarship: ${formatDate(scholarshipDeadline)}` : formatDate(regularDeadline)}
                 {isRolling && !scholarshipDeadline && " (Rolling)"}
               </span>
               {scholarshipDeadline && (
                 <span className="text-[9px] opacity-70">
-                  (Final: {formatDate(regularDeadline)}{isRolling && " Rolling"})
+                  (Final App: {formatDate(regularDeadline)}{isRolling && " Rolling"})
                 </span>
               )}
             </span>
@@ -185,12 +262,7 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
               ? "text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/20" 
               : "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
           )}>
-            {isRolling ? "Rolling Apps Open!" : "Applications Open!"}
-          </div>
-        )}
-        {app.program.has_biyearly_intake && (
-          <div className="text-[10px] font-medium px-1.5 py-0.5 rounded w-fit bg-academia/10 text-academia border border-academia/20">
-            Biyearly: {app.program.primary_intake_term || "Fall"} & {app.program.secondary_intake_term || "Spring"}
+            {hasBiyearly ? `${prioritizedTerm} Apps Open!` : (isRolling ? "Rolling Apps Open!" : "Applications Open!")}
           </div>
         )}
         <div className="mt-1">

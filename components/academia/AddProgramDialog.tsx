@@ -24,6 +24,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     funding_type: "self_funded" as "funded_assistantship" | "self_funded" | "mixed_unclear",
     deadline: "",
     scholarship_deadline: "",
+    application_opening_date: "",
     orgWebsite: "",
     programWebsite: "",
     tier: "match" as "reach" | "match" | "safety",
@@ -33,6 +34,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     primary_intake_term: "Fall",
     secondary_intake_term: "Spring",
     secondary_intake_deadline: "",
+    secondary_opening_date: "",
     target_intake: "primary" as "primary" | "secondary" | "both",
   });
 
@@ -65,6 +67,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         degree_type: formData.degree_type,
         organization_id: finalOrgId as any,
         funding_type: formData.funding_type,
+        application_opening_date: formData.application_opening_date ? new Date(formData.application_opening_date).getTime() : undefined,
         application_deadline: formData.deadline ? new Date(formData.deadline).getTime() : Date.now(),
         scholarship_deadline: formData.scholarship_deadline ? new Date(formData.scholarship_deadline).getTime() : undefined,
         website: formData.programWebsite,
@@ -75,6 +78,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         primary_intake_term: formData.has_biyearly_intake ? (formData.primary_intake_term || "Fall") : undefined,
         secondary_intake_term: formData.has_biyearly_intake ? (formData.secondary_intake_term || "Spring") : undefined,
         secondary_intake_deadline: formData.has_biyearly_intake && formData.secondary_intake_deadline ? new Date(formData.secondary_intake_deadline).getTime() : undefined,
+        secondary_opening_date: formData.has_biyearly_intake && formData.secondary_opening_date ? new Date(formData.secondary_opening_date).getTime() : undefined,
         target_intake: formData.has_biyearly_intake ? formData.target_intake : undefined,
       });
 
@@ -88,6 +92,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         funding_type: "self_funded",
         deadline: "",
         scholarship_deadline: "",
+        application_opening_date: "",
         orgWebsite: "",
         programWebsite: "",
         tier: "match",
@@ -97,6 +102,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         primary_intake_term: "Fall",
         secondary_intake_term: "Spring",
         secondary_intake_deadline: "",
+        secondary_opening_date: "",
         target_intake: "primary",
       });
     } catch (error: any) {
@@ -219,7 +225,16 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-sm font-medium">Opening Date (Opt)</label>
+              <Input 
+                type="date"
+                value={formData.application_opening_date}
+                onChange={(e) => setFormData({ ...formData, application_opening_date: e.target.value })}
+                className="mt-1"
+              />
+            </div>
             <div>
               <label className="text-sm font-medium">Regular Deadline</label>
               <Input 
@@ -230,7 +245,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">Scholarship Deadline (Optional)</label>
+              <label className="text-sm font-medium">Scholarship (Opt)</label>
               <Input 
                 type="date"
                 value={formData.scholarship_deadline}
@@ -274,13 +289,22 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="text-xs text-muted-foreground">Secondary Deadline</label>
                     <Input
                       type="date"
                       value={formData.secondary_intake_deadline}
                       onChange={(e) => setFormData({ ...formData, secondary_intake_deadline: e.target.value })}
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground">Secondary Opening (Opt)</label>
+                    <Input
+                      type="date"
+                      value={formData.secondary_opening_date}
+                      onChange={(e) => setFormData({ ...formData, secondary_opening_date: e.target.value })}
                       className="mt-1 h-8 text-xs"
                     />
                   </div>

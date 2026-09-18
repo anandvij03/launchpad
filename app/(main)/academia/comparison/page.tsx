@@ -71,11 +71,37 @@ export default function ProgramComparisonPage() {
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">Primary Deadline</td>
-                {programs.map(prog => (
-                  <td key={prog._id} className="px-6 py-4 border-r border-border/50">
-                    {formatDate(prog.application_deadline)}
-                  </td>
-                ))}
+                {programs.map(prog => {
+                  const isBiyearly = !!prog.has_biyearly_intake;
+                  const isPrimaryTarget = !isBiyearly || (prog.target_intake ?? "primary") === "primary" || prog.target_intake === "both";
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50">
+                      <div className="flex flex-col gap-1">
+                        <span className={cn(
+                          "font-medium",
+                          isBiyearly && !isPrimaryTarget ? "text-muted-foreground" : "text-foreground"
+                        )}>
+                          {formatDate(prog.application_deadline)}
+                        </span>
+                        {prog.application_opening_date && (
+                          <span className="text-[11px] text-muted-foreground">
+                            Opens: {formatDate(prog.application_opening_date)}
+                          </span>
+                        )}
+                        {isBiyearly && (
+                          <span className={cn(
+                            "text-[10px] font-semibold px-1.5 py-0.5 rounded w-fit border",
+                            isPrimaryTarget
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                              : "bg-secondary text-muted-foreground border-border/40"
+                          )}>
+                            {prog.target_intake === "both" ? "Dual Target" : isPrimaryTarget ? "Target Cycle" : "Alternate Cycle"}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">Intake Cycles</td>
@@ -100,22 +126,44 @@ export default function ProgramComparisonPage() {
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">Secondary Intake Deadline</td>
-                {programs.map(prog => (
-                  <td key={prog._id} className="px-6 py-4 border-r border-border/50">
-                    {prog.has_biyearly_intake ? (
-                      <div className="flex flex-col">
-                        <span className="text-xs font-medium text-foreground">
+                {programs.map(prog => {
+                  if (!prog.has_biyearly_intake) {
+                    return (
+                      <td key={prog._id} className="px-6 py-4 border-r border-border/50">
+                        <span className="text-xs text-muted-foreground italic">N/A (Single Intake)</span>
+                      </td>
+                    );
+                  }
+                  const isSecTarget = prog.target_intake === "secondary" || prog.target_intake === "both";
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50">
+                      <div className="flex flex-col gap-1">
+                        <span className={cn(
+                          "text-xs font-medium",
+                          isSecTarget ? "text-foreground font-semibold" : "text-muted-foreground"
+                        )}>
                           {prog.secondary_intake_deadline ? formatDate(prog.secondary_intake_deadline) : "TBD / Check Portal"}
                         </span>
                         <span className="text-[11px] text-muted-foreground">
                           ({prog.secondary_intake_term || "Spring Cycle"})
                         </span>
+                        {prog.secondary_opening_date && (
+                          <span className="text-[11px] text-muted-foreground">
+                            Opens: {formatDate(prog.secondary_opening_date)}
+                          </span>
+                        )}
+                        <span className={cn(
+                          "text-[10px] font-semibold px-1.5 py-0.5 rounded w-fit border",
+                          isSecTarget
+                            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                            : "bg-secondary text-muted-foreground border-border/40"
+                        )}>
+                          {prog.target_intake === "both" ? "Dual Target" : isSecTarget ? "Target Cycle" : "Alternate Cycle"}
+                        </span>
                       </div>
-                    ) : (
-                      <span className="text-xs text-muted-foreground italic">N/A (Single Intake)</span>
-                    )}
-                  </td>
-                ))}
+                    </td>
+                  );
+                })}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">Target Intake Evaluation</td>

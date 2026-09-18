@@ -138,8 +138,9 @@ export function SalientExportTool() {
       if (p.has_biyearly_intake) {
         const activeTarget = p.target_intake === "secondary" ? p.secondary_intake_term || "Spring" : p.target_intake === "both" ? "Evaluating Both Cycles" : p.primary_intake_term || "Fall";
         lines.push(`- **Intake Cycles**: Biyearly (${p.primary_intake_term || "Fall"} & ${p.secondary_intake_term || "Spring"}) · Target Evaluation: **${activeTarget}**`);
-        if (p.secondary_intake_deadline) {
-          lines.push(`  - *Secondary Cycle (${p.secondary_intake_term || "Spring"}) Deadline*: ${formatDate(p.secondary_intake_deadline)}${p.secondary_scholarship_deadline ? ` (Scholarship: ${formatDate(p.secondary_scholarship_deadline)})` : ""}`);
+        if (p.secondary_intake_deadline || p.secondary_opening_date) {
+          const secOpens = p.secondary_opening_date ? ` · Opens: ${formatDate(p.secondary_opening_date)}` : "";
+          lines.push(`  - *Secondary Cycle (${p.secondary_intake_term || "Spring"}) Deadline*: ${p.secondary_intake_deadline ? formatDate(p.secondary_intake_deadline) : "TBD"}${p.secondary_scholarship_deadline ? ` (Scholarship: ${formatDate(p.secondary_scholarship_deadline)})` : ""}${secOpens}`);
         }
       } else {
         lines.push(`- **Intake Cycle**: Single (${p.primary_intake_term || "Fall Only"})`);
@@ -383,6 +384,7 @@ export function SalientExportTool() {
           secondary_intake_term: p.secondary_intake_term || (p.has_biyearly_intake ? "Spring" : null),
           secondary_intake_deadline: p.secondary_intake_deadline ? formatDate(p.secondary_intake_deadline) : null,
           secondary_scholarship_deadline: p.secondary_scholarship_deadline ? formatDate(p.secondary_scholarship_deadline) : null,
+          secondary_opening_date: p.secondary_opening_date ? formatDate(p.secondary_opening_date) : null,
           target_intake_evaluation: p.target_intake || (p.has_biyearly_intake ? "primary" : null),
         },
         pipeline_status: p.pipeline_status,

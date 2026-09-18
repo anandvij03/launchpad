@@ -426,7 +426,7 @@ export default function ProgramDetailPage() {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                             <div>
                               <label className="text-xs text-muted-foreground">Secondary Deadline</label>
                               <Input 
@@ -455,6 +455,21 @@ export default function ProgramDetailPage() {
                                       : ""
                                 }
                                 onChange={e => setEditForm({ ...editForm, secondary_scholarship_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Secondary Opening (Opt)</label>
+                              <Input 
+                                type="date"
+                                className="mt-1 h-8 text-xs"
+                                value={
+                                  editForm.secondary_opening_date 
+                                    ? new Date(editForm.secondary_opening_date).toISOString().split('T')[0]
+                                    : programDetails.secondary_opening_date 
+                                      ? new Date(programDetails.secondary_opening_date).toISOString().split('T')[0]
+                                      : ""
+                                }
+                                onChange={e => setEditForm({ ...editForm, secondary_opening_date: e.target.value ? new Date(e.target.value).getTime() : undefined })}
                               />
                             </div>
                             <div>
@@ -935,41 +950,163 @@ export default function ProgramDetailPage() {
                   <span className="capitalize">{programDetails.funding_type.replace("_", " ")}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">
-                    {programDetails.scholarship_deadline ? "Scholarship Deadline" : "Deadline"}
-                  </span> 
-                  <div className="flex flex-col">
-                    <span className="font-medium text-academia">
-                      {programDetails.scholarship_deadline 
-                        ? formatDate(programDetails.scholarship_deadline)
-                        : formatDate(programDetails.application_deadline)
-                      }
-                      {programDetails.rolling_admissions && !programDetails.scholarship_deadline && " (Rolling)"}
-                    </span>
-                    {programDetails.scholarship_deadline && (
-                      <span className="text-xs text-muted-foreground mt-0.5">
-                        Final Deadline: {formatDate(programDetails.application_deadline)}
-                        {programDetails.rolling_admissions && " (Rolling)"}
-                      </span>
-                    )}
-                  </div>
+                  {(() => {
+                    const isBiyearly = !!programDetails.has_biyearly_intake;
+                    const targetIntake = programDetails.target_intake || "primary";
+                    const isSecondary = isBiyearly && targetIntake === "secondary";
+                    const isBoth = isBiyearly && targetIntake === "both";
+
+                    const activeAppDeadline = isSecondary
+                      ? (programDetails.secondary_intake_deadline || programDetails.application_deadline)
+                      : programDetails.application_deadline;
+
+                    const activeSchDeadline = isSecondary
+                      ? programDetails.secondary_scholarship_deadline
+                      : programDetails.scholarship_deadline;
+
+                    const targetTerm = isSecondary
+                      ? (programDetails.secondary_intake_term || "Spring")
+                      : isBoth
+                        ? `${programDetails.primary_intake_term || "Fall"} & ${programDetails.secondary_intake_term || "Spring"}`
+                        : (programDetails.primary_intake_term || "Fall");
+
+                    return (
+                      <div>
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="text-muted-foreground block text-xs uppercase tracking-wider">
+                            {isBiyearly ? "Target Intake Deadline" : (activeSchDeadline ? "Scholarship Deadline" : "Deadline")}
+                          </span>
+                          {isBiyearly && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-academia/15 text-academia border border-academia/25">
+                              {isBoth ? "Dual Target" : `${targetTerm} Target`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col">
+                          {isBoth ? (
+                            <div className="space-y-1 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">{programDetails.primary_intake_term || "Fall"}:</span>
+                                <span className="font-semibold text-foreground">{formatDate(programDetails.application_deadline)}</span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">{programDetails.secondary_intake_term || "Spring"}:</span>
+                                <span className="font-semibold text-foreground">
+                                  {programDetails.secondary_intake_deadline ? formatDate(programDetails.secondary_intake_deadline) : "TBD"}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="font-medium text-academia">
+                                {activeSchDeadline 
+                                  ? `${formatDate(activeSchDeadline)} (Scholarship)`
+                                  : formatDate(activeAppDeadline)
+                                }
+                                {programDetails.rolling_admissions && !activeSchDeadline && " (Rolling)"}
+                              </span>
+                              {activeSchDeadline && (
+                                <span className="text-xs text-muted-foreground mt-0.5">
+                                  App Deadline: {formatDate(activeAppDeadline)}
+                                  {programDetails.rolling_admissions && " (Rolling)"}
+                                </span>
+                              )}
+                              {isBiyearly && (
+                                <div className="text-[11px] text-muted-foreground/80 mt-1 pt-1 border-t border-border/40 flex items-center justify-between">
+                                  <span>Alt ({isSecondary ? (programDetails.primary_intake_term || "Fall") : (programDetails.secondary_intake_term || "Spring")}):</span>
+                                  <span>
+                                    {isSecondary 
+                                      ? formatDate(programDetails.application_deadline) 
+                                      : (programDetails.secondary_intake_deadline ? formatDate(programDetails.secondary_intake_deadline) : "TBD")}
+                                  </span>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
-                {programDetails.application_opening_date && (
-                  <div>
-                    <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Opening Date</span> 
-                    <div className="flex flex-col gap-1 items-start">
-                      <span className="font-medium">{formatDate(programDetails.application_opening_date)}</span>
-                      {Date.now() > programDetails.application_opening_date && (
-                        <span className={cn(
-                          "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit",
-                          programDetails.rolling_admissions ? "text-red-500 bg-red-500/10" : "text-green-600 bg-green-500/10"
-                        )}>
-                          {programDetails.rolling_admissions ? "Rolling Apps Open!" : "Applications Open!"}
+                {(() => {
+                  const isBiyearly = !!programDetails.has_biyearly_intake;
+                  const targetIntake = programDetails.target_intake || "primary";
+                  const isSecondary = isBiyearly && targetIntake === "secondary";
+                  const isBoth = isBiyearly && targetIntake === "both";
+
+                  const activeOpening = isSecondary
+                    ? (programDetails.secondary_opening_date || programDetails.application_opening_date)
+                    : programDetails.application_opening_date;
+
+                  if (!programDetails.application_opening_date && !programDetails.secondary_opening_date) {
+                    return null;
+                  }
+
+                  const targetTerm = isSecondary
+                    ? (programDetails.secondary_intake_term || "Spring")
+                    : isBoth
+                      ? `${programDetails.primary_intake_term || "Fall"} & ${programDetails.secondary_intake_term || "Spring"}`
+                      : (programDetails.primary_intake_term || "Fall");
+
+                  const isOpened = activeOpening ? Date.now() > activeOpening : false;
+
+                  return (
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-muted-foreground block text-xs uppercase tracking-wider">
+                          Opening Date
                         </span>
-                      )}
+                        {isBiyearly && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-academia/15 text-academia border border-academia/25">
+                            {isBoth ? "Dual Target" : `${targetTerm} Target`}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-1 items-start">
+                        {isBoth ? (
+                          <div className="space-y-1 text-xs w-full">
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground">{programDetails.primary_intake_term || "Fall"}:</span>
+                              <span className="font-semibold text-foreground">
+                                {programDetails.application_opening_date ? formatDate(programDetails.application_opening_date) : "TBD"}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground">{programDetails.secondary_intake_term || "Spring"}:</span>
+                              <span className="font-semibold text-foreground">
+                                {programDetails.secondary_opening_date ? formatDate(programDetails.secondary_opening_date) : "TBD"}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="font-medium">
+                              {activeOpening ? formatDate(activeOpening) : "TBD / Check Portal"}
+                            </span>
+                            {isOpened && (
+                              <span className={cn(
+                                "text-[10px] font-medium px-1.5 py-0.5 rounded w-fit",
+                                programDetails.rolling_admissions ? "text-red-500 bg-red-500/10" : "text-green-600 bg-green-500/10"
+                              )}>
+                                {programDetails.rolling_admissions ? "Rolling Apps Open!" : "Applications Open!"}
+                              </span>
+                            )}
+                            {isBiyearly && (
+                              <div className="text-[11px] text-muted-foreground/80 mt-1 pt-1 border-t border-border/40 w-full flex items-center justify-between">
+                                <span>Alt ({isSecondary ? (programDetails.primary_intake_term || "Fall") : (programDetails.secondary_intake_term || "Spring")}):</span>
+                                <span>
+                                  {isSecondary
+                                    ? (programDetails.application_opening_date ? formatDate(programDetails.application_opening_date) : "TBD")
+                                    : (programDetails.secondary_opening_date ? formatDate(programDetails.secondary_opening_date) : "TBD")}
+                                </span>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Intake Cycles & Evaluation Section */}
                 <div className="col-span-2 p-3.5 rounded-lg border border-border/60 bg-secondary/15 space-y-2.5 my-1">
@@ -1055,6 +1192,12 @@ export default function ProgramDetailPage() {
                           )}
                         </div>
                         <div className="text-muted-foreground mt-1.5 space-y-1">
+                          {programDetails.application_opening_date && (
+                            <div className="flex justify-between">
+                              <span>Opens:</span>
+                              <span className="font-medium text-foreground">{formatDate(programDetails.application_opening_date)}</span>
+                            </div>
+                          )}
                           <div className="flex justify-between">
                             <span>Deadline:</span>
                             <span className="font-medium text-foreground">{formatDate(programDetails.application_deadline)}</span>
@@ -1081,6 +1224,12 @@ export default function ProgramDetailPage() {
                           )}
                         </div>
                         <div className="text-muted-foreground mt-1.5 space-y-1">
+                          {programDetails.secondary_opening_date && (
+                            <div className="flex justify-between">
+                              <span>Opens:</span>
+                              <span className="font-medium text-foreground">{formatDate(programDetails.secondary_opening_date)}</span>
+                            </div>
+                          )}
                           <div className="flex justify-between">
                             <span>Deadline:</span>
                             <span className="font-medium text-foreground">

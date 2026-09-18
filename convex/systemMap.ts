@@ -94,42 +94,50 @@ export const getSystemMapData = query({
         prog.status === "interview_additional_requested" || 
         prog.status === "decision_received";
 
+      const hasBiyearly = Boolean(prog.has_biyearly_intake);
+      const targetIntake = prog.target_intake || "primary";
+      const primaryTerm = prog.primary_intake_term || "Fall";
+      const secondaryTerm = prog.secondary_intake_term || "Spring";
+
       // 1. Primary Application Deadline
       if (prog.application_deadline) {
         const days = Math.ceil((prog.application_deadline - now) / (1000 * 60 * 60 * 24));
+        const isTarget = !hasBiyearly || targetIntake === "primary" || targetIntake === "both";
         
-        // If already submitted:
-        // - A past deadline (days < 0) is COMPLETED and NOT overdue!
+        // If already submitted in the past, not overdue
         if (days < 0 && isAcademiaSubmitted) {
-          // Already submitted in the past, not overdue.
+          // Submitted past deadline
         } else {
           timelineItems.push({
             id: `prog_app_${prog._id}`,
             track: "academia",
             category: "program_deadline",
             title: univName,
-            subtitle: `${progName} (Application Deadline)`,
+            subtitle: hasBiyearly 
+              ? `${progName} (${primaryTerm} ${isTarget ? "Target" : "Alternate"} Deadline)`
+              : `${progName} (Application Deadline)`,
             date: prog.application_deadline,
             daysLeft: days,
             status: prog.status,
             tier: prog.tier,
             linkUrl: `/academia/${prog._id}`,
-            urgency: isAcademiaSubmitted ? "low" : getUrgency(days),
+            urgency: isAcademiaSubmitted ? "low" : (isTarget ? getUrgency(days) : "low"),
             horizon: getHorizon(days),
             details: {
               portal_url: prog.portal_url,
               degree_type: prog.degree_type,
-              term: prog.primary_intake_term || "Primary Intake",
+              term: primaryTerm,
+              is_target_intake: isTarget,
             },
           });
 
-          // Readiness Check: Deadline approaching but status early
-          if (!isAcademiaSubmitted && days >= 0 && days <= 14 && (prog.status === "shortlisted" || prog.status === "under_consideration")) {
+          // Readiness Check: Deadline approaching but status early (only if active target and unsubmitted)
+          if (isTarget && !isAcademiaSubmitted && days >= 0 && days <= 14 && (prog.status === "shortlisted" || prog.status === "under_consideration")) {
             alerts.push({
               id: `alert_prog_urgent_${prog._id}`,
               type: "danger",
-              title: `Imminent Deadline: ${univName}`,
-              description: `${progName} deadline is in ${days} days, but application status is still '${prog.status.replace('_', ' ')}'.`,
+              title: `Imminent Deadline: ${univName} (${primaryTerm})`,
+              description: `${progName} ${primaryTerm} deadline is in ${days} days, but application status is still '${prog.status.replace('_', ' ')}'.`,
               linkUrl: `/academia/${prog._id}`,
               track: "academia",
             });
@@ -137,8 +145,52 @@ export const getSystemMapData = query({
         }
       }
 
-      // 2. Scholarship Deadline
-      if (prog.scholarship_deadline) {
+      // 2. Secondary Application Deadline (if biyearly)
+      if (hasBiyearly && prog.secondary_intake_deadline) {
+        const days = Math.ceil((prog.secondary_intake_deadline - now) / (1000 * 60 * 60 * 24));
+        const isTarget = targetIntake === "secondary" || targetIntake === "both";
+
+        if (days < 0 && isAcademiaSubmitted) {
+          // Submitted past deadline
+        } else {
+          timelineItems.push({
+            id: `prog_sec_${prog._id}`,
+            track: "academia",
+            category: "program_deadline",
+            title: univName,
+            subtitle: `${progName} (${secondaryTerm} ${isTarget ? "Target" : "Alternate"} Deadline)`,
+            date: prog.secondary_intake_deadline,
+            daysLeft: days,
+            status: prog.status,
+            tier: prog.tier,
+            linkUrl: `/academia/${prog._id}`,
+            urgency: isAcademiaSubmitted ? "low" : (isTarget ? getUrgency(days) : "low"),
+            horizon: getHorizon(days),
+            details: {
+              portal_url: prog.portal_url,
+              degree_type: prog.degree_type,
+              term: secondaryTerm,
+              is_target_intake: isTarget,
+            },
+          });
+
+          // Readiness Check for Secondary target
+          if (isTarget && !isAcademiaSubmitted && days >= 0 && days <= 14 && (prog.status === "shortlisted" || prog.status === "under_consideration")) {
+            alerts.push({
+              id: `alert_prog_sec_urgent_${prog._id}`,
+              type: "danger",
+              title: `Imminent Deadline: ${univName} (${secondaryTerm})`,
+              description: `${progName} ${secondaryTerm} deadline is in ${days} days, but application status is still '${prog.status.replace('_', ' ')}'.`,
+              linkUrl: `/academia/${prog._id}`,
+              track: "academia",
+            });
+          }
+        }
+      }
+
+      // 3. Scholarship Deadlines
+      // Primary Scholarship Deadline
+      if (prog.scholarship_deadline && (!hasBiyearly || targetIntake === "primary" || targetIntake === "both")) {
         const days = Math.ceil((prog.scholarship_deadline - now) / (1000 * 60 * 60 * 24));
         if (days >= 0 || !isAcademiaSubmitted) {
           timelineItems.push({
@@ -146,7 +198,7 @@ export const getSystemMapData = query({
             track: "academia",
             category: "scholarship_deadline",
             title: univName,
-            subtitle: `${progName} (Priority Scholarship Deadline)`,
+            subtitle: `${progName} (${primaryTerm} Priority Scholarship Deadline)`,
             date: prog.scholarship_deadline,
             daysLeft: days,
             status: prog.status,
@@ -155,23 +207,23 @@ export const getSystemMapData = query({
             urgency: isAcademiaSubmitted ? "low" : getUrgency(days),
             horizon: getHorizon(days),
             details: {
-              term: prog.primary_intake_term,
+              term: primaryTerm,
             },
           });
         }
       }
 
-      // 3. Secondary Intake Deadlines (if applicable)
-      if (prog.has_biyearly_intake && prog.secondary_intake_deadline) {
-        const days = Math.ceil((prog.secondary_intake_deadline - now) / (1000 * 60 * 60 * 24));
+      // Secondary Scholarship Deadline
+      if (hasBiyearly && prog.secondary_scholarship_deadline && (targetIntake === "secondary" || targetIntake === "both")) {
+        const days = Math.ceil((prog.secondary_scholarship_deadline - now) / (1000 * 60 * 60 * 24));
         if (days >= 0 || !isAcademiaSubmitted) {
           timelineItems.push({
-            id: `prog_sec_${prog._id}`,
+            id: `prog_sec_sch_${prog._id}`,
             track: "academia",
-            category: "program_deadline",
+            category: "scholarship_deadline",
             title: univName,
-            subtitle: `${progName} (${prog.secondary_intake_term || "Secondary Intake"} Deadline)`,
-            date: prog.secondary_intake_deadline,
+            subtitle: `${progName} (${secondaryTerm} Priority Scholarship Deadline)`,
+            date: prog.secondary_scholarship_deadline,
             daysLeft: days,
             status: prog.status,
             tier: prog.tier,
@@ -179,7 +231,7 @@ export const getSystemMapData = query({
             urgency: isAcademiaSubmitted ? "low" : getUrgency(days),
             horizon: getHorizon(days),
             details: {
-              term: prog.secondary_intake_term,
+              term: secondaryTerm,
             },
           });
         }

@@ -57,6 +57,7 @@ export const create = mutation({
       v.literal("self_funded"),
       v.literal("mixed_unclear")
     ),
+    application_opening_date: v.optional(v.number()),
     application_deadline: v.number(),
     scholarship_deadline: v.optional(v.number()),
     website: v.string(),
