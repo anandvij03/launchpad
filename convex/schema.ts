@@ -35,6 +35,16 @@ const lorStatus = v.object({
     v.literal("submitted"),
   ),
   reminder_at: v.optional(v.number()), // Unix ms timestamp
+  letter_focus_points: v.optional(v.string()),
+  submission_channel: v.optional(
+    v.union(
+      v.literal("email_invitation"),
+      v.literal("portal_link"),
+      v.literal("postal_or_other")
+    )
+  ),
+  submitted_at: v.optional(v.number()),
+  recommender_note: v.optional(v.string()),
 });
 
 /**
@@ -141,10 +151,15 @@ export default defineSchema({
     fit_rationale: v.optional(v.string()),
     profile_url: v.optional(v.string()),
     is_starred: v.optional(v.boolean()),
+    portal_token: v.optional(v.string()),
+    portal_token_created_at: v.optional(v.number()),
+    portal_enabled: v.optional(v.boolean()),
+    recommender_packet_notes: v.optional(v.string()),
   })
     .index("by_role", ["role"])
     .index("by_organization", ["organization_id"])
-    .index("by_follow_up_at", ["follow_up_at"]),
+    .index("by_follow_up_at", ["follow_up_at"])
+    .index("by_portal_token", ["portal_token"]),
 
   // -------------------------------------------------------------------------
   // Opportunity — Industry track (doc 01, doc 02, doc 03)
@@ -428,6 +443,7 @@ export default defineSchema({
     file_url: v.string(),
     diff_summary: v.optional(v.string()),       // what changed from master (SOP reuse, doc 05)
     created_at: v.number(),                     // Unix ms timestamp
+    shared_with_recommenders: v.optional(v.boolean()),
   })
     .index("by_target", ["target_type", "target_id"])
     .index("by_type", ["type"]),
@@ -534,4 +550,14 @@ export default defineSchema({
   })
     .index("by_program", ["program_id"])
     .index("by_status", ["status"]),
+
+  // -------------------------------------------------------------------------
+  // Recommender Messages (Feedback/Notes from Public Portal)
+  // -------------------------------------------------------------------------
+  recommender_messages: defineTable({
+    recommender_id: v.id("persons"),
+    message: v.string(),
+    created_at: v.number(),
+    read: v.optional(v.boolean()),
+  }).index("by_recommender", ["recommender_id"]),
 });

@@ -34,6 +34,7 @@ import Link from "next/link";
 import { useState, useMemo, useEffect } from "react";
 import { AddContactDialog } from "@/components/shared/AddContactDialog";
 import { EditContactDialog } from "@/components/shared/EditContactDialog";
+import { RecommenderPortalModal } from "@/components/academia/RecommenderPortalModal";
 import { cn } from "@/lib/utils";
 
 type ViewMode = "overview" | "recommenders" | "programs";
@@ -51,6 +52,8 @@ export default function RecommendersPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("overview");
   const [searchQuery, setSearchQuery] = useState("");
   const [editingRecommender, setEditingRecommender] = useState<any>(null);
+  const [portalModalRec, setPortalModalRec] = useState<any | null>(null);
+  const [portalModalTab, setPortalModalTab] = useState<"link" | "packet_notes" | "focus_points" | "email_draft" | "messages">("link");
 
   // Modal State for Assigning
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -237,6 +240,7 @@ export default function RecommendersPage() {
             programs={programs}
             gradApps={gradApps}
             onOpenAssignModal={handleOpenAssignModal}
+            onOpenPortal={(rec) => setPortalModalRec(rec)}
             onUnassign={async (programId, recommenderId) => {
               await unassignRecommender({ program_id: programId, recommender_id: recommenderId });
             }}
@@ -273,6 +277,14 @@ export default function RecommendersPage() {
                     assignedApps={assignedApps}
                     allPrograms={programs}
                     onEdit={() => setEditingRecommender(recommender)}
+                    onOpenPortal={() => {
+                      setPortalModalRec(recommender);
+                      setPortalModalTab("link");
+                    }}
+                    onOpenSubmissionMethod={() => {
+                      setPortalModalRec(recommender);
+                      setPortalModalTab("focus_points");
+                    }}
                     onAssignAndSave={async (programId, status) => {
                       await assignRecommender({ program_id: programId, recommender_id: recommender._id, status });
                     }}
@@ -335,6 +347,19 @@ export default function RecommendersPage() {
             contact={editingRecommender}
             open={!!editingRecommender}
             onOpenChange={(open) => !open && setEditingRecommender(null)}
+          />
+        )}
+
+        {/* Recommender Portal Modal */}
+        {portalModalRec && (
+          <RecommenderPortalModal
+            open={!!portalModalRec}
+            onClose={() => setPortalModalRec(null)}
+            recommender={portalModalRec}
+            initialTab={portalModalTab}
+            assignedApps={gradApps.filter((app) =>
+              app.lor_status?.some((lor: any) => lor.recommender_id === portalModalRec._id)
+            )}
           />
         )}
 
@@ -508,6 +533,7 @@ function OverviewStatsView({
   programs,
   gradApps,
   onOpenAssignModal,
+  onOpenPortal,
   onUnassign,
   onStatusChange,
 }: {
@@ -515,6 +541,7 @@ function OverviewStatsView({
   programs: any[];
   gradApps: any[];
   onOpenAssignModal: (recId?: string, progId?: string) => void;
+  onOpenPortal: (rec: any) => void;
   onUnassign: (progId: Id<"programs">, recId: Id<"persons">) => Promise<void>;
   onStatusChange: (progId: Id<"programs">, recId: Id<"persons">, status: any) => Promise<void>;
 }) {
@@ -703,6 +730,15 @@ function OverviewStatsView({
 
                   {/* Actions */}
                   <div className="shrink-0 flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenPortal(rec)}
+                      className="h-7 text-xs text-academia border-academia/30 hover:bg-academia/10 flex items-center gap-1"
+                      title="Share or configure Recommender Portal"
+                    >
+                      <ExternalLink className="h-3 w-3" /> Portal
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -949,6 +985,8 @@ function RecommenderCard({
   assignedApps,
   allPrograms,
   onEdit,
+  onOpenPortal,
+  onOpenSubmissionMethod,
   onAssignAndSave,
   onUnassign,
   onStatusChange,
@@ -959,6 +997,8 @@ function RecommenderCard({
   assignedApps: any[];
   allPrograms: any[];
   onEdit: () => void;
+  onOpenPortal: () => void;
+  onOpenSubmissionMethod?: () => void;
   onAssignAndSave: (programId: Id<"programs">, status?: any) => Promise<void>;
   onUnassign: (programId: Id<"programs">) => Promise<void>;
   onStatusChange: (programId: Id<"programs">, status: any) => Promise<void>;
@@ -1052,6 +1092,33 @@ function RecommenderCard({
               </span>
             </div>
           </div>
+        </div>
+
+        {/* Recommender Link Bar */}
+        <div className="px-5 py-2.5 bg-academia/5 border-b border-border/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 text-foreground font-medium">
+            <GraduationCap className="h-3.5 w-3.5 text-academia" />
+            <span>Recommendation Link</span>
+            {recommender.portal_token ? (
+              <span className="text-[10px] bg-academia/15 text-academia px-1.5 py-0.2 rounded font-semibold border border-academia/30">
+                Active
+              </span>
+            ) : (
+              <span className="text-[10px] bg-secondary text-muted-foreground px-1.5 py-0.2 rounded">
+                Not generated
+              </span>
+            )}
+          </div>
+
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-6 text-[11px] px-2.5 text-academia border-academia/40 hover:bg-academia/10 flex items-center gap-1"
+            onClick={onOpenPortal}
+          >
+            <ExternalLink className="h-3 w-3" />
+            {recommender.portal_token ? "Share Link" : "Generate Link"}
+          </Button>
         </div>
 
         {/* Notes Accordion */}
@@ -1172,6 +1239,29 @@ function RecommenderCard({
                       </div>
                       <div className="text-xs text-muted-foreground truncate max-w-xs sm:max-w-md">
                         {app.program?.program_name || app.program?.department}
+                      </div>
+
+                      {/* Submission method badge & edit trigger */}
+                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={onOpenSubmissionMethod}
+                          className="text-[10px] px-2 py-0.5 rounded border border-border/60 bg-secondary/50 text-muted-foreground hover:text-foreground hover:border-academia/40 transition-colors flex items-center gap-1"
+                          title="Click to change submission method or notes"
+                        >
+                          <span className="text-muted-foreground">Method:</span>
+                          <span className="font-medium text-foreground">
+                            {lor.submission_channel === "portal_link" || (!lor.submission_channel && app.program?.portal_url)
+                              ? "Portal Upload"
+                              : "Email Link"}
+                          </span>
+                          <Pencil className="h-2.5 w-2.5 ml-0.5 text-muted-foreground" />
+                        </button>
+                        {lor.letter_focus_points && (
+                          <span className="text-[10px] text-academia truncate max-w-[200px]" title={lor.letter_focus_points}>
+                            • Has notes
+                          </span>
+                        )}
                       </div>
                     </div>
 

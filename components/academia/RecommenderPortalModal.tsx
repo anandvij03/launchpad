@@ -1,0 +1,618 @@
+"use client";
+
+import React, { useState } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { Id } from "@/convex/_generated/dataModel";
+import { 
+  Dialog 
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { 
+  Copy, 
+  Check, 
+  ExternalLink, 
+  Sparkles, 
+  Mail, 
+  Settings, 
+  MessageSquare, 
+  BookOpen, 
+  GraduationCap, 
+  Clock, 
+  RefreshCw,
+  Lock,
+  Unlock
+} from "lucide-react";
+import { cn, formatDate } from "@/lib/utils";
+
+interface RecommenderPortalModalProps {
+  open: boolean;
+  onClose: () => void;
+  recommender: any;
+  assignedApps: any[];
+  initialTab?: "link" | "packet_notes" | "focus_points" | "email_draft" | "messages";
+}
+
+export function RecommenderPortalModal({
+  open,
+  onClose,
+  recommender,
+  assignedApps,
+  initialTab,
+}: RecommenderPortalModalProps) {
+  const [copied, setCopied] = useState(false);
+  const [emailCopied, setEmailCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState<"link" | "packet_notes" | "focus_points" | "email_draft" | "messages">(
+    initialTab || "link"
+  );
+
+  React.useEffect(() => {
+    if (initialTab && open) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, open]);
+
+  const generateToken = useMutation(api.recommenderPortal.generatePortalToken);
+  const togglePortal = useMutation(api.recommenderPortal.togglePortalAccess);
+  const updatePacketNotes = useMutation(api.recommenderPortal.updateRecommenderPacketNotes);
+  const updateFocusPoints = useMutation(api.recommenderPortal.updateLetterFocusPoints);
+  const updateProgram = useMutation(api.programs.update);
+
+  const messages = useQuery(
+    api.recommenderPortal.getRecommenderMessages,
+    recommender?._id ? { recommender_id: recommender._id } : "skip"
+  );
+
+  const [notes, setNotes] = useState(recommender?.recommender_packet_notes || "");
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  // Focus points per program state
+  const [focusPointsMap, setFocusPointsMap] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    assignedApps.forEach((app) => {
+      const lor = app.lor_status?.find((l: any) => l.recommender_id === recommender?._id);
+      if (lor?.letter_focus_points) {
+        map[app.program_id] = lor.letter_focus_points;
+      }
+    });
+    return map;
+  });
+
+  const [channelsMap, setChannelsMap] = useState<Record<string, any>>(() => {
+    const map: Record<string, any> = {};
+    assignedApps.forEach((app) => {
+      const lor = app.lor_status?.find((l: any) => l.recommender_id === recommender?._id);
+      if (lor?.submission_channel) {
+        map[app.program_id] = lor.submission_channel;
+      }
+    });
+    return map;
+  });
+
+  const [portalUrlsMap, setPortalUrlsMap] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    assignedApps.forEach((app) => {
+      if (app.program?.portal_url) {
+        map[app.program_id] = app.program.portal_url;
+      }
+    });
+    return map;
+  });
+
+  const [savingFocusProgId, setSavingFocusProgId] = useState<string | null>(null);
+  const [savedFocusProgId, setSavedFocusProgId] = useState<string | null>(null);
+  const [savingChannelProgId, setSavingChannelProgId] = useState<string | null>(null);
+  const [savedChannelProgId, setSavedChannelProgId] = useState<string | null>(null);
+  const [savingUrlProgId, setSavingUrlProgId] = useState<string | null>(null);
+  const [savedUrlProgId, setSavedUrlProgId] = useState<string | null>(null);
+
+  if (!recommender) return null;
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const portalUrl = recommender.portal_token
+    ? `${origin}/portal/recommender/${recommender.portal_token}`
+    : "";
+
+  const handleCopyLink = () => {
+    if (!portalUrl) return;
+    navigator.clipboard.writeText(portalUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleGenerateToken = async () => {
+    setIsGenerating(true);
+    try {
+      await generateToken({ person_id: recommender._id });
+    } catch (err: any) {
+      alert("Failed to generate link: " + err.message);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleSavePacketNotes = async () => {
+    setIsSavingNotes(true);
+    try {
+      await updatePacketNotes({ person_id: recommender._id, notes });
+      alert("Packet guidance note saved successfully!");
+    } catch (err: any) {
+      alert("Failed to save note: " + err.message);
+    } finally {
+      setIsSavingNotes(false);
+    }
+  };
+
+  const handleChannelChange = async (programId: string, newChannel: string) => {
+    setChannelsMap((prev) => ({ ...prev, [programId]: newChannel }));
+    setSavingChannelProgId(programId);
+    try {
+      await updateFocusPoints({
+        program_id: programId as Id<"programs">,
+        recommender_id: recommender._id,
+        submission_channel: newChannel as any,
+      });
+      setSavedChannelProgId(programId);
+      setTimeout(() => setSavedChannelProgId(null), 2500);
+    } catch (err: any) {
+      alert("Failed to update submission method: " + err.message);
+    } finally {
+      setSavingChannelProgId(null);
+    }
+  };
+
+  const handleSavePortalUrl = async (programId: string) => {
+    setSavingUrlProgId(programId);
+    try {
+      await updateProgram({
+        id: programId as Id<"programs">,
+        portal_url: portalUrlsMap[programId] || "",
+      });
+      setSavedUrlProgId(programId);
+      setTimeout(() => setSavedUrlProgId(null), 2500);
+    } catch (err: any) {
+      alert("Failed to save portal URL: " + err.message);
+    } finally {
+      setSavingUrlProgId(null);
+    }
+  };
+
+  const handleSaveFocus = async (programId: string) => {
+    setSavingFocusProgId(programId);
+    try {
+      await updateFocusPoints({
+        program_id: programId as Id<"programs">,
+        recommender_id: recommender._id,
+        letter_focus_points: focusPointsMap[programId] || "",
+        submission_channel: channelsMap[programId],
+      });
+      setSavedFocusProgId(programId);
+      setTimeout(() => setSavedFocusProgId(null), 2500);
+    } catch (err: any) {
+      alert("Failed to save note: " + err.message);
+    } finally {
+      setSavingFocusProgId(null);
+    }
+  };
+
+  // Pre-generate professional email draft
+  const emailSubject = `Graduate Application Recommendation Schedule & Materials — [Your Name]`;
+  const schoolsList = assignedApps
+    .map((app) => {
+      const deadline = app.program?.scholarship_deadline || app.program?.application_deadline;
+      const dateStr = deadline ? formatDate(deadline) : "TBD";
+      return `• ${app.program?.university} (${app.program?.degree_type || "MS"}) — Due: ${dateStr}`;
+    })
+    .join("\n");
+
+  const emailBody = `Dear Prof. ${recommender.name},
+
+Thank you very much for agreeing to write letters of recommendation in support of my graduate school applications.
+
+To make tracking deadlines, program prompts, and submission links as convenient as possible, I have prepared a dedicated recommendation dashboard for you here:
+${portalUrl || "[Click 'Generate Link' in Launchpad to activate]"}
+
+On this private dashboard, you will find:
+1. All assigned university programs sorted by impending deadline
+2. Direct submission portal links and department instructions
+3. Downloadable copies of my updated CV, Statement of Purpose drafts, and academic records
+4. Specific research project and coursework focus points tailored for each institution
+
+Upcoming Programs & Deadlines:
+${schoolsList || "• (No programs assigned yet)"}
+
+Please let me know if you would like any additional materials or details. Thank you again for your time, mentorship, and support!
+
+Warm regards,
+[Your Name]`;
+
+  const handleCopyEmail = () => {
+    navigator.clipboard.writeText(`Subject: ${emailSubject}\n\n${emailBody}`);
+    setEmailCopied(true);
+    setTimeout(() => setEmailCopied(false), 2000);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Recommender Link & Details — ${recommender.name}`}
+      description="Manage the link, notes, and materials shared with this recommender."
+      className="max-w-2xl"
+    >
+      <div className="p-6 space-y-5">
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-1.5 border-b border-border/60 pb-2 text-xs overflow-x-auto">
+          <button
+            onClick={() => setActiveTab("link")}
+            className={cn(
+              "px-3 py-1.5 rounded-md font-medium transition-colors shrink-0",
+              activeTab === "link"
+                ? "bg-academia/15 text-academia border border-academia/30 font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Portal Link
+          </button>
+          <button
+            onClick={() => setActiveTab("packet_notes")}
+            className={cn(
+              "px-3 py-1.5 rounded-md font-medium transition-colors shrink-0",
+              activeTab === "packet_notes"
+                ? "bg-academia/15 text-academia border border-academia/30 font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Cover Note
+          </button>
+          <button
+            onClick={() => setActiveTab("focus_points")}
+            className={cn(
+              "px-3 py-1.5 rounded-md font-medium transition-colors shrink-0",
+              activeTab === "focus_points"
+                ? "bg-academia/15 text-academia border border-academia/30 font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Submission Method & Notes ({assignedApps.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("email_draft")}
+            className={cn(
+              "px-3 py-1.5 rounded-md font-medium transition-colors shrink-0",
+              activeTab === "email_draft"
+                ? "bg-academia/15 text-academia border border-academia/30 font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Draft Polite Email
+          </button>
+          <button
+            onClick={() => setActiveTab("messages")}
+            className={cn(
+              "px-3 py-1.5 rounded-md font-medium transition-colors shrink-0 relative",
+              activeTab === "messages"
+                ? "bg-academia/15 text-academia border border-academia/30 font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Notes Received
+            {messages && messages.length > 0 && (
+              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-academia text-white text-[10px] font-bold">
+                {messages.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* ─── TAB 1: PORTAL LINK & CONTROLS ─────────────────────────────────── */}
+        {activeTab === "link" && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-secondary/20 border border-border/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-semibold text-foreground">
+                    Public Portal Access URL
+                  </h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    No account or password required for {recommender.name}.
+                  </p>
+                </div>
+
+                {recommender.portal_token && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => togglePortal({ person_id: recommender._id, enabled: recommender.portal_enabled === false })}
+                    className="h-7 text-xs flex items-center gap-1.5"
+                  >
+                    {recommender.portal_enabled === false ? (
+                      <>
+                        <Unlock className="w-3 h-3 text-emerald-500" /> Enable Access
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3 h-3 text-muted-foreground" /> Disable Access
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
+
+              {recommender.portal_token ? (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      readOnly
+                      value={portalUrl}
+                      className="text-xs font-mono bg-background select-all"
+                    />
+                    <Button
+                      size="sm"
+                      onClick={handleCopyLink}
+                      className="shrink-0 bg-academia hover:bg-academia/90 text-white text-xs h-9 flex items-center gap-1.5"
+                    >
+                      {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copied ? "Copied" : "Copy Link"}
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <a
+                      href={portalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-academia hover:underline flex items-center gap-1 font-medium"
+                    >
+                      <ExternalLink className="w-3 h-3" /> Preview Portal as Professor
+                    </a>
+
+                    <button
+                      onClick={handleGenerateToken}
+                      disabled={isGenerating}
+                      className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
+                    >
+                      <RefreshCw className={cn("w-3 h-3", isGenerating && "animate-spin")} />
+                      Reset URL Token
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-4 text-center space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    A secure public URL has not been generated for this recommender yet.
+                  </p>
+                  <Button
+                    onClick={handleGenerateToken}
+                    disabled={isGenerating}
+                    className="bg-academia hover:bg-academia/90 text-white text-xs h-8"
+                  >
+                    {isGenerating ? "Generating..." : "Generate Portal Link"}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-secondary/10 border border-border/40 text-xs text-muted-foreground space-y-1">
+              <span className="font-semibold text-foreground">Security Note:</span>
+              <p>
+                The professor will only see programs assigned specifically to them, their deadlines, focus notes, and documents you have uploaded (CV/SOP). They cannot see notes or ratings for other professors.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ─── TAB 2: COVER NOTE ─────────────────────────────────────────────── */}
+        {activeTab === "packet_notes" && (
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+                Personalized Note to {recommender.name}
+              </label>
+              <p className="text-xs text-muted-foreground mb-2">
+                This note will be displayed at the top of the recommendation page.
+              </p>
+              <Textarea
+                rows={5}
+                placeholder="Dear Professor, thank you for supporting my applications for MSc Aerospace Engineering. I am targeting research labs in autonomous flight controls and fluid dynamics..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="text-xs bg-background leading-relaxed"
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                onClick={handleSavePacketNotes}
+                disabled={isSavingNotes}
+                className="bg-academia hover:bg-academia/90 text-white text-xs h-8"
+              >
+                {isSavingNotes ? "Saving..." : "Save Note"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* ─── TAB 3: SUBMISSION METHOD & NOTES ────────────────────────────── */}
+        {activeTab === "focus_points" && (
+          <div className="space-y-4 max-h-[380px] overflow-y-auto pr-1">
+            <p className="text-xs text-muted-foreground">
+              Select how your recommender should submit the letter for each school (Direct Portal Upload vs. University Email Link), and optionally provide talking points or update the portal URL.
+            </p>
+
+            {assignedApps.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted-foreground italic bg-secondary/10 rounded-lg">
+                Assign programs to {recommender.name} first to customize submission methods and letter guidance.
+              </div>
+            ) : (
+              assignedApps.map((app) => {
+                const currentChannel = channelsMap[app.program_id] || (app.program?.portal_url ? "portal_link" : "email_invitation");
+
+                return (
+                  <div
+                    key={app.program_id}
+                    className="p-4 rounded-xl bg-card border border-border/60 space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-border/40">
+                      <div>
+                        <h4 className="text-xs font-bold text-foreground">
+                          {app.program?.university}
+                        </h4>
+                        <p className="text-[11px] text-muted-foreground">
+                          {app.program?.program_name || app.program?.department} ({app.program?.degree_type})
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <label className="text-[11px] text-muted-foreground font-medium mr-1">Method:</label>
+                        <select
+                          value={currentChannel}
+                          onChange={(e) => handleChannelChange(app.program_id, e.target.value)}
+                          className="text-[11px] h-7 rounded border border-border bg-background px-2 font-medium focus:ring-1 focus:ring-academia"
+                        >
+                          <option value="email_invitation">Email Invitation Link</option>
+                          <option value="portal_link">Direct Portal Upload</option>
+                          <option value="postal_or_other">Postal / Other</option>
+                        </select>
+                        {savedChannelProgId === app.program_id && (
+                          <span className="text-[10px] text-emerald-500 font-semibold flex items-center gap-0.5">
+                            <Check className="h-3 w-3" /> Saved
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Direct Portal Upload URL field */}
+                    {currentChannel === "portal_link" && (
+                      <div className="bg-secondary/20 p-2.5 rounded-lg border border-border/50 space-y-1.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                          <span>University Submission Portal URL</span>
+                          {portalUrlsMap[app.program_id] && (
+                            <a
+                              href={portalUrlsMap[app.program_id]}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-academia hover:underline flex items-center gap-0.5 normal-case"
+                            >
+                              Test Link <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            placeholder="https://admissions.university.edu/recommender-portal..."
+                            value={portalUrlsMap[app.program_id] || ""}
+                            onChange={(e) => setPortalUrlsMap({ ...portalUrlsMap, [app.program_id]: e.target.value })}
+                            className="text-xs bg-background h-7"
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={savingUrlProgId === app.program_id}
+                            onClick={() => handleSavePortalUrl(app.program_id)}
+                            className="h-7 text-[11px] px-2.5 shrink-0"
+                          >
+                            {savingUrlProgId === app.program_id ? "Saving..." : savedUrlProgId === app.program_id ? "Saved ✓" : "Save URL"}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
+                        Requested Talking Points / Notes for this Application (Optional)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          placeholder="e.g. Emphasize senior capstone drone autopilot and C++ performance"
+                          value={focusPointsMap[app.program_id] || ""}
+                          onChange={(e) => setFocusPointsMap({ ...focusPointsMap, [app.program_id]: e.target.value })}
+                          className="text-xs bg-background h-7"
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={savingFocusProgId === app.program_id}
+                          onClick={() => handleSaveFocus(app.program_id)}
+                          className="h-7 text-[11px] px-2.5 shrink-0"
+                        >
+                          {savingFocusProgId === app.program_id ? "Saving..." : savedFocusProgId === app.program_id ? "Saved ✓" : "Save Note"}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* ─── TAB 4: EMAIL DRAFT ────────────────────────────────────────────── */}
+        {activeTab === "email_draft" && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-muted-foreground">
+                Copyable Outreach Email
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleCopyEmail}
+                className="h-7 text-xs flex items-center gap-1.5"
+              >
+                {emailCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                {emailCopied ? "Email Copied!" : "Copy Full Draft"}
+              </Button>
+            </div>
+
+            <div className="p-4 rounded-xl bg-secondary/15 border border-border/60 text-xs font-mono whitespace-pre-wrap text-foreground/90 max-h-[300px] overflow-y-auto leading-relaxed">
+              <strong>Subject:</strong> {emailSubject}
+              <br /><br />
+              {emailBody}
+            </div>
+          </div>
+        )}
+
+        {/* ─── TAB 5: MESSAGES RECEIVED ──────────────────────────────────────── */}
+        {activeTab === "messages" && (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Notes or confirmations left by {recommender.name} via their public portal.
+            </p>
+
+            {!messages || messages.length === 0 ? (
+              <div className="p-8 text-center text-xs text-muted-foreground italic bg-secondary/10 rounded-lg">
+                No messages or notes sent by this recommender yet.
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-[300px] overflow-y-auto">
+                {messages.map((msg: any) => (
+                  <div
+                    key={msg._id}
+                    className="p-3.5 rounded-lg bg-card border border-border/60 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-muted-foreground text-[10px]">
+                      <span className="font-semibold text-academia">{recommender.name}</span>
+                      <span>{formatDate(msg.created_at)}</span>
+                    </div>
+                    <p className="text-foreground leading-relaxed whitespace-pre-wrap">{msg.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Modal Footer */}
+        <div className="flex justify-end pt-3 border-t border-border/50">
+          <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-xs">
+            Done
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

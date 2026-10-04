@@ -35,7 +35,7 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 print:hidden">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fade-in"
@@ -52,7 +52,7 @@ export function Dialog({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 p-6 pb-4 border-b border-border/50">
+        <div className="flex items-start justify-between gap-3 p-4 sm:p-6 pb-3 sm:pb-4 border-b border-border/50">
           <div>
             <h2 className="text-base font-semibold text-foreground">{title}</h2>
             {description && (
@@ -65,14 +65,14 @@ export function Dialog({
             variant="ghost"
             size="icon"
             onClick={onClose}
-            className="shrink-0 -mr-1 -mt-1"
+            className="shrink-0 -mr-1 -mt-1 h-10 w-10 sm:h-8 sm:w-8 flex items-center justify-center"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
         {/* Body */}
-        <div className="p-6 pt-4">{children}</div>
+        <div className="p-4 sm:p-6 pt-3 sm:pt-4">{children}</div>
       </div>
     </div>
   );
