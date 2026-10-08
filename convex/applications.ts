@@ -10,6 +10,9 @@ const APPLICATION_STATUS = v.union(
   v.literal("rejected"),
   v.literal("withdrawn"),
   v.literal("ghosted"),
+  v.literal("declined"),
+  v.literal("refused"),
+  v.literal("not_proceeded"),
 );
 
 // ─── List all applications with joined opportunity + org data ──────────
@@ -59,14 +62,30 @@ export const updateStatus = mutation({
     status: APPLICATION_STATUS,
   },
   handler: async (ctx, { id, status }) => {
+    const app = await ctx.db.get(id);
+    if (!app) throw new Error("Application not found");
     const patch: Record<string, unknown> = { status };
+
+    // Automatically stamp submission time if moving to submitted or later
+    if (
+      status !== "preparing_materials" &&
+      !app.submitted_at &&
+      !app.applied_at
+    ) {
+      const now = Date.now();
+      patch.submitted_at = now;
+      patch.applied_at = now;
+    }
 
     // Terminal state → set outcome field too
     if (
       status === "offer_or_accepted" ||
       status === "rejected" ||
       status === "withdrawn" ||
-      status === "ghosted"
+      status === "ghosted" ||
+      status === "declined" ||
+      status === "refused" ||
+      status === "not_proceeded"
     ) {
       patch.outcome = status;
     }
@@ -77,13 +96,76 @@ export const updateStatus = mutation({
     if (
       status === "rejected" ||
       status === "withdrawn" ||
-      status === "ghosted"
+      status === "ghosted" ||
+      status === "declined" ||
+      status === "refused" ||
+      status === "not_proceeded"
     ) {
-      const app = await ctx.db.get(id);
-      if (app) {
+      await ctx.db.patch(app.opportunity_id, { status: "archived" });
+    }
+  },
+});
+
+// ─── Update Post-Application Tracking Fields ─────────────────────────
+export const updateTracking = mutation({
+  args: {
+    id: v.id("applications"),
+    status: v.optional(APPLICATION_STATUS),
+    applied_at: v.optional(v.union(v.number(), v.null())),
+    submitted_at: v.optional(v.union(v.number(), v.null())),
+    decision_date: v.optional(v.union(v.number(), v.null())),
+    follow_up_date: v.optional(v.union(v.number(), v.null())),
+    follow_up_notes: v.optional(v.union(v.string(), v.null())),
+    oa_date: v.optional(v.union(v.number(), v.null())),
+    portal_url: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, { id, ...updates }) => {
+    const app = await ctx.db.get(id);
+    if (!app) throw new Error("Application not found");
+    const patch: Record<string, unknown> = {};
+
+    for (const [key, value] of Object.entries(updates)) {
+      if (value !== undefined) {
+        patch[key] = value === null ? undefined : value;
+      }
+    }
+
+    if (patch.status) {
+      const status = patch.status as string;
+      if (
+        status === "offer_or_accepted" ||
+        status === "rejected" ||
+        status === "withdrawn" ||
+        status === "ghosted" ||
+        status === "declined" ||
+        status === "refused" ||
+        status === "not_proceeded"
+      ) {
+        patch.outcome = status;
+      }
+      if (
+        status !== "preparing_materials" &&
+        !patch.applied_at &&
+        !app.applied_at &&
+        !app.submitted_at
+      ) {
+        const now = Date.now();
+        patch.applied_at = now;
+        patch.submitted_at = now;
+      }
+      if (
+        status === "rejected" ||
+        status === "withdrawn" ||
+        status === "ghosted" ||
+        status === "declined" ||
+        status === "refused" ||
+        status === "not_proceeded"
+      ) {
         await ctx.db.patch(app.opportunity_id, { status: "archived" });
       }
     }
+
+    await ctx.db.patch(id, patch);
   },
 });
 

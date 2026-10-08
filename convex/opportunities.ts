@@ -1,4 +1,5 @@
 import { query, mutation } from "./_generated/server";
+import { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 
 // ─── List opportunities (filtered by status) ──────────────────────────
@@ -50,9 +51,32 @@ export const getWithAppDetails = query({
     if (opp.application_id) {
       app = await ctx.db.get(opp.application_id);
     }
+    if (!app) {
+      app = await ctx.db
+        .query("applications")
+        .withIndex("by_opportunity", (q) => q.eq("opportunity_id", id))
+        .first();
+    }
+
+    const appFallback = {
+      _id: undefined,
+      document_ids: [] as Id<"documents">[],
+      outreach_log: [],
+      checklist: [],
+      lor_status: [],
+      applied_at: undefined as number | undefined,
+      submitted_at: undefined as number | undefined,
+      decision_date: undefined as number | undefined,
+      follow_up_date: undefined as number | undefined,
+      follow_up_notes: undefined as string | undefined,
+      oa_date: undefined as number | undefined,
+      portal_url: undefined as string | undefined,
+      interview_dates: undefined as number[] | undefined,
+    };
 
     return {
-      ...(app || { document_ids: [], outreach_log: [], checklist: [], lor_status: [] }),
+      ...(app || appFallback),
+      application_id: app?._id,
       status: app ? app.status : opp.status,
       opportunity: opp,
       organization: org,

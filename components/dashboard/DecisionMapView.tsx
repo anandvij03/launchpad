@@ -19,7 +19,8 @@ import {
   FileCheck
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
+import { PendingDecisionItem } from "@/convex/systemMap";
 
 interface DecisionMapViewProps {
   funnel: {
@@ -31,6 +32,15 @@ interface DecisionMapViewProps {
         prepAndChecklist: number;
         submitted: number;
         decisionReceived: number;
+      };
+    };
+    scholarships?: {
+      total: number;
+      byStatus: {
+        exploring: number;
+        applied: number;
+        awarded: number;
+        rejected: number;
       };
     };
     industry: {
@@ -47,6 +57,7 @@ interface DecisionMapViewProps {
     hasForks: boolean;
     admittedProgramsCount: number;
     offersCount: number;
+    awardedScholarshipsCount?: number;
     items: Array<{
       id: string;
       type: string;
@@ -55,21 +66,27 @@ interface DecisionMapViewProps {
       linkUrl: string;
     }>;
   };
+  pendingDecisions?: PendingDecisionItem[];
   selectedTrack: "all" | "academia" | "industry";
 }
 
 export function DecisionMapView({
   funnel,
   decisionForks,
+  pendingDecisions = [],
   selectedTrack,
 }: DecisionMapViewProps) {
   const showAcademia = selectedTrack === "all" || selectedTrack === "academia";
   const showIndustry = selectedTrack === "all" || selectedTrack === "industry";
 
-  const { academia, industry } = funnel;
+  const { academia, industry, scholarships } = funnel;
+
+  const filteredPendingDecisions = pendingDecisions.filter(
+    (item) => selectedTrack === "all" || item.track === selectedTrack || (selectedTrack === "academia" && item.type === "scholarship")
+  );
 
   return (
-    <div className="space-y-8">
+    <div id="decision-map" className="space-y-8 scroll-mt-20">
       {/* ─── SECTION 1: ACTIVE DECISION FORKS (if any exist) ─────────────────── */}
       <div className={cn(
         "rounded-2xl border p-5 sm:p-6 transition-all",
@@ -104,7 +121,7 @@ export function DecisionMapView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-xs flex-wrap">
             <span className="text-muted-foreground">
               Admits: <strong className="text-foreground">{decisionForks.admittedProgramsCount}</strong>
             </span>
@@ -112,6 +129,14 @@ export function DecisionMapView({
             <span className="text-muted-foreground">
               Offers: <strong className="text-foreground">{decisionForks.offersCount}</strong>
             </span>
+            {(decisionForks.awardedScholarshipsCount ?? 0) > 0 && (
+              <>
+                <span className="text-border">|</span>
+                <span className="text-muted-foreground">
+                  Scholarships: <strong className="text-emerald-500">{decisionForks.awardedScholarshipsCount}</strong>
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -129,10 +154,16 @@ export function DecisionMapView({
                         "text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border",
                         item.type === "academia_admit"
                           ? "bg-academia/10 text-academia border-academia/20"
+                          : item.type === "scholarship_award"
+                          ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
                           : "bg-industry/10 text-industry border-industry/20"
                       )}
                     >
-                      {item.type === "academia_admit" ? "Academia Admit" : "Job Offer"}
+                      {item.type === "academia_admit" 
+                        ? "Academia Admit" 
+                        : item.type === "scholarship_award"
+                        ? "Scholarship Award"
+                        : "Job Offer"}
                     </span>
                     <span className="text-[10px] font-semibold text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
                       Decision Ready
@@ -159,14 +190,107 @@ export function DecisionMapView({
             ))}
           </div>
         ) : (
-          <div className="py-8 text-center flex flex-col items-center justify-center">
+          <div className="py-6 text-center flex flex-col items-center justify-center">
             <Sparkles className="w-8 h-8 text-muted-foreground/40 mb-2" />
             <p className="text-xs text-muted-foreground max-w-md">
-              No final decisions or offers awaiting acceptance right now. As your applications progress through review and admissions are released, they will be surfaced here for comparison.
+              No final offers or released admissions awaiting acceptance right now. As admissions committees release results, they will appear here for side-by-side comparison.
             </p>
           </div>
         )}
       </div>
+
+      {/* ─── SECTION 2: APPLICATIONS AWAITING DECISION (IN REVIEW) ─────────────── */}
+      {filteredPendingDecisions.length > 0 && (
+        <div className="bg-card border border-border/70 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/50">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-base text-foreground">
+                    Applications Awaiting Decision & In Review
+                  </h3>
+                  <span className="bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[11px] font-bold px-2 py-0.5 rounded-full">
+                    {filteredPendingDecisions.length} Active
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Submitted applications undergoing committee evaluation, admissions review, or interview processes
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
+            {filteredPendingDecisions.map((item) => (
+              <div
+                key={item.id}
+                className="bg-secondary/20 border border-border/70 hover:border-amber-500/50 rounded-xl p-4 flex flex-col justify-between shadow-xs transition-all group"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span
+                      className={cn(
+                        "text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border",
+                        item.track === "academia"
+                          ? "bg-academia/10 text-academia border-academia/20"
+                          : "bg-industry/10 text-industry border-industry/20"
+                      )}
+                    >
+                      {item.track}
+                    </span>
+                    <span className="text-[10px] font-semibold text-amber-500 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded">
+                      {item.statusDisplay}
+                    </span>
+                  </div>
+                  <h4 className="font-bold text-sm text-foreground group-hover:text-amber-500 transition-colors line-clamp-1">
+                    {item.title}
+                  </h4>
+                  <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                    {item.subtitle}
+                  </p>
+                </div>
+
+                <div className="pt-3 mt-3 border-t border-border/40 space-y-2">
+                  <div className="text-[11px] text-muted-foreground flex justify-between">
+                    {item.appliedAt ? (
+                      <span>Applied: {formatDate(item.appliedAt)}</span>
+                    ) : (
+                      <span>Status: In Review</span>
+                    )}
+                    {item.decisionDate && (
+                      <span className="font-medium text-foreground">
+                        Result: {formatDate(item.decisionDate)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    {item.portalUrl ? (
+                      <a
+                        href={item.portalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 bg-secondary/50 hover:bg-secondary px-2 py-0.5 rounded transition-colors"
+                      >
+                        Portal <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : <div />}
+                    <Link
+                      href={item.linkUrl}
+                      className="text-xs font-semibold text-amber-500 hover:text-amber-400 flex items-center gap-0.5"
+                    >
+                      View Details <ChevronRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ─── SECTION 2: ACADEMIA PIPELINE FUNNEL ─────────────────────────────── */}
       {showAcademia && (
@@ -336,7 +460,128 @@ export function DecisionMapView({
         </div>
       )}
 
-      {/* ─── SECTION 3: INDUSTRY PIPELINE FUNNEL ─────────────────────────────── */}
+      {/* ─── SECTION 3: SCHOLARSHIPS & FINANCIAL AID FUNNEL ──────────────────── */}
+      {showAcademia && scholarships && (
+        <div className="bg-card border border-border/60 rounded-2xl p-5 sm:p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                <Award className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-base text-foreground">
+                    Scholarships & Financial Aid Funnel
+                  </h3>
+                  <span className="bg-emerald-500/10 text-emerald-500 text-[11px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
+                    {scholarships.total} Tracked Scholarships
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Visual stage progression from grant discovery and eligibility to secured funding
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link href="/academia/scholarships">
+                <Button variant="outline" size="sm" className="h-8 text-xs">
+                  Manage Scholarships <ChevronRight className="w-3 h-3 ml-1" />
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          {/* Scholarships Funnel Flow Stages */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Stage 1: Exploring */}
+            <div className="bg-secondary/30 border border-border/60 rounded-xl p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium">Stage 1: Exploration</span>
+                  <ClipboardList className="w-3.5 h-3.5" />
+                </div>
+                <h4 className="font-bold text-sm text-foreground">Shortlist & Eligible</h4>
+                <div className="text-3xl font-extrabold text-foreground my-2">
+                  {scholarships.byStatus.exploring}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Scholarships identified with criteria and requirements verified
+                </p>
+              </div>
+              <div className="mt-3 pt-2 border-t border-border/40 text-[11px] text-muted-foreground flex justify-between items-center">
+                <span>Next: Submit proposal</span>
+                <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
+              </div>
+            </div>
+
+            {/* Stage 2: Applied & In Review */}
+            <div className="bg-secondary/30 border border-border/60 rounded-xl p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium">Stage 2: Under Review</span>
+                  <Clock className="w-3.5 h-3.5 text-amber-500" />
+                </div>
+                <h4 className="font-bold text-sm text-foreground">Applied & Awaiting</h4>
+                <div className="text-3xl font-extrabold text-amber-500 my-2">
+                  {scholarships.byStatus.applied}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Applications submitted and undergoing sponsor committee review
+                </p>
+              </div>
+              <div className="mt-3 pt-2 border-t border-border/40 text-[11px] text-muted-foreground flex justify-between items-center">
+                <span>Next: Grant declaration</span>
+                <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
+              </div>
+            </div>
+
+            {/* Stage 3: Awarded / Secured */}
+            <div className="bg-secondary/30 border border-border/60 rounded-xl p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium">Stage 3: Secured</span>
+                  <Award className="w-3.5 h-3.5 text-emerald-500" />
+                </div>
+                <h4 className="font-bold text-sm text-foreground">Awarded & Active</h4>
+                <div className="text-3xl font-extrabold text-emerald-500 my-2">
+                  {scholarships.byStatus.awarded}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Tuition waivers, stipends, and grants officially confirmed
+                </p>
+              </div>
+              <div className="mt-3 pt-2 border-t border-border/40 text-[11px] text-muted-foreground flex justify-between items-center">
+                <span>Decision Fork Active</span>
+                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+              </div>
+            </div>
+
+            {/* Stage 4: Closed / Not Awarded */}
+            <div className="bg-secondary/30 border border-border/60 rounded-xl p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                  <span className="font-medium">Stage 4: Closed</span>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-muted-foreground" />
+                </div>
+                <h4 className="font-bold text-sm text-foreground">Cycle Completed</h4>
+                <div className="text-3xl font-extrabold text-muted-foreground my-2">
+                  {scholarships.byStatus.rejected}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Funding rounds concluded or not awarded for this term
+                </p>
+              </div>
+              <div className="mt-3 pt-2 border-t border-border/40 text-[11px] text-muted-foreground flex justify-between items-center">
+                <span>Archived</span>
+                <ArrowRight className="w-3 h-3 text-muted-foreground/60" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── SECTION 4: INDUSTRY PIPELINE FUNNEL ─────────────────────────────── */}
       {showIndustry && (
         <div className="bg-card border border-border/60 rounded-2xl p-5 sm:p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50">

@@ -27,11 +27,43 @@ export function OpportunityDetailDialog({ app, open, onClose }: OpportunityDetai
           <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
             <Building className="h-4 w-4" />
             <span>{app.organization.name}</span>
-            {app.opportunity.application_deadline && (
+            <span className="opacity-50">•</span>
+            <span className="capitalize font-medium text-foreground">{app.status?.replace(/_/g, " ")}</span>
+            {(app.applied_at || app.submitted_at) ? (
+              <>
+                <span className="opacity-50">•</span>
+                <span className="text-blue-500 font-medium">Applied: {formatDate(app.applied_at || app.submitted_at)}</span>
+              </>
+            ) : app.opportunity.application_deadline ? (
               <>
                 <span className="opacity-50">•</span>
                 <Calendar className="h-4 w-4" />
                 <span>Deadline: {formatDate(app.opportunity.application_deadline)}</span>
+              </>
+            ) : null}
+            {app.oa_date && (
+              <>
+                <span className="opacity-50">•</span>
+                <span className="text-amber-500 font-medium">OA: {formatDate(app.oa_date)}</span>
+              </>
+            )}
+            {app.follow_up_date && (
+              <>
+                <span className="opacity-50">•</span>
+                <span className="text-cyan-500 font-medium">Follow-up: {formatDate(app.follow_up_date)}</span>
+              </>
+            )}
+            {(app.portal_url || app.opportunity.website) && (
+              <>
+                <span className="opacity-50">•</span>
+                <a 
+                  href={app.portal_url || app.opportunity.website} 
+                  target="_blank" 
+                  rel="noreferrer" 
+                  className="text-blue-500 hover:underline font-medium"
+                >
+                  Candidate Portal
+                </a>
               </>
             )}
           </div>

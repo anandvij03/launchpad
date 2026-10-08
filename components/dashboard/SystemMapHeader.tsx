@@ -26,11 +26,15 @@ interface SystemMapHeaderProps {
     alertsCount: number;
     totalTrackedAcademia: number;
     totalTrackedIndustry: number;
+    totalTrackedScholarships?: number;
   };
   selectedTrack: "all" | "academia" | "industry";
   onSelectTrack: (track: "all" | "academia" | "industry") => void;
   viewMode: "timeline" | "decision_map";
   onSelectViewMode: (mode: "timeline" | "decision_map") => void;
+  onJumpTo30d: () => void;
+  onOpenPendingDecisions: () => void;
+  onJumpToBottlenecks: () => void;
 }
 
 export function SystemMapHeader({
@@ -39,6 +43,9 @@ export function SystemMapHeader({
   onSelectTrack,
   viewMode,
   onSelectViewMode,
+  onJumpTo30d,
+  onOpenPendingDecisions,
+  onJumpToBottlenecks,
 }: SystemMapHeaderProps) {
   const next = stats.nextMilestone;
 
@@ -47,123 +54,168 @@ export function SystemMapHeader({
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Next Major Milestone */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between relative overflow-hidden group hover:border-academia/50 transition-colors">
-          <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
-            <span className="flex items-center gap-1.5 font-medium">
-              <Clock className="w-3.5 h-3.5 text-academia" /> Next Major Milestone
-            </span>
-            {next && (
-              <span className={cn(
-                "text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase",
-                next.daysLeft <= 3 
-                  ? "bg-rose-500/10 text-rose-500 border border-rose-500/20" 
-                  : "bg-blue-500/10 text-blue-500 border border-blue-500/20"
-              )}>
-                {next.daysLeft === 0 ? "Today" : next.daysLeft === 1 ? "Tomorrow" : `In ${next.daysLeft}d`}
-              </span>
-            )}
-          </div>
-
-          {next ? (
+        {next ? (
+          <Link
+            href={next.linkUrl}
+            className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between relative overflow-hidden group hover:border-academia/60 hover:shadow-md transition-all cursor-pointer"
+          >
             <div>
-              <Link href={next.linkUrl} className="block group-hover:text-academia transition-colors">
-                <h3 className="font-bold text-base line-clamp-1 text-foreground">
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Clock className="w-3.5 h-3.5 text-academia" /> Next Major Milestone
+                </span>
+                <span className={cn(
+                  "text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase",
+                  next.daysLeft <= 3 
+                    ? "bg-rose-500/10 text-rose-500 border border-rose-500/20" 
+                    : "bg-blue-500/10 text-blue-500 border border-blue-500/20"
+                )}>
+                  {next.daysLeft === 0 ? "Today" : next.daysLeft === 1 ? "Tomorrow" : `In ${next.daysLeft}d`}
+                </span>
+              </div>
+
+              <div>
+                <h3 className="font-bold text-base line-clamp-1 text-foreground group-hover:text-academia transition-colors">
                   {next.title}
                 </h3>
                 <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
                   {next.subtitle}
                 </p>
-              </Link>
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-2.5 pt-2 border-t border-border/40">
-                <span>{formatDate(next.date)}</span>
-                <Link href={next.linkUrl} className="text-academia hover:underline flex items-center gap-0.5 font-medium">
-                  Open <ChevronRight className="w-3 h-3" />
-                </Link>
               </div>
             </div>
-          ) : (
+
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-2.5 pt-2 border-t border-border/40">
+              <span>{formatDate(next.date)}</span>
+            </div>
+          </Link>
+        ) : (
+          <div className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between relative overflow-hidden">
+            <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Clock className="w-3.5 h-3.5 text-academia" /> Next Major Milestone
+              </span>
+            </div>
             <div className="py-2 text-xs text-muted-foreground italic">
               No upcoming milestones logged yet.
             </div>
-          )}
-        </div>
+            <div className="text-[11px] text-muted-foreground pt-2 border-t border-border/40">
+              Pipeline up to date
+            </div>
+          </div>
+        )}
 
         {/* Card 2: Upcoming in 30 Days */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-            <span className="flex items-center gap-1.5 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-blue-500" /> Active 30-Day Horizon
-            </span>
-            <span className="text-[10px] bg-secondary px-1.5 py-0.5 rounded text-muted-foreground">
-              Cross-Track
-            </span>
-          </div>
-          <div className="my-1">
-            <div className="text-3xl font-bold text-foreground">
-              {stats.upcoming30dCount}
+        <div 
+          onClick={onJumpTo30d}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onJumpTo30d(); }}
+          className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between cursor-pointer hover:border-blue-500/60 hover:shadow-md transition-all group"
+        >
+          <div>
+            <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Calendar className="w-3.5 h-3.5 text-blue-500" /> Active 30-Day Horizon
+              </span>
+              <span className="text-[10px] bg-secondary px-1.5 py-0.5 rounded text-muted-foreground">
+                Cross-Track
+              </span>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Deadlines & tests due this month
-            </p>
+            <div className="my-1">
+              <div className="text-3xl font-bold text-foreground group-hover:text-blue-500 transition-colors">
+                {stats.upcoming30dCount}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Deadlines & tests due this month
+              </p>
+            </div>
           </div>
-          <div className="text-[11px] text-muted-foreground pt-2 border-t border-border/40 flex justify-between">
-            <span>Academia: {stats.totalTrackedAcademia} programs</span>
-            <span>Industry: {stats.totalTrackedIndustry} roles</span>
+          <div className="pt-2 border-t border-border/40">
+            <div className="text-[11px] text-muted-foreground flex justify-between flex-wrap gap-1">
+              <span>Academia: {stats.totalTrackedAcademia}</span>
+              {(stats.totalTrackedScholarships ?? 0) > 0 && (
+                <span>Scholarships: {stats.totalTrackedScholarships}</span>
+              )}
+              <span>Industry: {stats.totalTrackedIndustry}</span>
+            </div>
           </div>
         </div>
 
         {/* Card 3: Active Decisions Pending */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-            <span className="flex items-center gap-1.5 font-medium">
-              <GitFork className="w-3.5 h-3.5 text-amber-500" /> Decisions Pending
-            </span>
-            <span className="text-[10px] bg-amber-500/10 text-amber-500 font-medium px-1.5 py-0.5 rounded border border-amber-500/20">
-              In Review
-            </span>
-          </div>
-          <div className="my-1">
-            <div className="text-3xl font-bold text-foreground">
-              {stats.pendingDecisionsCount}
+        <div 
+          onClick={onOpenPendingDecisions}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpenPendingDecisions(); }}
+          className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between cursor-pointer hover:border-amber-500/60 hover:shadow-md transition-all group"
+        >
+          <div>
+            <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+              <span className="flex items-center gap-1.5 font-medium">
+                <GitFork className="w-3.5 h-3.5 text-amber-500" /> Decisions Pending
+              </span>
+              <span className="text-[10px] bg-amber-500/10 text-amber-500 font-medium px-1.5 py-0.5 rounded border border-amber-500/20">
+                In Review
+              </span>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Applications submitted & interviews active
-            </p>
+            <div className="my-1">
+              <div className="text-3xl font-bold text-foreground group-hover:text-amber-500 transition-colors">
+                {stats.pendingDecisionsCount}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Applications submitted & interviews active
+              </p>
+            </div>
           </div>
-          <div className="text-[11px] text-muted-foreground pt-2 border-t border-border/40">
-            Awaiting admission or hiring responses
+          <div className="pt-2 border-t border-border/40">
+            <div className="text-[11px] text-muted-foreground">
+              Awaiting admission or hiring responses
+            </div>
           </div>
         </div>
 
         {/* Card 4: Action Alerts & Bottlenecks */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-            <span className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className={cn("w-3.5 h-3.5", stats.alertsCount > 0 ? "text-rose-500" : "text-emerald-500")} /> 
-              Readiness & Bottlenecks
-            </span>
-            {stats.alertsCount > 0 ? (
-              <span className="text-[10px] bg-rose-500/10 text-rose-500 font-bold px-1.5 py-0.5 rounded-full border border-rose-500/20">
-                {stats.alertsCount} Action{stats.alertsCount > 1 ? 's' : ''}
+        <div 
+          onClick={onJumpToBottlenecks}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onJumpToBottlenecks(); }}
+          className={cn(
+            "bg-card border border-border/60 rounded-xl p-4 flex flex-col justify-between cursor-pointer hover:shadow-md transition-all group",
+            stats.alertsCount > 0 ? "hover:border-rose-500/60" : "hover:border-emerald-500/60"
+          )}
+        >
+          <div>
+            <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+              <span className="flex items-center gap-1.5 font-medium">
+                <AlertTriangle className={cn("w-3.5 h-3.5", stats.alertsCount > 0 ? "text-rose-500" : "text-emerald-500")} /> 
+                Readiness & Bottlenecks
               </span>
-            ) : (
-              <span className="text-[10px] bg-emerald-500/10 text-emerald-500 font-medium px-1.5 py-0.5 rounded border border-emerald-500/20">
-                All Clear
-              </span>
-            )}
-          </div>
-          <div className="my-1">
-            <div className={cn("text-3xl font-bold", stats.alertsCount > 0 ? "text-rose-500" : "text-emerald-500")}>
-              {stats.alertsCount}
+              {stats.alertsCount > 0 ? (
+                <span className="text-[10px] bg-rose-500/10 text-rose-500 font-bold px-1.5 py-0.5 rounded-full border border-rose-500/20">
+                  {stats.alertsCount} Action{stats.alertsCount > 1 ? 's' : ''}
+                </span>
+              ) : (
+                <span className="text-[10px] bg-emerald-500/10 text-emerald-500 font-medium px-1.5 py-0.5 rounded border border-emerald-500/20">
+                  All Clear
+                </span>
+              )}
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {stats.alertsCount > 0 
-                ? "Immediate attention items required" 
-                : "No pending bottlenecks detected"}
-            </p>
+            <div className="my-1">
+              <div className={cn("text-3xl font-bold transition-colors", stats.alertsCount > 0 ? "text-rose-500 group-hover:text-rose-400" : "text-emerald-500 group-hover:text-emerald-400")}>
+                {stats.alertsCount}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {stats.alertsCount > 0 
+                  ? "Immediate attention items required" 
+                  : "No pending bottlenecks detected"}
+              </p>
+            </div>
           </div>
-          <div className="text-[11px] text-muted-foreground pt-2 border-t border-border/40">
-            Exam preps, LORs & urgent deadlines
+          <div className="pt-2 border-t border-border/40">
+            <div className="text-[11px] text-muted-foreground">
+              Exam preps, LORs & urgent deadlines
+            </div>
           </div>
         </div>
       </div>

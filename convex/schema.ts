@@ -248,6 +248,9 @@ export default defineSchema({
       v.literal("rejected"),
       v.literal("withdrawn"),
       v.literal("ghosted"),
+      v.literal("declined"),
+      v.literal("refused"),
+      v.literal("not_proceeded"),
     ),
     document_ids: v.array(v.id("documents")), // CV + cover letter versions used
     submitted_at: v.optional(v.number()),      // Unix ms timestamp
@@ -259,11 +262,20 @@ export default defineSchema({
         v.literal("rejected"),
         v.literal("withdrawn"),
         v.literal("ghosted"),
+        v.literal("declined"),
+        v.literal("refused"),
+        v.literal("not_proceeded"),
       ),
     ),
     outreach_log: v.array(outreachEntry),
     checklist: v.optional(v.array(checklistItem)),
     lor_status: v.optional(v.array(lorStatus)),
+    applied_at: v.optional(v.number()),        // Unix ms timestamp of submission
+    decision_date: v.optional(v.number()),     // Expected result/offer date
+    follow_up_date: v.optional(v.number()),    // Scheduled follow-up check-in date
+    follow_up_notes: v.optional(v.string()),   // Notes for follow-up
+    oa_date: v.optional(v.number()),           // Scheduled online assessment (OA) date
+    portal_url: v.optional(v.string()),        // Candidate portal login URL
   })
     .index("by_opportunity", ["opportunity_id"])
     .index("by_status", ["status"]),
@@ -544,6 +556,10 @@ export default defineSchema({
     link: v.optional(v.string()),
     application_portal: v.optional(v.string()), // Added for portal link
     status: v.union(v.literal("exploring"), v.literal("applied"), v.literal("awarded"), v.literal("rejected")),
+    applied_at: v.optional(v.number()),
+    decision_date: v.optional(v.number()),
+    follow_up_date: v.optional(v.number()),
+    follow_up_notes: v.optional(v.string()),
     requirements: v.optional(v.string()),
     notes: v.optional(v.string()),
     program_id: v.optional(v.id("programs")),

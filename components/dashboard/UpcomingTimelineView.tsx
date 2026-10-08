@@ -22,7 +22,8 @@ import {
   ChevronDown, 
   ChevronUp, 
   X,
-  Compass
+  Compass,
+  GitFork
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ interface UpcomingTimelineViewProps {
   selectedTrack: "all" | "academia" | "industry";
 }
 
-type CategoryFilter = "all" | "deadlines" | "tests" | "scholarships" | "interviews";
+type CategoryFilter = "all" | "deadlines" | "tests" | "scholarships" | "interviews" | "decisions";
 
 export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineViewProps) {
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
@@ -51,13 +52,28 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
 
       // 2. Category filter
       if (categoryFilter === "deadlines") {
-        if (item.category !== "program_deadline" && item.category !== "job_deadline") return false;
+        if (item.category !== "program_deadline" && item.category !== "job_deadline" && item.category !== "scholarship_deadline") return false;
+        // Do NOT show already submitted applications or post-application items under pending submission deadlines!
+        if ((item.details?.is_post_application && !item.details?.is_oa) || item.status === "applied" || item.status === "submitted") return false;
       } else if (categoryFilter === "tests") {
         if (item.category !== "test_date" && item.category !== "test_registration") return false;
       } else if (categoryFilter === "scholarships") {
-        if (item.category !== "scholarship_deadline") return false;
+        if (
+          item.category !== "scholarship_deadline" && 
+          item.category !== "scholarship_decision" && 
+          item.category !== "scholarship_status" && 
+          !(item.category === "follow_up" && item.id.startsWith("sch_"))
+        ) return false;
       } else if (categoryFilter === "interviews") {
-        if (item.category !== "interview" && item.category !== "follow_up") return false;
+        if (item.category !== "interview" && (item.category !== "follow_up" || item.id.startsWith("sch_"))) return false;
+      } else if (categoryFilter === "decisions") {
+        if (
+          item.category !== "scholarship_decision" && 
+          item.category !== "job_decision" && 
+          item.category !== "scholarship_status" && 
+          item.category !== "job_status" && 
+          !item.details?.is_post_application
+        ) return false;
       }
 
       // 3. Search query
@@ -90,7 +106,7 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
   const overdueCount = horizons.overdue.length;
 
   // Helper to render Category Badge & Icon
-  const renderCategoryInfo = (category: SystemMapItem["category"]) => {
+  const renderCategoryInfo = (category: SystemMapItem["category"], isPostApp?: boolean) => {
     switch (category) {
       case "program_deadline":
         return {
@@ -102,6 +118,18 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
         return {
           icon: <Award className="w-3 h-3 text-emerald-500" />,
           label: "Scholarship Deadline",
+          color: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
+        };
+      case "scholarship_decision":
+        return {
+          icon: <Sparkles className="w-3 h-3 text-indigo-500" />,
+          label: "Scholarship Result Expected",
+          color: "bg-indigo-500/10 text-indigo-500 border-indigo-500/20",
+        };
+      case "scholarship_status":
+        return {
+          icon: <CheckCircle2 className="w-3 h-3 text-emerald-500" />,
+          label: "Scholarship Submitted",
           color: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
         };
       case "test_date":
@@ -119,7 +147,19 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
       case "job_deadline":
         return {
           icon: <Briefcase className="w-3 h-3 text-blue-500" />,
-          label: "Job Application Deadline",
+          label: isPostApp ? "Online Assessment (OA)" : "Job Application Deadline",
+          color: "bg-blue-500/10 text-blue-500 border-blue-500/20",
+        };
+      case "job_decision":
+        return {
+          icon: <Sparkles className="w-3 h-3 text-indigo-500" />,
+          label: "Result Expected",
+          color: "bg-indigo-500/10 text-indigo-500 border-indigo-500/20",
+        };
+      case "job_status":
+        return {
+          icon: <CheckCircle2 className="w-3 h-3 text-blue-500" />,
+          label: "Internship Active",
           color: "bg-blue-500/10 text-blue-500 border-blue-500/20",
         };
       case "interview":
@@ -130,8 +170,8 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
         };
       case "follow_up":
         return {
-          icon: <Users className="w-3 h-3 text-cyan-500" />,
-          label: "Contact Follow-up",
+          icon: isPostApp ? <Clock className="w-3 h-3 text-cyan-500" /> : <Users className="w-3 h-3 text-cyan-500" />,
+          label: isPostApp ? "Post-Application Follow-up" : "Contact Follow-up",
           color: "bg-cyan-500/10 text-cyan-500 border-cyan-500/20",
         };
       default:
@@ -155,7 +195,8 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
   // Render a Single Milestone Card
   const renderItemCard = (item: SystemMapItem) => {
     const isOverdue = item.daysLeft < 0;
-    const cat = renderCategoryInfo(item.category);
+    const isPostApp = Boolean(item.details?.is_post_application || item.status === "applied" || item.status === "submitted");
+    const cat = renderCategoryInfo(item.category, item.details?.is_post_application);
 
     return (
       <div
@@ -166,7 +207,7 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
         )}
       >
         <div>
-          {/* Top Row: Track + Category + Countdown */}
+          {/* Top Row: Track + Category + Countdown / Post-App Status */}
           <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               {/* Track Badge */}
@@ -209,9 +250,54 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
               )}
             </div>
 
-            {/* Countdown Badge */}
+            {/* Countdown / Post-Application Status Badge */}
             <div>
-              {isOverdue ? (
+              {item.details?.is_post_application || item.status === "applied" ? (
+                item.category === "follow_up" ? (
+                  isOverdue ? (
+                    <span className="text-[11px] font-bold text-rose-500 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full">
+                      Follow-up {Math.abs(item.daysLeft)}d overdue
+                    </span>
+                  ) : item.daysLeft === 0 ? (
+                    <span className="text-[11px] font-bold text-amber-500 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                      Follow-up Today
+                    </span>
+                  ) : item.daysLeft === 1 ? (
+                    <span className="text-[11px] font-bold text-amber-500 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                      Follow-up Tomorrow
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full">
+                      Follow-up in {item.daysLeft}d
+                    </span>
+                  )
+                ) : item.category === "scholarship_decision" || item.category === "job_decision" ? (
+                  <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-indigo-500" />
+                    {item.daysLeft <= 0 ? "Result Expected Now" : `Decision in ${item.daysLeft}d`}
+                  </span>
+                ) : item.details?.is_oa ? (
+                  <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                    <ClipboardCheck className="w-3 h-3 text-blue-500" />
+                    {item.daysLeft <= 0 ? "OA Due Today" : `OA in ${item.daysLeft}d`}
+                  </span>
+                ) : (
+                  <span className={cn(
+                    "text-[11px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1 border",
+                    item.track === "industry"
+                      ? "text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20 capitalize"
+                      : "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+                  )}>
+                    <CheckCircle2 className="w-3 h-3" />
+                    {item.track === "industry" ? (item.status ? item.status.replace(/_/g, " ") : "Applied") : "Applied • Awaiting Decision"}
+                  </span>
+                )
+              ) : item.status === "submitted" ? (
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                  Submitted • Under Review
+                </span>
+              ) : isOverdue ? (
                 <span className="text-[11px] font-bold text-rose-500 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full">
                   {Math.abs(item.daysLeft)}d overdue
                 </span>
@@ -248,8 +334,34 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
             </p>
           </Link>
 
+          {/* Post-Application Details Block */}
+          {item.details?.is_post_application && (
+            <div className="mt-2.5 p-2.5 rounded-lg bg-secondary/30 border border-border/40 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground flex-wrap gap-2">
+                {item.details.applied_at && (
+                  <span>Applied: <strong className="text-foreground">{formatDate(item.details.applied_at)}</strong></span>
+                )}
+                {item.details.is_oa && (
+                  <span>OA Due: <strong className="text-blue-500">{formatDate(item.date)}</strong></span>
+                )}
+                {item.details.decision_date && (
+                  <span>Decision Expected: <strong className="text-foreground">{formatDate(item.details.decision_date)}</strong></span>
+                )}
+                {item.details.amount && (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{item.details.amount}</span>
+                )}
+              </div>
+              {item.details.follow_up_notes && (
+                <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/30">
+                  <span className="font-semibold text-foreground">Follow-up Note: </span>
+                  {item.details.follow_up_notes}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Extra Details / Status / Score targets */}
-          {item.details && (
+          {item.details && !item.details.is_post_application && (
             <div className="flex items-center gap-2 mt-2 text-[11px] text-muted-foreground flex-wrap">
               {item.details.degree_type && (
                 <span className="bg-secondary/50 px-1.5 py-0.5 rounded text-foreground/80 font-medium">
@@ -289,19 +401,23 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
         <div className="flex items-center justify-between pt-3 mt-3 border-t border-border/40 text-xs">
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <Calendar className="w-3.5 h-3.5" />
-            <span className="font-medium text-foreground/90">{formatDate(item.date)}</span>
+            <span className="font-medium text-foreground/90">
+              {item.details?.is_post_application && item.details.applied_at && !item.details.follow_up_notes && !item.details.decision_date
+                ? `Submitted: ${formatDate(item.details.applied_at)}`
+                : formatDate(item.date)}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {item.details?.portal_url && (
+            {(item.details?.portal || item.details?.portal_url) && (
               <a
-                href={item.details.portal_url}
+                href={item.details.portal || item.details.portal_url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 px-2 py-1 rounded bg-secondary/40 hover:bg-secondary border border-border/40 transition-colors"
-                title="Open Official Portal"
+                title="Open Application Portal"
               >
-                Portal <ExternalLink className="w-2.5 h-2.5" />
+                Check Portal <ExternalLink className="w-2.5 h-2.5" />
               </a>
             )}
             <Link
@@ -317,7 +433,7 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
   };
 
   return (
-    <div className="space-y-6">
+    <div id="upcoming-timeline" className="space-y-6 scroll-mt-20">
       {/* Filter & Search Bar */}
       <div className="bg-card border border-border/50 rounded-xl p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Category Filter Pills */}
@@ -379,6 +495,17 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
             )}
           >
             <Briefcase className="w-3 h-3" /> Interviews & Jobs
+          </button>
+          <button
+            onClick={() => setCategoryFilter("decisions")}
+            className={cn(
+              "px-2.5 py-1 rounded-md transition-colors shrink-0 font-medium flex items-center gap-1",
+              categoryFilter === "decisions"
+                ? "bg-foreground text-background font-semibold"
+                : "bg-secondary/50 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <GitFork className="w-3 h-3 text-amber-500" /> In Review & Decisions
           </button>
         </div>
 
@@ -460,7 +587,7 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
 
       {/* HORIZON SECTION 2: 8 – 30 Days (Active Sprint) */}
       {horizons.active.length > 0 && (
-        <div className="space-y-3">
+        <div id="horizon-active-30d" className="space-y-3 scroll-mt-24 transition-all">
           <div className="flex items-center gap-2">
             <div className="p-1 rounded-md bg-blue-500/10 text-blue-500 border border-blue-500/20">
               <Calendar className="w-4 h-4" />

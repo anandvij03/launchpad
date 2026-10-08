@@ -3,18 +3,20 @@
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Banknote, Calendar, Link as LinkIcon, Plus, Pencil, Trash2, CheckCircle2, Circle, XCircle, ExternalLink } from "lucide-react";
+import { ArrowLeft, Banknote, Calendar, Link as LinkIcon, Plus, Pencil, Trash2, CheckCircle2, Circle, XCircle, ExternalLink, Clock, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Id } from "@/convex/_generated/dataModel";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 export default function ScholarshipsPage() {
   const scholarships = useQuery(api.scholarships.listAll);
   const createScholarship = useMutation(api.scholarships.create);
   const updateScholarship = useMutation(api.scholarships.update);
+  const updateScholarshipStatus = useMutation(api.scholarships.updateStatus);
   const deleteScholarship = useMutation(api.scholarships.remove);
 
   const programsList = useQuery(api.programs.listWithOrg); // To link scholarships to specific programs
@@ -29,6 +31,10 @@ export default function ScholarshipsPage() {
     link: "",
     application_portal: "",
     status: "exploring" as any,
+    applied_at: "",
+    decision_date: "",
+    follow_up_date: "",
+    follow_up_notes: "",
     requirements: "",
     notes: "",
     program_id: "none" as string,
@@ -48,6 +54,10 @@ export default function ScholarshipsPage() {
       link: "",
       application_portal: "",
       status: "exploring",
+      applied_at: "",
+      decision_date: "",
+      follow_up_date: "",
+      follow_up_notes: "",
       requirements: "",
       notes: "",
       program_id: "none",
@@ -65,6 +75,10 @@ export default function ScholarshipsPage() {
       link: item.link || "",
       application_portal: item.application_portal || "",
       status: item.status,
+      applied_at: item.applied_at ? new Date(item.applied_at).toISOString().split('T')[0] : "",
+      decision_date: item.decision_date ? new Date(item.decision_date).toISOString().split('T')[0] : "",
+      follow_up_date: item.follow_up_date ? new Date(item.follow_up_date).toISOString().split('T')[0] : "",
+      follow_up_notes: item.follow_up_notes || "",
       requirements: item.requirements || "",
       notes: item.notes || "",
       program_id: item.program_id || "none",
@@ -72,20 +86,32 @@ export default function ScholarshipsPage() {
     setIsDialogOpen(true);
   };
 
+  const handleQuickStatusChange = async (id: Id<"scholarships">, newStatus: string) => {
+    await updateScholarshipStatus({
+      id,
+      status: newStatus as any,
+      applied_at: newStatus === "applied" ? Date.now() : undefined,
+    });
+  };
+
   const handleSave = async () => {
     if (!formData.name) return;
 
-    const payload = {
+    const payload: any = {
       name: formData.name,
       provider: formData.provider,
       amount: formData.amount || undefined,
-      deadline: formData.deadline ? new Date(formData.deadline).getTime() : undefined,
+      deadline: formData.deadline ? new Date(formData.deadline).getTime() : (editingId ? null : undefined),
       link: formData.link || undefined,
       application_portal: formData.application_portal || undefined,
       status: formData.status,
+      applied_at: formData.applied_at ? new Date(formData.applied_at).getTime() : (formData.status === "applied" ? Date.now() : (editingId ? null : undefined)),
+      decision_date: formData.decision_date ? new Date(formData.decision_date).getTime() : (editingId ? null : undefined),
+      follow_up_date: formData.follow_up_date ? new Date(formData.follow_up_date).getTime() : (editingId ? null : undefined),
+      follow_up_notes: formData.follow_up_notes || (editingId ? null : undefined),
       requirements: formData.requirements || undefined,
       notes: formData.notes || undefined,
-      program_id: formData.program_id !== "none" ? (formData.program_id as Id<"programs">) : undefined,
+      program_id: formData.program_id !== "none" ? (formData.program_id as Id<"programs">) : (editingId ? null : undefined),
     };
 
     if (editingId) {
@@ -162,14 +188,21 @@ export default function ScholarshipsPage() {
                     <span className="px-2 py-0.5 rounded-md bg-secondary/80 text-xs font-medium text-secondary-foreground border border-border/50">
                       {scholarship.provider}
                     </span>
-                    <span className={`px-2 py-0.5 rounded-md text-xs font-medium border ${
-                      scholarship.status === 'awarded' ? 'bg-green-500/10 text-green-600 border-green-500/20' :
-                      scholarship.status === 'rejected' ? 'bg-red-500/10 text-red-600 border-red-500/20' :
-                      scholarship.status === 'applied' ? 'bg-blue-500/10 text-blue-600 border-blue-500/20' :
-                      'bg-muted/50 text-muted-foreground border-border/50'
-                    }`}>
-                      {scholarship.status.toUpperCase()}
-                    </span>
+                    <select
+                      value={scholarship.status}
+                      onChange={(e) => handleQuickStatusChange(scholarship._id, e.target.value)}
+                      className={`text-xs font-medium rounded-md px-2 py-0.5 border cursor-pointer bg-background transition-colors focus:outline-none ${
+                        scholarship.status === 'awarded' ? 'bg-green-500/10 text-green-600 border-green-500/30' :
+                        scholarship.status === 'rejected' ? 'bg-red-500/10 text-red-600 border-red-500/30' :
+                        scholarship.status === 'applied' ? 'bg-blue-500/10 text-blue-600 border-blue-500/30' :
+                        'bg-muted/50 text-muted-foreground border-border/50'
+                      }`}
+                    >
+                      <option value="exploring">Exploring</option>
+                      <option value="applied">Applied</option>
+                      <option value="awarded">Awarded</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
                   </div>
 
                   <div className="space-y-2 text-sm text-muted-foreground">
@@ -179,12 +212,50 @@ export default function ScholarshipsPage() {
                         {scholarship.amount}
                       </div>
                     )}
-                    {scholarship.deadline && (
-                      <div className="flex items-center gap-2">
-                        <Calendar className="h-4 w-4" />
-                        Due: {new Date(scholarship.deadline).toLocaleDateString()}
+
+                    {scholarship.status === 'applied' ? (
+                      <>
+                        <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-medium">
+                          <CheckCircle2 className="h-4 w-4" />
+                          Applied{scholarship.applied_at ? ` on ${new Date(scholarship.applied_at).toLocaleDateString()}` : " • Awaiting Decision"}
+                        </div>
+                        {scholarship.decision_date && (
+                          <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
+                            <Sparkles className="h-4 w-4" />
+                            Decision Expected: {new Date(scholarship.decision_date).toLocaleDateString()}
+                          </div>
+                        )}
+                        {scholarship.follow_up_date && (
+                          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                            <Clock className="h-4 w-4" />
+                            Follow-up: {new Date(scholarship.follow_up_date).toLocaleDateString()}
+                          </div>
+                        )}
+                        {scholarship.follow_up_notes && (
+                          <div className="text-xs bg-amber-500/10 text-amber-700 dark:text-amber-400 p-2 rounded-md border border-amber-500/20">
+                            Check-in Note: {scholarship.follow_up_notes}
+                          </div>
+                        )}
+                      </>
+                    ) : scholarship.status === 'awarded' ? (
+                      <div className="flex items-center gap-2 text-green-600 font-medium">
+                        <CheckCircle2 className="h-4 w-4" />
+                        Funding Awarded
                       </div>
+                    ) : scholarship.status === 'rejected' ? (
+                      <div className="flex items-center gap-2 text-red-500 font-medium">
+                        <XCircle className="h-4 w-4" />
+                        Decision Received: Not Selected
+                      </div>
+                    ) : (
+                      scholarship.deadline && (
+                        <div className="flex items-center gap-2">
+                          <Calendar className="h-4 w-4" />
+                          Due: {new Date(scholarship.deadline).toLocaleDateString()}
+                        </div>
+                      )
                     )}
+
                     {scholarship.program && (
                       <div className="flex items-center gap-2 text-academia">
                         <ArrowLeft className="h-4 w-4 rotate-180" />
@@ -293,7 +364,14 @@ export default function ScholarshipsPage() {
               <label className="text-sm font-medium">Status</label>
               <select 
                 value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                onChange={(e) => {
+                  const newStatus = e.target.value as any;
+                  setFormData({
+                    ...formData,
+                    status: newStatus,
+                    applied_at: newStatus === "applied" && !formData.applied_at ? new Date().toISOString().split("T")[0] : formData.applied_at,
+                  });
+                }}
                 className="flex h-9 w-full rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors mt-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <option value="exploring">Exploring</option>
@@ -302,6 +380,52 @@ export default function ScholarshipsPage() {
                 <option value="rejected">Rejected</option>
               </select>
             </div>
+
+            {formData.status === "applied" && (
+              <div className="col-span-2 p-3 rounded-lg border border-blue-500/20 bg-blue-500/5 space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Post-Application Tracking
+                </h4>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-medium">Applied Date</label>
+                    <Input 
+                      type="date"
+                      value={formData.applied_at} 
+                      onChange={(e) => setFormData({ ...formData, applied_at: e.target.value })}
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium">Expected Decision Date</label>
+                    <Input 
+                      type="date"
+                      value={formData.decision_date} 
+                      onChange={(e) => setFormData({ ...formData, decision_date: e.target.value })}
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="text-xs font-medium">Follow-up Check Date</label>
+                    <Input 
+                      type="date"
+                      value={formData.follow_up_date} 
+                      onChange={(e) => setFormData({ ...formData, follow_up_date: e.target.value })}
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="text-xs font-medium">Follow-up / Portal Check Note</label>
+                    <Input 
+                      value={formData.follow_up_notes} 
+                      onChange={(e) => setFormData({ ...formData, follow_up_notes: e.target.value })}
+                      placeholder="e.g. Check portal for interview or status"
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="col-span-2">
               <label className="text-sm font-medium">Link to Program</label>
               <select 

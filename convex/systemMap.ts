@@ -4,7 +4,7 @@ import { v } from "convex/values";
 export interface SystemMapItem {
   id: string;
   track: "academia" | "industry";
-  category: "program_deadline" | "scholarship_deadline" | "test_date" | "test_registration" | "job_deadline" | "interview" | "follow_up" | "custom";
+  category: "program_deadline" | "scholarship_deadline" | "scholarship_decision" | "scholarship_status" | "test_date" | "test_registration" | "job_deadline" | "job_decision" | "job_status" | "interview" | "follow_up" | "custom";
   title: string;
   subtitle: string;
   date: number;
@@ -26,6 +26,21 @@ export interface ReadinessAlert {
   track: "academia" | "industry";
 }
 
+export interface PendingDecisionItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  track: "academia" | "industry";
+  type: "program" | "job" | "scholarship";
+  status: string;
+  statusDisplay: string;
+  decisionDate?: number;
+  appliedAt?: number;
+  portalUrl?: string;
+  linkUrl: string;
+  amount?: string;
+}
+
 export const getSystemMapData = query({
   args: {},
   handler: async (ctx) => {
@@ -43,6 +58,7 @@ export const getSystemMapData = query({
       applications,
       persons,
       customEvents,
+      gradApps,
     ] = await Promise.all([
       ctx.db.query("programs").collect(),
       ctx.db.query("organizations").collect(),
@@ -52,6 +68,7 @@ export const getSystemMapData = query({
       ctx.db.query("applications").collect(),
       ctx.db.query("persons").collect(),
       ctx.db.query("deadline_events").collect(),
+      ctx.db.query("grad_applications").collect(),
     ]);
 
     const orgMap = new Map(organizations.map((org) => [org._id, org]));
@@ -189,10 +206,10 @@ export const getSystemMapData = query({
       }
 
       // 3. Scholarship Deadlines
-      // Primary Scholarship Deadline
-      if (prog.scholarship_deadline && (!hasBiyearly || targetIntake === "primary" || targetIntake === "both")) {
+      // Primary Scholarship Deadline (only relevant as deadline if application not yet submitted)
+      if (!isAcademiaSubmitted && prog.scholarship_deadline && (!hasBiyearly || targetIntake === "primary" || targetIntake === "both")) {
         const days = Math.ceil((prog.scholarship_deadline - now) / (1000 * 60 * 60 * 24));
-        if (days >= 0 || !isAcademiaSubmitted) {
+        if (days >= 0) {
           timelineItems.push({
             id: `prog_sch_${prog._id}`,
             track: "academia",
@@ -204,7 +221,7 @@ export const getSystemMapData = query({
             status: prog.status,
             tier: prog.tier,
             linkUrl: `/academia/${prog._id}`,
-            urgency: isAcademiaSubmitted ? "low" : getUrgency(days),
+            urgency: getUrgency(days),
             horizon: getHorizon(days),
             details: {
               term: primaryTerm,
@@ -213,10 +230,10 @@ export const getSystemMapData = query({
         }
       }
 
-      // Secondary Scholarship Deadline
-      if (hasBiyearly && prog.secondary_scholarship_deadline && (targetIntake === "secondary" || targetIntake === "both")) {
+      // Secondary Scholarship Deadline (only relevant as deadline if application not yet submitted)
+      if (!isAcademiaSubmitted && hasBiyearly && prog.secondary_scholarship_deadline && (targetIntake === "secondary" || targetIntake === "both")) {
         const days = Math.ceil((prog.secondary_scholarship_deadline - now) / (1000 * 60 * 60 * 24));
-        if (days >= 0 || !isAcademiaSubmitted) {
+        if (days >= 0) {
           timelineItems.push({
             id: `prog_sec_sch_${prog._id}`,
             track: "academia",
@@ -228,7 +245,7 @@ export const getSystemMapData = query({
             status: prog.status,
             tier: prog.tier,
             linkUrl: `/academia/${prog._id}`,
-            urgency: isAcademiaSubmitted ? "low" : getUrgency(days),
+            urgency: getUrgency(days),
             horizon: getHorizon(days),
             details: {
               term: secondaryTerm,
@@ -302,32 +319,144 @@ export const getSystemMapData = query({
     // ─── C. Process Independent Scholarships ──────────────────────────────────
     for (const sch of scholarships) {
       if (sch.status === "rejected" || sch.status === "awarded") continue;
-      if (sch.deadline) {
-        const linkedProg = sch.program_id ? programMap.get(sch.program_id) : undefined;
-        const days = Math.ceil((sch.deadline - now) / (1000 * 60 * 60 * 24));
 
-        // If already applied and deadline passed, it was fulfilled, not overdue
-        if (days < 0 && sch.status === "applied") {
-          continue;
+      const linkedProg = sch.program_id ? programMap.get(sch.program_id) : undefined;
+      const subtitleBase = linkedProg ? `For: ${linkedProg.university} (${sch.provider})` : `${sch.provider} Scholarship`;
+
+      // CASE 1: Pre-application ("exploring") — Active submission deadline to meet
+      if (sch.status === "exploring") {
+        if (sch.deadline) {
+          const days = Math.ceil((sch.deadline - now) / (1000 * 60 * 60 * 24));
+          timelineItems.push({
+            id: `sch_dl_${sch._id}`,
+            track: "academia",
+            category: "scholarship_deadline",
+            title: sch.name,
+            subtitle: subtitleBase,
+            date: sch.deadline,
+            daysLeft: days,
+            status: "exploring",
+            linkUrl: `/academia/scholarships`,
+            urgency: getUrgency(days),
+            horizon: getHorizon(days),
+            details: {
+              amount: sch.amount,
+              portal: sch.application_portal || sch.link,
+              is_post_application: false,
+            },
+          });
+
+          // Alert for imminent scholarship deadline (< 7 days) still in exploring
+          if (days >= 0 && days <= 7) {
+            alerts.push({
+              id: `alert_sch_urgent_${sch._id}`,
+              type: "warning",
+              title: `Upcoming Scholarship Deadline: ${sch.name}`,
+              description: `Application deadline is in ${days} day(s), but status is still 'exploring'.`,
+              linkUrl: `/academia/scholarships`,
+              track: "academia",
+            });
+          }
+        }
+      } 
+      // CASE 2: Post-Application ("applied")
+      // Crucial: The original submission deadline is fulfilled! It must NOT show as an active submission deadline with "X days remaining".
+      // Instead, show salient post-application information & follow-ups ONLY if relevant/scheduled.
+      else if (sch.status === "applied") {
+        const hasFollowUp = Boolean(sch.follow_up_date);
+        const hasDecisionDate = Boolean(sch.decision_date);
+
+        // Sub-case 2a: Scheduled Follow-up (e.g. status check, interview call, document confirmation)
+        if (hasFollowUp && sch.follow_up_date) {
+          const days = Math.ceil((sch.follow_up_date - now) / (1000 * 60 * 60 * 24));
+          timelineItems.push({
+            id: `sch_fu_${sch._id}`,
+            track: "academia",
+            category: "follow_up",
+            title: `Follow-up: ${sch.name}`,
+            subtitle: sch.follow_up_notes ? `Check-in: ${sch.follow_up_notes}` : "Post-application check-in & portal review",
+            date: sch.follow_up_date,
+            daysLeft: days,
+            status: "applied",
+            linkUrl: `/academia/scholarships`,
+            urgency: getUrgency(days),
+            horizon: getHorizon(days),
+            details: {
+              is_post_application: true,
+              post_status: "applied",
+              applied_at: sch.applied_at,
+              decision_date: sch.decision_date,
+              follow_up_notes: sch.follow_up_notes,
+              amount: sch.amount,
+              portal: sch.application_portal || sch.link,
+            },
+          });
+
+          if (days < 0) {
+            alerts.push({
+              id: `alert_sch_fu_overdue_${sch._id}`,
+              type: "info",
+              title: `Follow-up Due: ${sch.name}`,
+              description: `Scheduled check-in was due ${Math.abs(days)} day(s) ago. Check portal for status update.`,
+              linkUrl: `/academia/scholarships`,
+              track: "academia",
+            });
+          }
         }
 
-        timelineItems.push({
-          id: `sch_${sch._id}`,
-          track: "academia",
-          category: "scholarship_deadline",
-          title: sch.name,
-          subtitle: linkedProg ? `For: ${linkedProg.university} (${sch.provider})` : `${sch.provider} Scholarship`,
-          date: sch.deadline,
-          daysLeft: days,
-          status: sch.status,
-          linkUrl: `/academia/scholarships`,
-          urgency: sch.status === "applied" ? "low" : getUrgency(days),
-          horizon: getHorizon(days),
-          details: {
-            amount: sch.amount,
-            portal: sch.application_portal || sch.link,
-          },
-        });
+        // Sub-case 2b: Expected Decision Date
+        if (hasDecisionDate && sch.decision_date) {
+          const days = Math.ceil((sch.decision_date - now) / (1000 * 60 * 60 * 24));
+          timelineItems.push({
+            id: `sch_dec_${sch._id}`,
+            track: "academia",
+            category: "scholarship_decision",
+            title: `Result Expected: ${sch.name}`,
+            subtitle: `Application Submitted • Awaiting Results`,
+            date: sch.decision_date,
+            daysLeft: days,
+            status: "applied",
+            linkUrl: `/academia/scholarships`,
+            urgency: days <= 7 ? "medium" : "low",
+            horizon: getHorizon(days),
+            details: {
+              is_post_application: true,
+              post_status: "applied",
+              applied_at: sch.applied_at,
+              decision_date: sch.decision_date,
+              amount: sch.amount,
+              portal: sch.application_portal || sch.link,
+            },
+          });
+        }
+
+        // Sub-case 2c: If neither follow-up nor decision date is set:
+        // "If relevant, and needed only":
+        // It does NOT clutter the urgent submission deadline queue.
+        // It is retained so it can be viewed when the user filters by "scholarships" or monitors their portfolio.
+        if (!hasFollowUp && !hasDecisionDate) {
+          timelineItems.push({
+            id: `sch_app_${sch._id}`,
+            track: "academia",
+            category: "scholarship_status",
+            title: sch.name,
+            subtitle: `Application Submitted • Under Review`,
+            date: sch.applied_at || sch.deadline || now,
+            daysLeft: 0,
+            status: "applied",
+            linkUrl: `/academia/scholarships`,
+            urgency: "low",
+            horizon: "active_30d",
+            details: {
+              is_post_application: true,
+              post_status: "applied",
+              applied_at: sch.applied_at,
+              amount: sch.amount,
+              portal: sch.application_portal || sch.link,
+              no_imminent_deadline: true,
+            },
+          });
+        }
       }
     }
 
@@ -347,16 +476,10 @@ export const getSystemMapData = query({
         app.status !== "researching"
       ) : false;
 
-      // Application Deadline
-      if (opp.application_deadline) {
-        const days = Math.ceil((opp.application_deadline - now) / (1000 * 60 * 60 * 24));
-
-        // If the application was ALREADY submitted or sent outreach:
-        // A past deadline (days < 0) is COMPLETED and NOT overdue!
-        // We do not treat it as an unfulfilled overdue action item.
-        if (days < 0 && isIndustrySubmitted) {
-          // Already submitted in the past, not overdue!
-        } else {
+      // CASE 1: Pre-application ("preparing_materials" / draft) — Active submission deadline to meet
+      if (!isIndustrySubmitted) {
+        if (opp.application_deadline) {
+          const days = Math.ceil((opp.application_deadline - now) / (1000 * 60 * 60 * 24));
           timelineItems.push({
             id: `opp_deadline_${opp._id}`,
             track: "industry",
@@ -367,16 +490,18 @@ export const getSystemMapData = query({
             daysLeft: days,
             status: appStatus || opp.status,
             linkUrl: `/8thsemapplications/${opp._id}`,
-            urgency: isIndustrySubmitted ? "low" : getUrgency(days),
+            urgency: getUrgency(days),
             horizon: getHorizon(days),
             details: {
               type: opp.type,
               department: opp.department,
+              portal: opp.website,
+              is_post_application: false,
             },
           });
 
           // Bottleneck Alert for Industry: deadline approaching (< 7 days) and still unsubmitted
-          if (!isIndustrySubmitted && days >= 0 && days <= 7) {
+          if (days >= 0 && days <= 7) {
             alerts.push({
               id: `alert_opp_urgent_${opp._id}`,
               type: "danger",
@@ -388,31 +513,167 @@ export const getSystemMapData = query({
           }
         }
       }
+      // CASE 2: Post-application ("submitted_or_outreach", "oa_or_initial_chat", "interview_or_proposal", "offer_or_accepted")
+      // Crucial: Original submission deadline is fulfilled! It must NOT show as an active submission deadline with "X days remaining".
+      // Instead, show salient post-application information & follow-ups ONLY if relevant/scheduled.
+      else if (app) {
+        let hasActiveMilestone = false;
 
-      // Application active stages & scheduled interviews
-      if (app && app.interview_dates && app.interview_dates.length > 0) {
-        for (let i = 0; i < app.interview_dates.length; i++) {
-          const intDate = app.interview_dates[i];
-          const days = Math.ceil((intDate - now) / (1000 * 60 * 60 * 24));
-          // Only show upcoming interviews or today's interviews (past interviews have already happened)
-          if (days >= 0) {
-            timelineItems.push({
-              id: `int_${app._id}_${i}`,
-              track: "industry",
-              category: "interview",
-              title: companyName,
-              subtitle: `${opp.title} - Round ${i + 1} Interview`,
-              date: intDate,
-              daysLeft: days,
-              status: app.status,
+        // Sub-case 2a: Online Assessment (OA) Deadline
+        if (app.oa_date) {
+          const days = Math.ceil((app.oa_date - now) / (1000 * 60 * 60 * 24));
+          hasActiveMilestone = true;
+          timelineItems.push({
+            id: `app_oa_${app._id}`,
+            track: "industry",
+            category: "job_deadline",
+            title: `OA Due: ${companyName}`,
+            subtitle: `${opp.title} Online Assessment`,
+            date: app.oa_date,
+            daysLeft: days,
+            status: app.status,
+            linkUrl: `/8thsemapplications/${opp._id}`,
+            urgency: getUrgency(days),
+            horizon: getHorizon(days),
+            details: {
+              is_post_application: true,
+              is_oa: true,
+              applied_at: app.applied_at || app.submitted_at,
+              portal: app.portal_url || opp.website,
+            },
+          });
+
+          if (days >= 0 && days <= 3) {
+            alerts.push({
+              id: `alert_oa_urgent_${app._id}`,
+              type: "warning",
+              title: `OA Deadline Approaching: ${companyName}`,
+              description: `Online assessment for ${opp.title} is due in ${days} day(s).`,
               linkUrl: `/8thsemapplications/${opp._id}`,
-              urgency: getUrgency(days),
-              horizon: getHorizon(days),
-              details: {
-                round: i + 1,
-              },
+              track: "industry",
             });
           }
+        }
+
+        // Sub-case 2b: Scheduled Follow-up (Direct check-in date or outreach follow-up)
+        const effectiveFollowUpDate = app.follow_up_date || (
+          app.outreach_log?.find(o => o.follow_up_due && o.follow_up_due >= now - (7 * 86400000))?.follow_up_due
+        );
+        if (effectiveFollowUpDate) {
+          const days = Math.ceil((effectiveFollowUpDate - now) / (1000 * 60 * 60 * 24));
+          hasActiveMilestone = true;
+          timelineItems.push({
+            id: `app_fu_${app._id}`,
+            track: "industry",
+            category: "follow_up",
+            title: `Follow-up: ${companyName}`,
+            subtitle: app.follow_up_notes ? `Check-in: ${app.follow_up_notes}` : `${opp.title} recruiter & application follow-up`,
+            date: effectiveFollowUpDate,
+            daysLeft: days,
+            status: app.status,
+            linkUrl: `/8thsemapplications/${opp._id}`,
+            urgency: getUrgency(days),
+            horizon: getHorizon(days),
+            details: {
+              is_post_application: true,
+              post_status: app.status,
+              applied_at: app.applied_at || app.submitted_at,
+              decision_date: app.decision_date,
+              follow_up_notes: app.follow_up_notes,
+              portal: app.portal_url || opp.website,
+            },
+          });
+
+          if (days < 0) {
+            alerts.push({
+              id: `alert_app_fu_overdue_${app._id}`,
+              type: "info",
+              title: `Follow-up Due: ${companyName}`,
+              description: `Scheduled check-in was due ${Math.abs(days)} day(s) ago. Check portal or follow up with recruiter.`,
+              linkUrl: `/8thsemapplications/${opp._id}`,
+              track: "industry",
+            });
+          }
+        }
+
+        // Sub-case 2c: Scheduled Interviews
+        if (app.interview_dates && app.interview_dates.length > 0) {
+          for (let i = 0; i < app.interview_dates.length; i++) {
+            const intDate = app.interview_dates[i];
+            const days = Math.ceil((intDate - now) / (1000 * 60 * 60 * 24));
+            if (days >= 0) {
+              hasActiveMilestone = true;
+              timelineItems.push({
+                id: `int_${app._id}_${i}`,
+                track: "industry",
+                category: "interview",
+                title: companyName,
+                subtitle: `${opp.title} - Round ${i + 1} Interview`,
+                date: intDate,
+                daysLeft: days,
+                status: app.status,
+                linkUrl: `/8thsemapplications/${opp._id}`,
+                urgency: getUrgency(days),
+                horizon: getHorizon(days),
+                details: {
+                  round: i + 1,
+                  is_post_application: true,
+                  portal: app.portal_url || opp.website,
+                },
+              });
+            }
+          }
+        }
+
+        // Sub-case 2d: Expected Decision / Offer Date
+        if (app.decision_date) {
+          const days = Math.ceil((app.decision_date - now) / (1000 * 60 * 60 * 24));
+          hasActiveMilestone = true;
+          timelineItems.push({
+            id: `app_dec_${app._id}`,
+            track: "industry",
+            category: "job_decision",
+            title: `Result Expected: ${companyName}`,
+            subtitle: `${opp.title} (${app.status.replace(/_/g, ' ')})`,
+            date: app.decision_date,
+            daysLeft: days,
+            status: app.status,
+            linkUrl: `/8thsemapplications/${opp._id}`,
+            urgency: days <= 7 ? "medium" : "low",
+            horizon: getHorizon(days),
+            details: {
+              is_post_application: true,
+              post_status: app.status,
+              applied_at: app.applied_at || app.submitted_at,
+              decision_date: app.decision_date,
+              portal: app.portal_url || opp.website,
+            },
+          });
+        }
+
+        // Sub-case 2e: If no active milestone is scheduled
+        // It does NOT clutter the urgent submission deadline queue.
+        if (!hasActiveMilestone) {
+          timelineItems.push({
+            id: `app_stat_${app._id}`,
+            track: "industry",
+            category: "job_status",
+            title: companyName,
+            subtitle: `${opp.title} • ${app.status.replace(/_/g, ' ')}`,
+            date: app.applied_at || app.submitted_at || opp.application_deadline || now,
+            daysLeft: 0,
+            status: app.status,
+            linkUrl: `/8thsemapplications/${opp._id}`,
+            urgency: "low",
+            horizon: "active_30d",
+            details: {
+              is_post_application: true,
+              post_status: app.status,
+              applied_at: app.applied_at || app.submitted_at,
+              portal: app.portal_url || opp.website,
+              no_imminent_deadline: true,
+            },
+          });
         }
       }
     }
@@ -505,14 +766,27 @@ export const getSystemMapData = query({
       },
     };
 
-    // Decision Forks (active decision forks: admitted programs or job offers)
+    // Scholarships Funnel
+    const scholarshipFunnel = {
+      total: scholarships.length,
+      byStatus: {
+        exploring: scholarships.filter(s => s.status === "exploring").length,
+        applied: scholarships.filter(s => s.status === "applied").length,
+        awarded: scholarships.filter(s => s.status === "awarded").length,
+        rejected: scholarships.filter(s => s.status === "rejected").length,
+      },
+    };
+
+    // Decision Forks (active decision forks: admitted programs, job offers, or awarded scholarships)
     const admittedPrograms = nonDroppedPrograms.filter(p => p.status === "decision_received");
-    const offersReceived = applications.filter(a => a.status === "offer_or_accepted");
+    const offersReceived = applications.filter(a => a.status === "offer_or_accepted" || a.status === "offer");
+    const awardedScholarships = scholarships.filter(s => s.status === "awarded");
 
     const decisionForks = {
-      hasForks: admittedPrograms.length > 0 || offersReceived.length > 0,
+      hasForks: admittedPrograms.length > 0 || offersReceived.length > 0 || awardedScholarships.length > 0,
       admittedProgramsCount: admittedPrograms.length,
       offersCount: offersReceived.length,
+      awardedScholarshipsCount: awardedScholarships.length,
       items: [
         ...admittedPrograms.map(p => ({
           id: p._id,
@@ -532,35 +806,133 @@ export const getSystemMapData = query({
             linkUrl: opp ? `/8thsemapplications/${opp._id}` : "/8thsemapplications",
           };
         }),
+        ...awardedScholarships.map(s => ({
+          id: s._id,
+          type: "scholarship_award",
+          title: s.name,
+          subtitle: `${s.provider} • ${s.amount || "Funding Awarded"}`,
+          linkUrl: "/academia/scholarships",
+        })),
       ],
     };
 
     // ─── H. Summary Stats & Next Milestone ────────────────────────────────────
-    const upcomingFutureItems = timelineItems.filter(item => item.daysLeft >= 0);
+    const upcomingFutureItems = timelineItems.filter(
+      item => item.daysLeft >= 0 && !item.details?.no_imminent_deadline
+    );
     const nextMilestone = upcomingFutureItems.length > 0 ? upcomingFutureItems[0] : null;
-    const upcoming30dCount = timelineItems.filter(i => i.daysLeft >= 0 && i.daysLeft <= 30).length;
-    const pendingDecisionsCount = 
-      nonDroppedPrograms.filter(p => p.status === "submitted" || p.status === "interview_additional_requested" || p.status === "decision_received").length +
-      applications.filter(a => 
-        a.status === "submitted_or_outreach" || 
-        a.status === "applied_outreach_sent" || 
-        a.status === "oa_or_initial_chat" || 
-        a.status === "awaiting_response" || 
-        a.status === "interview_scheduled" || 
-        a.status === "interview_or_proposal" || 
-        a.status === "interview_complete" || 
-        a.status === "offer" || 
-        a.status === "offer_or_accepted"
-      ).length;
+    const upcoming30dCount = timelineItems.filter(
+      i => i.daysLeft >= 0 && i.daysLeft <= 30 && !i.details?.no_imminent_deadline
+    ).length;
+    // Build comprehensive list of in-review applications awaiting decision
+    const pendingDecisionsList: PendingDecisionItem[] = [];
+
+    // 1. Academia Programs
+    for (const prog of nonDroppedPrograms) {
+      if (
+        prog.status === "submitted" || 
+        prog.status === "interview_additional_requested" || 
+        prog.status === "decision_received"
+      ) {
+        const univ = orgMap.get(prog.organization_id);
+        const univName = prog.university || univ?.name || "University";
+        const gradApp = gradApps.find((g) => g.program_id === prog._id);
+
+        let statusDisplay = "Submitted & In Review";
+        if (prog.status === "interview_additional_requested") statusDisplay = "Interview / Info Requested";
+        if (prog.status === "decision_received") {
+          statusDisplay = gradApp?.outcome 
+            ? gradApp.outcome.replace(/_/g, " ").toUpperCase() 
+            : "Decision Received";
+        }
+
+        pendingDecisionsList.push({
+          id: `dec_prog_${prog._id}`,
+          title: univName,
+          subtitle: `${prog.program_name || prog.department} (${prog.degree_type.toUpperCase()})`,
+          track: "academia",
+          type: "program",
+          status: prog.status,
+          statusDisplay,
+          decisionDate: gradApp?.decision_at,
+          appliedAt: gradApp?.submitted_at,
+          portalUrl: prog.portal_url,
+          linkUrl: `/academia/${prog._id}`,
+        });
+      }
+    }
+
+    // 2. Applied Scholarships
+    for (const sch of scholarships) {
+      if (sch.status === "applied") {
+        pendingDecisionsList.push({
+          id: `dec_sch_${sch._id}`,
+          title: sch.name,
+          subtitle: `${sch.provider} • ${sch.amount || "Funding"}`,
+          track: "academia",
+          type: "scholarship",
+          status: sch.status,
+          statusDisplay: "Applied & Awaiting Result",
+          decisionDate: sch.decision_date,
+          appliedAt: sch.applied_at,
+          portalUrl: sch.application_portal || sch.link,
+          linkUrl: `/academia/scholarships`,
+          amount: sch.amount,
+        });
+      }
+    }
+
+    // 3. Industry Applications
+    for (const app of applications) {
+      if (
+        app.status === "submitted_or_outreach" || 
+        app.status === "applied_outreach_sent" || 
+        app.status === "oa_or_initial_chat" || 
+        app.status === "awaiting_response" || 
+        app.status === "interview_scheduled" || 
+        app.status === "interview_or_proposal" || 
+        app.status === "interview_complete" || 
+        app.status === "offer" || 
+        app.status === "offer_or_accepted"
+      ) {
+        const opp = oppMap.get(app.opportunity_id);
+        const org = opp ? orgMap.get(opp.organization_id) : null;
+        const companyName = org ? org.name : (opp?.title || "Industry Opportunity");
+
+        let statusDisplay = "Submitted & In Review";
+        if (app.status === "oa_or_initial_chat") statusDisplay = "OA / Initial Assessment";
+        if (app.status === "interview_scheduled" || app.status === "interview_or_proposal" || app.status === "interview_complete") statusDisplay = "Interview Stage";
+        if (app.status === "offer" || app.status === "offer_or_accepted") statusDisplay = "Offer Extended";
+        if (app.status === "awaiting_response") statusDisplay = "Awaiting Response";
+
+        pendingDecisionsList.push({
+          id: `dec_app_${app._id}`,
+          title: companyName,
+          subtitle: opp?.title || "8th Sem Internship",
+          track: "industry",
+          type: "job",
+          status: app.status,
+          statusDisplay,
+          decisionDate: app.decision_date,
+          appliedAt: app.applied_at || app.submitted_at,
+          portalUrl: app.portal_url || opp?.website,
+          linkUrl: opp ? `/8thsemapplications/${opp._id}` : `/8thsemapplications`,
+        });
+      }
+    }
+
+    const pendingDecisionsCount = pendingDecisionsList.length;
 
     return {
       timeline: timelineItems,
       funnel: {
         academia: academiaFunnel,
         industry: industryFunnel,
+        scholarships: scholarshipFunnel,
       },
       decisionForks,
       alerts,
+      pendingDecisions: pendingDecisionsList,
       stats: {
         nextMilestone,
         upcoming30dCount,
