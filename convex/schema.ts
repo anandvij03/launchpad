@@ -44,6 +44,7 @@ const lorStatus = v.object({
     )
   ),
   submitted_at: v.optional(v.number()),
+  added_to_portal_at: v.optional(v.number()), // Unix ms timestamp when student added recommender to university application portal
   recommender_note: v.optional(v.string()),
 });
 
@@ -541,6 +542,9 @@ export default defineSchema({
   // User Settings (doc 04, Fit Scoring)
   // -------------------------------------------------------------------------
   userSettings: defineTable({
+    full_name: v.optional(v.string()),
+    email: v.optional(v.string()),
+    phone: v.optional(v.string()),
     profile_keywords: v.array(v.string()),
     research_interests: v.optional(v.string()),
   }),
@@ -576,4 +580,41 @@ export default defineSchema({
     created_at: v.number(),
     read: v.optional(v.boolean()),
   }).index("by_recommender", ["recommender_id"]),
+
+  // -------------------------------------------------------------------------
+  // Essay & SOP Drafts (SOP Studio)
+  // -------------------------------------------------------------------------
+  essay_drafts: defineTable({
+    program_id: v.optional(v.id("programs")), // null if Master SOP template
+    title: v.string(), // e.g. "TU Delft - Statement of Purpose"
+    essay_type: v.string(), // "Statement of Purpose", "Diversity Essay", "Personal History Statement", etc.
+    prompt_index: v.optional(v.number()), // maps to program.sop_prompts[index]
+    prompt_text: v.optional(v.string()), // snapshot of prompt description
+    word_limit: v.optional(v.union(v.number(), v.string())),
+    target_word_count: v.optional(v.number()),
+    mode: v.union(v.literal("structured"), v.literal("freeform")),
+    sections: v.array(v.object({
+      id: v.string(),
+      title: v.string(),
+      target_words: v.optional(v.number()),
+      notes: v.optional(v.string()),
+      content: v.string(),
+      completed: v.optional(v.boolean()),
+    })),
+    content: v.string(), // composite / freeform text
+    version: v.number(),
+    status: v.union(
+      v.literal("brainstorming"),
+      v.literal("outlining"),
+      v.literal("drafting"),
+      v.literal("reviewing"),
+      v.literal("final")
+    ),
+    target_faculty_ids: v.optional(v.array(v.id("persons"))),
+    google_doc_url: v.optional(v.string()),
+    created_at: v.number(),
+    updated_at: v.number(),
+  })
+    .index("by_program", ["program_id"])
+    .index("by_status", ["status"]),
 });

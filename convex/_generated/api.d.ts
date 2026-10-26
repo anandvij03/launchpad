@@ -26,6 +26,7 @@ import type * as programs from "../programs.js";
 import type * as recommenderPortal from "../recommenderPortal.js";
 import type * as scholarships from "../scholarships.js";
 import type * as seed from "../seed.js";
+import type * as sopDrafts from "../sopDrafts.js";
 import type * as systemMap from "../systemMap.js";
 import type * as testPreps from "../testPreps.js";
 
@@ -54,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   recommenderPortal: typeof recommenderPortal;
   scholarships: typeof scholarships;
   seed: typeof seed;
+  sopDrafts: typeof sopDrafts;
   systemMap: typeof systemMap;
   testPreps: typeof testPreps;
 }>;

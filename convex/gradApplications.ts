@@ -241,12 +241,15 @@ export const updateLorStatus = mutation({
   args: {
     program_id: v.id("programs"),
     recommender_id: v.id("persons"),
-    status: v.union(
-      v.literal("not_requested"),
-      v.literal("requested"),
-      v.literal("in_progress"),
-      v.literal("submitted")
+    status: v.optional(
+      v.union(
+        v.literal("not_requested"),
+        v.literal("requested"),
+        v.literal("in_progress"),
+        v.literal("submitted")
+      )
     ),
+    added_to_portal_at: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     const app = await ctx.db
@@ -259,7 +262,11 @@ export const updateLorStatus = mutation({
     await ctx.db.patch(app._id, {
       lor_status: app.lor_status.map((l) =>
         l.recommender_id === args.recommender_id
-          ? { ...l, status: args.status }
+          ? {
+              ...l,
+              status: args.status !== undefined ? args.status : l.status,
+              added_to_portal_at: args.added_to_portal_at === null ? undefined : (args.added_to_portal_at !== undefined ? args.added_to_portal_at : l.added_to_portal_at),
+            }
           : l
       ),
     });

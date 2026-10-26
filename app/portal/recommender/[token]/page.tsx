@@ -64,8 +64,8 @@ function getGoogleCalendarUrl(prog: any) {
   const details = [
     `Recommendation letter for ${prog.university} - ${prog.program_name}`,
     `Target Deadline: ${formatDate(deadline)}`,
-    prog.scholarship_deadline ? `(Priority Deadline)` : null,
     `Submission Channel: ${methodLabel}`,
+    prog.added_to_portal_at ? `Invitation Status: Dispatched on ${formatDate(prog.added_to_portal_at)}` : `Invitation Status: Pending from applicant`,
     prog.letter_focus_points ? `Focus Points: ${prog.letter_focus_points}` : null,
   ].filter(Boolean).join("\n\n");
 
@@ -94,8 +94,8 @@ function getOutlookCalendarUrl(prog: any) {
   const details = [
     `Recommendation letter for ${prog.university} - ${prog.program_name}`,
     `Target Deadline: ${formatDate(deadline)}`,
-    prog.scholarship_deadline ? `(Priority Deadline)` : null,
     `Submission Channel: ${methodLabel}`,
+    prog.added_to_portal_at ? `Invitation Status: Dispatched on ${formatDate(prog.added_to_portal_at)}` : `Invitation Status: Pending from applicant`,
     prog.letter_focus_points ? `Focus Points: ${prog.letter_focus_points}` : null,
   ].filter(Boolean).join("\n\n");
 
@@ -143,6 +143,13 @@ export default function RecommenderPortalPage() {
     api.recommenderPortal.getPortalData,
     token ? { token } : "skip"
   );
+
+  // Dynamic Metadata Title for Recommender
+  useEffect(() => {
+    if (portalData && portalData.valid && "student" in portalData && portalData.student?.name) {
+      document.title = `Recommendation Schedule: ${portalData.student.name} | Launchpad`;
+    }
+  }, [portalData]);
   const updateStatus = useMutation(api.recommenderPortal.updateLorStatusByToken);
   const sendMessage = useMutation(api.recommenderPortal.sendRecommenderMessage);
 
@@ -342,7 +349,13 @@ export default function RecommenderPortalPage() {
 
             <div>
               <span className="font-semibold text-neutral-900">Applicant: </span>
-              <span>Candidate Dossier</span>
+              <span className="font-medium text-neutral-900">{student.name || "Anand Vij"}</span>
+              {student.email && (
+                <span className="text-neutral-600 font-mono text-[9pt]"> ({student.email})</span>
+              )}
+              {student.phone && (
+                <div className="text-[9pt] text-neutral-600 mt-0.5">{student.phone}</div>
+              )}
               {student.research_interests && (
                 <div className="text-[9pt] text-neutral-700 mt-0.5">
                   <span className="font-semibold">Research Focus: </span>
@@ -397,7 +410,7 @@ export default function RecommenderPortalPage() {
                           {idx + 1}. {prog.university}
                         </span>
                         <span className="text-[9.5pt] font-medium text-neutral-700">
-                          — {prog.program_name}
+                          : {prog.program_name}
                         </span>
                         <span className="text-[8pt] font-semibold uppercase px-1.5 py-0.5 rounded border border-neutral-300 bg-neutral-100 text-neutral-800">
                           {prog.degree_type}
@@ -426,18 +439,24 @@ export default function RecommenderPortalPage() {
                     {/* Structured Key-Value Details */}
                     <div className="mt-2 grid grid-cols-12 gap-x-4 gap-y-1.5 text-[9.5pt] text-neutral-800">
                       <div className="col-span-4">
-                        <span className="font-semibold text-neutral-900">Target Deadline: </span>
+                        <span className="font-semibold text-neutral-900">Deadline: </span>
                         <span className="font-medium">{formatDate(targetDeadline)}</span>
-                        {prog.scholarship_deadline && (
-                          <span className="block text-[8.5pt] text-neutral-600 font-medium">
-                            (Priority Deadline)
-                          </span>
-                        )}
                       </div>
 
                       <div className="col-span-8">
-                        <span className="font-semibold text-neutral-900">Submission Method: </span>
-                        <span>{methodLabel}</span>
+                        <div>
+                          <span className="font-semibold text-neutral-900">Submission Method: </span>
+                          <span>{methodLabel}</span>
+                        </div>
+                        {prog.added_to_portal_at ? (
+                          <div className="text-[8.5pt] text-neutral-800 font-medium mt-0.5">
+                            • Link Dispatched: Added to application on {formatDate(prog.added_to_portal_at)}
+                          </div>
+                        ) : (
+                          <div className="text-[8.5pt] text-neutral-500 italic mt-0.5">
+                            • Link Pending: Applicant has not yet added to university portal
+                          </div>
+                        )}
                         {prog.department && (
                           <span className="block text-[8.5pt] text-neutral-600">
                             Department: {prog.department}
@@ -507,25 +526,49 @@ export default function RecommenderPortalPage() {
           
           {/* 1. Recipient & Greeting Card */}
           <section className="bg-card border border-border/70 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
-            <div>
-              <h1 className="text-lg sm:text-xl md:text-2xl font-semibold tracking-tight text-foreground leading-snug">
-                Recommendation Request — {recommender.name}
-              </h1>
-              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5 flex-wrap">
-                <span>{recommender.organization}</span>
-                {recommender.email && (
-                  <>
-                    <span className="text-border">•</span>
-                    <span>{recommender.email}</span>
-                  </>
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-academia">
+                  Academic Recommendation Packet
+                </div>
+                <h1 className="text-lg sm:text-xl md:text-2xl font-semibold tracking-tight text-foreground leading-snug">
+                  Recommendation Schedule: {recommender.name}
+                </h1>
+                <p className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap pt-0.5">
+                  <span>{recommender.organization}</span>
+                  {recommender.email && (
+                    <>
+                      <span className="text-border">•</span>
+                      <span>{recommender.email}</span>
+                    </>
+                  )}
+                </p>
+              </div>
+
+              {/* Applicant Profile Badge */}
+              <div className="p-3.5 rounded-xl bg-secondary/20 border border-border/60 text-xs shrink-0 space-y-1 min-w-[220px]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                  <span>Applicant</span>
+                  <span className="text-[10px] text-muted-foreground/70 font-mono">Graduate Studies</span>
+                </div>
+                <div className="font-semibold text-foreground text-sm tracking-tight">
+                  {student.name || "Anand Vij"}
+                </div>
+                {student.email && (
+                  <a href={`mailto:${student.email}`} className="text-academia hover:underline block text-[11px]">
+                    {student.email}
+                  </a>
+                )}
+                {student.phone && (
+                  <div className="text-muted-foreground text-[11px]">{student.phone}</div>
                 )}
                 {student.research_interests && (
-                  <>
-                    <span className="text-border">•</span>
-                    <span>Focus: {student.research_interests}</span>
-                  </>
+                  <div className="text-[11px] text-muted-foreground pt-1.5 border-t border-border/40 mt-1 leading-snug">
+                    <span className="font-medium text-foreground">Focus: </span>
+                    <span>{student.research_interests}</span>
+                  </div>
                 )}
-              </p>
+              </div>
             </div>
 
             {/* Message from Applicant */}
@@ -678,11 +721,6 @@ export default function RecommenderPortalPage() {
                                 {formatDate(targetDeadline)}
                               </span>
                             </div>
-                            {prog.scholarship_deadline && (
-                              <div className="text-[10px] text-academia font-medium sm:text-right">
-                                Priority Deadline
-                              </div>
-                            )}
                           </div>
                         </div>
                       </div>
@@ -697,13 +735,30 @@ export default function RecommenderPortalPage() {
 
                       {/* Interactive Actions on Mobile & Desktop (Screen only) */}
                       <div className="mt-4 pt-3.5 border-t border-border/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                        <div className="text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-foreground">Submission method:</span>
-                          <span>
-                            {prog.submission_channel === "portal_link" ? "University portal invitation sent to your email" :
-                             prog.submission_channel === "email_invitation" ? "Email invitation sent to your inbox" :
-                             "Department instructions"}
-                          </span>
+                        <div className="space-y-1">
+                          <div className="text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-foreground">Submission method:</span>
+                            <span>
+                              {prog.submission_channel === "portal_link" ? "University portal invitation sent to your email" :
+                               prog.submission_channel === "email_invitation" ? "Email invitation sent to your inbox" :
+                               "Department instructions"}
+                            </span>
+                          </div>
+
+                          {/* Link Dispatched or Pending Indicator */}
+                          <div className="text-xs pt-0.5">
+                            {prog.added_to_portal_at ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>Link dispatched: Added to university application on {formatDate(prog.added_to_portal_at)}</span>
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                                <span>Invitation pending: Applicant has not yet added your details into the university application system</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex items-center shrink-0">

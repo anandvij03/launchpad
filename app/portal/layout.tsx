@@ -2,8 +2,8 @@ import React from "react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Recommendation Information — Launchpad",
-  description: "Letter of recommendation details, deadlines, and reference materials.",
+  title: "Recommendation Schedule: Anand Vij | Launchpad",
+  description: "Letter of recommendation schedule, deadlines, and reference materials for candidate Anand Vij.",
 };
 
 export default function PortalLayout({
@@ -20,9 +20,9 @@ export default function PortalLayout({
             <span className="font-bold tracking-tight text-foreground">
               LAUNCHPAD
             </span>
-            <span className="text-border">/</span>
+            <span className="text-border">:</span>
             <span className="text-muted-foreground font-medium truncate">
-              Recommendation Information
+              Academic Recommendation Portal
             </span>
           </div>
         </div>
@@ -38,7 +38,7 @@ export default function PortalLayout({
         <div className="max-w-5xl mx-auto px-4">
           <p>
             Private link intended for the designated recommender. 
-            For questions or corrections, please contact the applicant directly.
+            For questions or corrections, please contact the applicant (Anand Vij) directly.
           </p>
         </div>
       </footer>

@@ -147,12 +147,45 @@ export const create = mutation({
       v.literal("scraped"),
     ),
     primary_contact_id: v.optional(v.id("persons")),
+    initial_status: v.optional(
+      v.union(
+        v.literal("draft"),
+        v.literal("preparing_materials"),
+        v.literal("submitted_or_outreach"),
+      ),
+    ),
+    applied_at: v.optional(v.number()),
   },
-  handler: async (ctx, args) => {
-    return await ctx.db.insert("opportunities", {
+  handler: async (ctx, { initial_status = "draft", applied_at, ...args }) => {
+    if (initial_status === "draft") {
+      return await ctx.db.insert("opportunities", {
+        ...args,
+        status: "draft",
+      });
+    }
+
+    const oppId = await ctx.db.insert("opportunities", {
       ...args,
-      status: "draft", // always starts as draft per doc 02
+      status: "active",
     });
+
+    const status = initial_status === "submitted_or_outreach" ? "submitted_or_outreach" : "preparing_materials";
+    const submissionTimestamp = applied_at || (status === "submitted_or_outreach" ? Date.now() : undefined);
+
+    const applicationId = await ctx.db.insert("applications", {
+      opportunity_id: oppId,
+      status,
+      document_ids: [],
+      outreach_log: [],
+      applied_at: submissionTimestamp,
+      submitted_at: submissionTimestamp,
+    });
+
+    await ctx.db.patch(oppId, {
+      application_id: applicationId,
+    });
+
+    return oppId;
   },
 });
 

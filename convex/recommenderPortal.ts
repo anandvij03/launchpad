@@ -74,6 +74,7 @@ export const getPortalData = query({
           lor_status: lorEntry?.status || "not_requested",
           letter_focus_points: lorEntry?.letter_focus_points || "",
           submission_channel: lorEntry?.submission_channel || (program.portal_url ? "portal_link" : "email_invitation"),
+          added_to_portal_at: lorEntry?.added_to_portal_at,
           submitted_at: lorEntry?.submitted_at,
           recommender_note: lorEntry?.recommender_note || "",
         };
@@ -122,6 +123,9 @@ export const getPortalData = query({
         notes_from_student: person.recommender_packet_notes || "",
       },
       student: {
+        name: userSettings?.full_name || "Anand Vij",
+        email: userSettings?.email || "",
+        phone: userSettings?.phone || "",
         research_interests: userSettings?.research_interests || "",
         keywords: userSettings?.profile_keywords || [],
       },
@@ -300,8 +304,9 @@ export const updateLetterFocusPoints = mutation({
         v.literal("postal_or_other")
       )
     ),
+    added_to_portal_at: v.optional(v.union(v.number(), v.null())),
   },
-  handler: async (ctx, { program_id, recommender_id, letter_focus_points, submission_channel }) => {
+  handler: async (ctx, { program_id, recommender_id, letter_focus_points, submission_channel, added_to_portal_at }) => {
     const app = await ctx.db
       .query("grad_applications")
       .withIndex("by_program", (q) => q.eq("program_id", program_id))
@@ -317,6 +322,7 @@ export const updateLetterFocusPoints = mutation({
           ...lor,
           letter_focus_points: letter_focus_points !== undefined ? letter_focus_points : (lor.letter_focus_points || ""),
           submission_channel: submission_channel !== undefined ? submission_channel : lor.submission_channel,
+          added_to_portal_at: added_to_portal_at === null ? undefined : (added_to_portal_at !== undefined ? added_to_portal_at : lor.added_to_portal_at),
         };
       }
       return lor;

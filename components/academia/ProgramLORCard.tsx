@@ -7,7 +7,7 @@ import { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Users, Mail, Plus, X, ExternalLink, Loader2, Save } from "lucide-react";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 interface ProgramLORCardProps {
   programId: Id<"programs">;
@@ -134,11 +134,31 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
                       ({recommender.organization?.name || "No Organization"})
                     </span>
                   </div>
-                  <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                    <Mail className="h-3 w-3" />
-                    <a href={`mailto:${recommender.email}`} className="text-academia hover:underline">
-                      {recommender.email}
-                    </a>
+                  <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5 flex-wrap">
+                    <span className="flex items-center gap-1">
+                      <Mail className="h-3 w-3" />
+                      <a href={`mailto:${recommender.email}`} className="text-academia hover:underline">
+                        {recommender.email}
+                      </a>
+                    </span>
+                    <span className="text-border">•</span>
+                    {lor.added_to_portal_at ? (
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                        Added to portal ({formatDate(lor.added_to_portal_at)})
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => updateLorStatus({
+                          program_id: programId,
+                          recommender_id: recommender._id,
+                          added_to_portal_at: Date.now(),
+                        })}
+                        className="text-amber-600 dark:text-amber-400 hover:underline"
+                        title="Click to mark as added to university application portal today"
+                      >
+                        Pending portal invitation (Mark Added Today)
+                      </button>
+                    )}
                   </div>
                 </div>
 

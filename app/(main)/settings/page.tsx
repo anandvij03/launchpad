@@ -14,6 +14,9 @@ export default function SettingsPage() {
   const settings = useQuery(api.ai.getUserSettings);
   const saveSettings = useMutation(api.ai.saveUserSettings);
 
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [keywords, setKeywords] = useState<string[]>([]);
   const [newKeyword, setNewKeyword] = useState("");
   const [interests, setInterests] = useState("");
@@ -30,6 +33,9 @@ export default function SettingsPage() {
 
   // Load existing settings once available
   if (settings !== undefined && !isLoaded) {
+    setFullName(settings?.full_name || "Anand Vij");
+    setEmail(settings?.email || "");
+    setPhone(settings?.phone || "");
     setKeywords(settings?.profile_keywords || []);
     setInterests(settings?.research_interests || "");
     setIsLoaded(true);
@@ -48,6 +54,9 @@ export default function SettingsPage() {
 
   const handleSave = async () => {
     await saveSettings({
+      full_name: fullName.trim() || "Anand Vij",
+      email: email.trim() || undefined,
+      phone: phone.trim() || undefined,
       profile_keywords: keywords,
       research_interests: interests,
     });
@@ -156,6 +165,49 @@ export default function SettingsPage() {
           <p className="text-muted-foreground">
             Configure your profile and manage application data.
           </p>
+        </div>
+
+        <div className="bg-card border border-border rounded-xl p-6 shadow-sm space-y-4">
+          <div>
+            <h2 className="text-xl font-semibold">Applicant Profile</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              These details appear on your public recommendation portal and export dossiers.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+                Full Name
+              </label>
+              <Input
+                placeholder="Anand Vij"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+                Email Address
+              </label>
+              <Input
+                type="email"
+                placeholder="anand@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+                Phone (Optional)
+              </label>
+              <Input
+                placeholder="+1 (555) 012-3456"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+          </div>
         </div>
 
         <div className="bg-card border border-border rounded-xl p-6 shadow-sm">

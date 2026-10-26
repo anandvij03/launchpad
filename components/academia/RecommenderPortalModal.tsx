@@ -68,6 +68,7 @@ export function RecommenderPortalModal({
   const [notes, setNotes] = useState(recommender?.recommender_packet_notes || "");
   const [isSavingNotes, setIsSavingNotes] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   // Focus points per program state
   const [focusPointsMap, setFocusPointsMap] = useState<Record<string, string>>(() => {
@@ -102,12 +103,23 @@ export function RecommenderPortalModal({
     return map;
   });
 
+  const [addedDatesMap, setAddedDatesMap] = useState<Record<string, number | null>>(() => {
+    const map: Record<string, number | null> = {};
+    assignedApps.forEach((app) => {
+      const lor = app.lor_status?.find((l: any) => l.recommender_id === recommender?._id);
+      map[app.program_id] = lor?.added_to_portal_at || null;
+    });
+    return map;
+  });
+
   const [savingFocusProgId, setSavingFocusProgId] = useState<string | null>(null);
   const [savedFocusProgId, setSavedFocusProgId] = useState<string | null>(null);
   const [savingChannelProgId, setSavingChannelProgId] = useState<string | null>(null);
   const [savedChannelProgId, setSavedChannelProgId] = useState<string | null>(null);
   const [savingUrlProgId, setSavingUrlProgId] = useState<string | null>(null);
   const [savedUrlProgId, setSavedUrlProgId] = useState<string | null>(null);
+  const [savingDateProgId, setSavingDateProgId] = useState<string | null>(null);
+  const [savedDateProgId, setSavedDateProgId] = useState<string | null>(null);
 
   if (!recommender) return null;
 
@@ -198,8 +210,26 @@ export function RecommenderPortalModal({
     }
   };
 
+  const handleUpdateAddedDate = async (programId: string, timestamp: number | null) => {
+    setAddedDatesMap((prev) => ({ ...prev, [programId]: timestamp }));
+    setSavingDateProgId(programId);
+    try {
+      await updateFocusPoints({
+        program_id: programId as Id<"programs">,
+        recommender_id: recommender._id,
+        added_to_portal_at: timestamp,
+      });
+      setSavedDateProgId(programId);
+      setTimeout(() => setSavedDateProgId(null), 2500);
+    } catch (err: any) {
+      alert("Failed to update portal date: " + err.message);
+    } finally {
+      setSavingDateProgId(null);
+    }
+  };
+
   // Pre-generate professional email draft
-  const emailSubject = `Graduate Application Recommendation Schedule & Materials — [Your Name]`;
+  const emailSubject = `Graduate Application Recommendation Schedule & Materials — Anand Vij`;
   const schoolsList = assignedApps
     .map((app) => {
       const deadline = app.program?.scholarship_deadline || app.program?.application_deadline;
@@ -227,7 +257,7 @@ ${schoolsList || "• (No programs assigned yet)"}
 Please let me know if you would like any additional materials or details. Thank you again for your time, mentorship, and support!
 
 Warm regards,
-[Your Name]`;
+Anand Vij`;
 
   const handleCopyEmail = () => {
     navigator.clipboard.writeText(`Subject: ${emailSubject}\n\n${emailBody}`);
@@ -370,14 +400,40 @@ Warm regards,
                       <ExternalLink className="w-3 h-3" /> Preview Portal as Professor
                     </a>
 
-                    <button
-                      onClick={handleGenerateToken}
-                      disabled={isGenerating}
-                      className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
-                    >
-                      <RefreshCw className={cn("w-3 h-3", isGenerating && "animate-spin")} />
-                      Reset URL Token
-                    </button>
+                    {confirmReset ? (
+                      <div className="flex items-center gap-1.5 bg-red-500/10 border border-red-500/30 px-2 py-1 rounded text-[11px] text-red-600 dark:text-red-400">
+                        <span>Are you sure? Previous link will stop working.</span>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={isGenerating}
+                          onClick={async () => {
+                            await handleGenerateToken();
+                            setConfirmReset(false);
+                          }}
+                          className="h-5 text-[10px] px-2"
+                        >
+                          {isGenerating ? "Resetting..." : "Yes, Reset"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setConfirmReset(false)}
+                          className="h-5 text-[10px] px-1.5 text-muted-foreground"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmReset(true)}
+                        disabled={isGenerating}
+                        className="text-[11px] text-muted-foreground hover:text-red-500 flex items-center gap-1 transition-colors"
+                      >
+                        <RefreshCw className={cn("w-3 h-3", isGenerating && "animate-spin")} />
+                        Reset URL Token
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -520,6 +576,85 @@ Warm regards,
                         </div>
                       </div>
                     )}
+
+                    {/* University Portal Invitation Status (Link Reached Tracker) */}
+                    <div className="bg-secondary/15 p-2.5 rounded-lg border border-border/40 space-y-1.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            University Portal Invitation (Link Status)
+                          </div>
+                          <div className="text-xs mt-0.5">
+                            {addedDatesMap[app.program_id] ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                                <Check className="h-3 w-3" /> Added on {formatDate(addedDatesMap[app.program_id]!)} (Link dispatched)
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground italic flex items-center gap-1">
+                                <Clock className="h-3 w-3 text-amber-500" /> Not yet added in application portal (Professor sees: "Invitation pending")
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {addedDatesMap[app.program_id] ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="date"
+                                value={new Date(addedDatesMap[app.program_id]!).toISOString().split("T")[0]}
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    const [y, m, d] = e.target.value.split("-").map(Number);
+                                    const ts = Date.UTC(y, m - 1, d);
+                                    handleUpdateAddedDate(app.program_id, ts);
+                                  }
+                                }}
+                                className="text-[11px] h-7 rounded border border-border bg-background px-1.5 font-medium"
+                              />
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleUpdateAddedDate(app.program_id, null)}
+                                className="h-7 text-[11px] px-2 text-muted-foreground hover:text-red-500"
+                                title="Clear date (mark as not yet added)"
+                              >
+                                Clear
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleUpdateAddedDate(app.program_id, Date.now())}
+                                disabled={savingDateProgId === app.program_id}
+                                className="h-7 text-[11px] px-2.5 border-academia/40 text-academia hover:bg-academia/10"
+                              >
+                                Mark Added Today
+                              </Button>
+                              <input
+                                type="date"
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    const [y, m, d] = e.target.value.split("-").map(Number);
+                                    const ts = Date.UTC(y, m - 1, d);
+                                    handleUpdateAddedDate(app.program_id, ts);
+                                  }
+                                }}
+                                className="text-[11px] h-7 rounded border border-border bg-background px-1.5 font-medium text-muted-foreground"
+                                title="Or pick specific date added"
+                              />
+                            </div>
+                          )}
+                          {savedDateProgId === app.program_id && (
+                            <span className="text-[10px] text-emerald-500 font-semibold flex items-center gap-0.5">
+                              <Check className="h-3 w-3" /> Saved
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
                     <div>
                       <label className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">
