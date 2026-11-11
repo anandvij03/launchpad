@@ -528,10 +528,10 @@ export default function RecommenderPortalPage() {
           <section className="bg-card border border-border/70 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="space-y-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-academia">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground font-mono">
                   Academic Recommendation Packet
                 </div>
-                <h1 className="text-lg sm:text-xl md:text-2xl font-semibold tracking-tight text-foreground leading-snug">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground leading-snug">
                   Recommendation Schedule: {recommender.name}
                 </h1>
                 <p className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap pt-0.5">
@@ -546,16 +546,16 @@ export default function RecommenderPortalPage() {
               </div>
 
               {/* Applicant Profile Badge */}
-              <div className="p-3.5 rounded-xl bg-secondary/20 border border-border/60 text-xs shrink-0 space-y-1 min-w-[220px]">
+              <div className="p-3.5 rounded-xl bg-secondary/60 border border-border/80 text-xs shrink-0 space-y-1 min-w-[220px]">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
                   <span>Applicant</span>
-                  <span className="text-[10px] text-muted-foreground/70 font-mono">Graduate Studies</span>
+                  <span className="text-[10px] text-muted-foreground font-mono">Graduate Studies</span>
                 </div>
                 <div className="font-semibold text-foreground text-sm tracking-tight">
                   {student.name || "Anand Vij"}
                 </div>
                 {student.email && (
-                  <a href={`mailto:${student.email}`} className="text-academia hover:underline block text-[11px]">
+                  <a href={`mailto:${student.email}`} className="text-foreground hover:underline font-medium block text-[11px]">
                     {student.email}
                   </a>
                 )}
@@ -563,7 +563,7 @@ export default function RecommenderPortalPage() {
                   <div className="text-muted-foreground text-[11px]">{student.phone}</div>
                 )}
                 {student.research_interests && (
-                  <div className="text-[11px] text-muted-foreground pt-1.5 border-t border-border/40 mt-1 leading-snug">
+                  <div className="text-[11px] text-muted-foreground pt-1.5 border-t border-border/60 mt-1 leading-snug">
                     <span className="font-medium text-foreground">Focus: </span>
                     <span>{student.research_interests}</span>
                   </div>
@@ -573,7 +573,7 @@ export default function RecommenderPortalPage() {
 
             {/* Message from Applicant */}
             {recommender.notes_from_student ? (
-              <div className="p-3.5 sm:p-4 rounded-xl bg-secondary/30 border border-border/50 text-sm leading-relaxed text-foreground whitespace-pre-wrap">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-secondary/40 border border-border/60 text-sm leading-relaxed text-foreground whitespace-pre-wrap">
                 {recommender.notes_from_student}
               </div>
             ) : (
@@ -596,15 +596,15 @@ export default function RecommenderPortalPage() {
                   </p>
                 )}
               </div>
-              <span className="text-xs font-bold text-academia bg-academia/10 px-2 py-0.5 rounded border border-academia/20">
+              <span className="text-xs font-semibold text-foreground bg-secondary px-2.5 py-0.5 rounded-full border border-border/80 font-mono">
                 {progressPercent}%
               </span>
             </div>
 
             {/* Progress bar */}
-            <div className="w-full bg-secondary/70 h-2 rounded-full overflow-hidden">
+            <div className="w-full bg-secondary/80 h-2 rounded-full overflow-hidden">
               <div
-                className="bg-academia h-full rounded-full transition-all duration-300"
+                className="bg-foreground h-full rounded-full transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -614,27 +614,27 @@ export default function RecommenderPortalPage() {
               <Button
                 variant="outline"
                 onClick={() => setCalendarModalOpen(true)}
-                className="min-h-[44px] text-xs font-medium flex items-center justify-center gap-2 border-border hover:bg-secondary/60 active:scale-[0.98]"
+                className="min-h-[44px] text-xs font-medium flex items-center justify-center gap-2 border-border/80 hover:bg-secondary active:scale-[0.98]"
               >
-                <CalendarPlus className="w-4 h-4 text-academia shrink-0" />
+                <CalendarPlus className="w-4 h-4 text-foreground shrink-0" />
                 <span>Add to Calendar</span>
               </Button>
 
               <Button
                 variant="outline"
                 onClick={() => window.print()}
-                className="min-h-[44px] text-xs font-medium flex items-center justify-center gap-2 border-border hover:bg-secondary/60 active:scale-[0.98]"
+                className="min-h-[44px] text-xs font-medium flex items-center justify-center gap-2 border-border/80 hover:bg-secondary active:scale-[0.98]"
               >
-                <Printer className="w-4 h-4 text-muted-foreground shrink-0" />
+                <Printer className="w-4 h-4 text-foreground shrink-0" />
                 <span>Save as PDF / Print</span>
               </Button>
 
               <Button
                 variant="outline"
                 onClick={() => setMessageModalOpen(true)}
-                className="min-h-[44px] text-xs font-medium flex items-center justify-center gap-2 border-border hover:border-academia/50 hover:bg-academia/5 active:scale-[0.98]"
+                className="min-h-[44px] text-xs font-medium flex items-center justify-center gap-2 border-border/80 hover:bg-secondary active:scale-[0.98]"
               >
-                <Send className="w-4 h-4 text-academia shrink-0" />
+                <Send className="w-4 h-4 text-foreground shrink-0" />
                 <span>Write Note</span>
               </Button>
             </div>
@@ -663,17 +663,17 @@ export default function RecommenderPortalPage() {
                   const daysLeft = Math.ceil((targetDeadline - now) / (1000 * 60 * 60 * 24));
                   const isSubmitted = prog.lor_status === "submitted";
 
-                  let urgencyBadgeClass = "bg-secondary text-muted-foreground border-border";
-                  let urgencyText = `${daysLeft} days left`;
+                  let urgencyBadgeClass = "bg-secondary text-foreground border-border/80 font-mono";
+                  let urgencyText = `${daysLeft}d left`;
                   if (daysLeft < 0) {
-                    urgencyBadgeClass = "bg-red-500/10 text-red-500 border-red-500/20";
-                    urgencyText = "Deadline passed";
+                    urgencyBadgeClass = "bg-muted text-muted-foreground border-border/60 font-mono";
+                    urgencyText = "Passed";
                   } else if (daysLeft <= 14) {
-                    urgencyBadgeClass = "bg-red-500/10 text-red-500 border-red-500/20 font-medium";
+                    urgencyBadgeClass = "bg-foreground text-background border-foreground font-mono font-medium";
                     urgencyText = `Due in ${daysLeft}d`;
                   } else if (daysLeft <= 30) {
-                    urgencyBadgeClass = "bg-amber-500/10 text-amber-500 border-amber-500/20 font-medium";
-                    urgencyText = `Due in ${daysLeft} days`;
+                    urgencyBadgeClass = "bg-secondary text-foreground border-border/80 font-mono font-medium";
+                    urgencyText = `Due in ${daysLeft}d`;
                   }
 
                   return (
@@ -682,8 +682,8 @@ export default function RecommenderPortalPage() {
                       className={cn(
                         "bg-card border rounded-2xl p-4 sm:p-5 transition-all shadow-xs",
                         isSubmitted 
-                          ? "border-emerald-500/30 bg-emerald-500/[0.02]" 
-                          : "border-border/70 hover:border-academia/40"
+                          ? "border-slate-300/80 bg-secondary/30" 
+                          : "border-border/80 hover:border-foreground/30"
                       )}
                     >
                       {/* Top Header Row: University, Badges, & Deadline */}
@@ -694,12 +694,12 @@ export default function RecommenderPortalPage() {
                               {prog.university}
                             </h3>
 
-                            <span className="text-[11px] font-medium px-2 py-0.5 rounded border bg-secondary/50 text-foreground">
+                            <span className="text-[11px] font-mono px-2 py-0.5 rounded border border-border/80 bg-secondary/50 text-foreground">
                               {prog.degree_type}
                             </span>
 
                             {prog.has_biyearly_intake && prog.target_intake === "secondary" && (
-                              <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-secondary text-foreground border border-border/80">
                                 {prog.secondary_intake_term || "Spring"} Intake
                               </span>
                             )}
@@ -727,7 +727,7 @@ export default function RecommenderPortalPage() {
 
                       {/* Notes for this Program */}
                       {prog.letter_focus_points && (
-                        <div className="mt-3 p-3 rounded-xl bg-secondary/30 border border-border/40 text-xs leading-relaxed">
+                        <div className="mt-3 p-3 rounded-xl bg-secondary/40 border border-border/60 text-xs leading-relaxed">
                           <span className="font-semibold text-foreground">Notes for this program: </span>
                           <span className="text-muted-foreground">{prog.letter_focus_points}</span>
                         </div>
@@ -748,13 +748,13 @@ export default function RecommenderPortalPage() {
                           {/* Link Dispatched or Pending Indicator */}
                           <div className="text-xs pt-0.5">
                             {prog.added_to_portal_at ? (
-                              <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span className="text-foreground font-medium flex items-center gap-1.5">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-foreground" />
                                 <span>Link dispatched: Added to university application on {formatDate(prog.added_to_portal_at)}</span>
                               </span>
                             ) : (
-                              <span className="text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                              <span className="text-muted-foreground italic flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
                                 <span>Invitation pending: Applicant has not yet added your details into the university application system</span>
                               </span>
                             )}
@@ -767,10 +767,10 @@ export default function RecommenderPortalPage() {
                             disabled={updatingProgId === prog.program_id}
                             onClick={() => handleToggleStatus(prog.program_id, prog.lor_status)}
                             className={cn(
-                              "w-full sm:w-auto min-h-[44px] sm:min-h-[34px] px-4 text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98]",
+                              "w-full sm:w-auto min-h-[44px] sm:min-h-[34px] px-4 text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-xs",
                               isSubmitted 
-                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20" 
-                                : "bg-academia text-white hover:bg-academia/90"
+                                ? "bg-secondary text-foreground border border-border/80 hover:bg-muted" 
+                                : "bg-foreground text-background hover:bg-foreground/90 font-medium"
                             )}
                           >
                             <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -804,15 +804,15 @@ export default function RecommenderPortalPage() {
                   return (
                     <div
                       key={doc._id}
-                      className="bg-card border border-border/60 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs"
+                      className="bg-card border border-border/70 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs shadow-xs"
                     >
                       <div className="flex items-center gap-2.5 truncate">
-                        <FileText className="w-4 h-4 text-academia shrink-0" />
+                        <FileText className="w-4 h-4 text-foreground shrink-0" />
                         <div className="truncate">
                           <div className="font-medium text-foreground truncate">
                             {label}
                           </div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-[11px] text-muted-foreground font-mono">
                             v{doc.version} • {formatDate(doc.created_at)}
                           </div>
                         </div>
@@ -823,7 +823,7 @@ export default function RecommenderPortalPage() {
                           href={doc.file_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-secondary hover:bg-academia hover:text-white text-foreground text-xs font-medium transition-colors shrink-0 flex items-center justify-center"
+                          className="min-h-[34px] px-3.5 py-1.5 rounded-lg border border-border/80 bg-card hover:bg-secondary text-foreground text-xs font-medium transition-colors shrink-0 flex items-center justify-center shadow-xs"
                         >
                           View
                         </a>
@@ -839,7 +839,7 @@ export default function RecommenderPortalPage() {
           {allRecentMessages.length > 0 && (
             <div className="lg:hidden bg-card border border-border/70 rounded-2xl p-4 shadow-xs space-y-3 print:hidden">
               <div className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-academia" />
+                <MessageSquare className="w-4 h-4 text-foreground" />
                 <h3 className="text-sm font-semibold text-foreground">
                   Delivered Notes to Applicant ({allRecentMessages.length})
                 </h3>
@@ -848,10 +848,10 @@ export default function RecommenderPortalPage() {
                 {allRecentMessages.map((m: any, idx: number) => (
                   <div
                     key={m._id || idx}
-                    className="p-3 rounded-xl bg-secondary/30 border border-border/40 text-xs space-y-1"
+                    className="p-3 rounded-xl bg-secondary/40 border border-border/60 text-xs space-y-1"
                   >
                     <span className="text-foreground italic">"{m.message}"</span>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-[10px] text-muted-foreground font-mono">
                       {formatDate(m.created_at)}
                     </div>
                   </div>
@@ -871,46 +871,46 @@ export default function RecommenderPortalPage() {
                 Submission Progress
               </div>
               <div className="flex items-baseline justify-between mt-1.5">
-                <span className="text-2xl font-bold tracking-tight text-foreground">
-                  {totalSubmitted} <span className="text-sm font-normal text-muted-foreground">of {programs.length}</span>
+                <span className="text-2xl font-bold tracking-tight text-foreground font-mono">
+                  {totalSubmitted} <span className="text-sm font-normal text-muted-foreground font-sans">of {programs.length}</span>
                 </span>
-                <span className="text-xs font-bold text-academia bg-academia/10 px-2 py-0.5 rounded border border-academia/20">
+                <span className="text-xs font-semibold text-foreground bg-secondary px-2.5 py-0.5 rounded-full border border-border/80 font-mono">
                   {progressPercent}% completed
                 </span>
               </div>
 
               {/* Visual Progress Bar */}
-              <div className="w-full bg-secondary/70 h-2 rounded-full mt-2.5 overflow-hidden">
+              <div className="w-full bg-secondary/80 h-2 rounded-full mt-2.5 overflow-hidden">
                 <div
-                  className="bg-academia h-full rounded-full transition-all duration-300"
+                  className="bg-foreground h-full rounded-full transition-all duration-300"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
 
               {nextDueProgram && totalSubmitted < programs.length && (
                 <p className="text-[11px] text-muted-foreground mt-3 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>Next due: <strong>{formatDate(nextDueProgram.scholarship_deadline || nextDueProgram.application_deadline)}</strong> ({nextDueProgram.university})</span>
+                  <Clock className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  <span>Next due: <strong className="text-foreground">{formatDate(nextDueProgram.scholarship_deadline || nextDueProgram.application_deadline)}</strong> ({nextDueProgram.university})</span>
                 </p>
               )}
             </div>
 
             {/* Unified Top Actions */}
-            <div className="pt-3 border-t border-border/50 space-y-2">
+            <div className="pt-3 border-t border-border/60 space-y-2">
               <Button
                 variant="outline"
                 onClick={() => setCalendarModalOpen(true)}
-                className="w-full min-h-[40px] text-xs font-medium flex items-center justify-center gap-2 border-border hover:border-academia/50 hover:bg-academia/5 active:scale-[0.98]"
+                className="w-full min-h-[40px] text-xs font-medium flex items-center justify-center gap-2 border-border/80 hover:bg-secondary active:scale-[0.98]"
               >
-                <CalendarPlus className="w-4 h-4 text-academia" />
+                <CalendarPlus className="w-4 h-4 text-foreground" />
                 <span>Add to Calendar</span>
               </Button>
               <Button
                 variant="outline"
                 onClick={() => window.print()}
-                className="w-full min-h-[40px] text-xs font-medium flex items-center justify-center gap-2 border-border hover:bg-secondary/70 active:scale-[0.98]"
+                className="w-full min-h-[40px] text-xs font-medium flex items-center justify-center gap-2 border-border/80 hover:bg-secondary active:scale-[0.98]"
               >
-                <Printer className="w-4 h-4 text-muted-foreground" />
+                <Printer className="w-4 h-4 text-foreground" />
                 <span>Save as PDF / Print</span>
               </Button>
             </div>
@@ -919,7 +919,7 @@ export default function RecommenderPortalPage() {
           {/* Sidebar Card 2: Note to Applicant ("Write Note" right at sidebar) */}
           <div className="bg-card border border-border/70 rounded-2xl p-5 shadow-xs space-y-3.5">
             <div className="flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-academia" />
+              <MessageSquare className="w-4 h-4 text-foreground" />
               <h3 className="text-sm font-semibold text-foreground">
                 Note to Applicant
               </h3>
@@ -930,7 +930,7 @@ export default function RecommenderPortalPage() {
             <Button
               variant="default"
               onClick={() => setMessageModalOpen(true)}
-              className="w-full min-h-[40px] text-xs font-medium bg-academia hover:bg-academia/90 text-white flex items-center justify-center gap-2 active:scale-[0.98]"
+              className="w-full min-h-[40px] text-xs font-medium bg-foreground text-background hover:bg-foreground/90 flex items-center justify-center gap-2 active:scale-[0.98] shadow-xs"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Write Note to Applicant</span>
@@ -974,7 +974,7 @@ export default function RecommenderPortalPage() {
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-academia" /> Direct in Browser (Web Calendar)
+                <Globe className="w-3.5 h-3.5 text-foreground" /> Direct in Browser (Web Calendar)
               </span>
               <span className="text-[11px] text-muted-foreground">No download required</span>
             </div>
@@ -999,17 +999,17 @@ export default function RecommenderPortalPage() {
                         href={getGoogleCalendarUrl(prog)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-border bg-card hover:border-academia/50 hover:text-academia text-foreground text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <CalendarPlus className="w-3.5 h-3.5 text-academia" /> Google
+                        <CalendarPlus className="w-3.5 h-3.5 text-foreground" /> Google
                       </a>
                       <a
                         href={getOutlookCalendarUrl(prog)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-border bg-card hover:border-sky-500/50 hover:text-sky-400 text-foreground text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <CalendarPlus className="w-3.5 h-3.5 text-sky-400" /> Outlook
+                        <CalendarPlus className="w-3.5 h-3.5 text-foreground" /> Outlook
                       </a>
                     </div>
                   </div>
@@ -1056,8 +1056,8 @@ export default function RecommenderPortalPage() {
       >
         <div className="space-y-4">
           {messageSentSuccess ? (
-            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm font-medium flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <div className="p-4 rounded-xl bg-secondary border border-border text-foreground text-sm font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 shrink-0 text-foreground" />
               Your note has been delivered to the applicant's dashboard.
             </div>
           ) : (
@@ -1086,7 +1086,7 @@ export default function RecommenderPortalPage() {
                 <Button
                   disabled={isSendingMessage || !messageText.trim()}
                   onClick={handleSendMessage}
-                  className="bg-academia hover:bg-academia/90 text-white min-h-[44px] sm:min-h-[36px] flex items-center justify-center gap-2 font-medium"
+                  className="bg-foreground hover:bg-foreground/90 text-background min-h-[44px] sm:min-h-[36px] flex items-center justify-center gap-2 font-medium"
                 >
                   <Send className="w-4 h-4" />
                   {isSendingMessage ? "Sending..." : "Send Note to Applicant"}

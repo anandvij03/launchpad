@@ -63,6 +63,78 @@
     font-feature-settings: "cv11", "ss01";
   }
 
+  /* ─── Minimalist Black, White & Slate Themes (For Public Portal) ─── */
+  .portal-slate-light,
+  .portal-slate-theme {
+    --background: 210 40% 98%;          /* #f8fafc soft slate-50 */
+    --foreground: 222 47% 11%;          /* #0f172a deep slate-900 / black */
+
+    --card: 0 0% 100%;                  /* #ffffff crisp white */
+    --card-foreground: 222 47% 11%;     /* #0f172a deep slate-900 */
+
+    --popover: 0 0% 100%;               /* #ffffff */
+    --popover-foreground: 222 47% 11%;
+
+    --primary: 222 47% 11%;             /* #0f172a solid black/deep slate */
+    --primary-foreground: 0 0% 100%;    /* #ffffff */
+
+    --secondary: 210 25% 94%;           /* #f1f5f9 subtle slate-100 */
+    --secondary-foreground: 222 47% 11%;
+
+    --muted: 210 20% 90%;               /* #e2e8f0 slate-200 */
+    --muted-foreground: 215 16% 45%;    /* #64748b slate-500 */
+
+    --accent: 210 25% 94%;              /* #f1f5f9 */
+    --accent-foreground: 222 47% 11%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 214 20% 86%;              /* #e2e8f0 crisp slate border */
+    --input: 214 20% 86%;
+    --ring: 222 47% 11%;
+
+    --academia: 222 47% 11%;            /* #0f172a locked to deep slate/black */
+    --academia-muted: 210 25% 94%;
+
+    color-scheme: light;
+  }
+
+  .portal-slate-dark {
+    --background: 222 47% 6%;           /* #090d16 deep pitch slate */
+    --foreground: 210 40% 98%;          /* #f8fafc crisp off-white */
+
+    --card: 222 47% 9%;                 /* #0f172a deep card slate */
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222 47% 9%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 210 40% 98%;             /* #f8fafc pure white */
+    --primary-foreground: 222 47% 11%;  /* #0f172a */
+
+    --secondary: 217 33% 15%;           /* #1e293b dark slate secondary */
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217 33% 15%;
+    --muted-foreground: 215 20% 65%;    /* #94a3b8 slate-400 */
+
+    --accent: 217 33% 15%;
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 217 33% 18%;              /* #26334a subtle slate border */
+    --input: 217 33% 18%;
+    --ring: 210 40% 98%;
+
+    --academia: 210 40% 98%;            /* crisp off-white */
+    --academia-muted: 217 33% 15%;
+
+    color-scheme: dark;
+  }
+
   /* Scrollbar styling */
   ::-webkit-scrollbar {
     width: 6px;
