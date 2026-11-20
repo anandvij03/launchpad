@@ -3,8 +3,9 @@
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Plus, CheckCircle2, ArrowRight, ExternalLink } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
 import { Dialog } from "@/components/ui/dialog";
@@ -22,6 +23,12 @@ export function TestPrepWidget() {
         <h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
           Standardized Tests
         </h2>
+        <Link
+          href="/academia/tests"
+          className="text-xs text-academia hover:underline flex items-center gap-1 font-medium"
+        >
+          View Tests & Cutoffs <ArrowRight className="h-3 w-3" />
+        </Link>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <TestCard testType="GRE" data={grePrep} programs={activePrograms} />
@@ -88,11 +95,15 @@ function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "I
             onClick={() => setIsStatsOpen(true)}
           >
             <h3 className="font-semibold text-academia underline decoration-academia/30 underline-offset-4">{testType}</h3>
-            {requiringPrograms.length > 0 && (
+            {data?.status === "completed" ? (
+              <span className="text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-medium px-2 py-0.5 rounded-full flex items-center gap-1">
+                <CheckCircle2 className="h-2.5 w-2.5" /> Done
+              </span>
+            ) : requiringPrograms.length > 0 ? (
               <span className="text-[10px] bg-academia/10 text-academia px-2 py-0.5 rounded-full">
                 {requiringPrograms.length} required
               </span>
-            )}
+            ) : null}
           </button>
           
           <Dialog
@@ -206,6 +217,19 @@ function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "I
         </div>
       ) : data ? (
         <div className="space-y-2 text-sm">
+          {data.status === "completed" && (
+            <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-md mb-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Official Score</span>
+                <span className="text-sm font-bold text-emerald-800 dark:text-emerald-300">{data.actual_score || "Done"}</span>
+              </div>
+              {data.score_breakdown && (
+                <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                  {data.score_breakdown}
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex justify-between">
             <span className="text-muted-foreground">Target Date:</span>
             <span>{formatDate(data.target_date)}</span>
@@ -214,14 +238,19 @@ function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "I
             <span className="text-muted-foreground">Target Score:</span>
             <span>{data.score_target}</span>
           </div>
-          {/* Practice Log can be expanded here later */}
-          <div className="pt-2 border-t border-border/50 mt-2 text-xs text-muted-foreground text-center">
-            {data.practice_log?.length || 0} practice sessions logged
+          <div className="pt-2 border-t border-border/50 mt-2 flex items-center justify-between text-xs text-muted-foreground">
+            <span>{data.practice_log?.length || 0} sessions</span>
+            <Link href="/academia/tests" className="text-academia hover:underline flex items-center gap-0.5 font-medium">
+              Cutoffs <ExternalLink className="h-3 w-3" />
+            </Link>
           </div>
         </div>
       ) : (
-        <div className="text-sm text-muted-foreground text-center py-4">
-          No goal set for {testType}
+        <div className="text-sm text-muted-foreground text-center py-4 space-y-1">
+          <p>No goal set for {testType}</p>
+          <Link href="/academia/tests" className="text-xs text-academia hover:underline inline-block font-medium">
+            Configure in Tests Hub &rarr;
+          </Link>
         </div>
       )}
     </div>

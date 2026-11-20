@@ -3,7 +3,7 @@
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Banknote, Calendar, Link as LinkIcon, Plus, Pencil, Trash2, CheckCircle2, Circle, XCircle, ExternalLink, Clock, Sparkles } from "lucide-react";
+import { ArrowLeft, Banknote, Calendar, Link as LinkIcon, Plus, Pencil, Trash2, CheckCircle2, Circle, XCircle, ExternalLink, Clock, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Id } from "@/convex/_generated/dataModel";
@@ -20,6 +20,8 @@ export default function ScholarshipsPage() {
   const deleteScholarship = useMutation(api.scholarships.remove);
 
   const programsList = useQuery(api.programs.listWithOrg); // To link scholarships to specific programs
+  const gradApps = useQuery(api.gradApplications.getPipeline) || [];
+  const persons = useQuery(api.persons.listWithOrg) || [];
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<Id<"scholarships"> | null>(null);
@@ -278,6 +280,50 @@ export default function ScholarshipsPage() {
                         <ExternalLink className="h-4 w-4" /> Program Application Portal
                       </a>
                     )}
+
+                    {/* Assigned Recommenders for this Scholarship */}
+                    {(() => {
+                      if (!scholarship.program_id) return null;
+                      const app = gradApps.find((a: any) => a.program_id === scholarship.program_id);
+                      const assignedLors = app?.lor_status || [];
+                      if (assignedLors.length === 0) return null;
+
+                      return (
+                        <div className="pt-2.5 border-t border-border/40 space-y-1.5">
+                          <div className="text-[11px] font-semibold text-muted-foreground flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <Users className="h-3 w-3 text-academia" />
+                              <span>Assigned Recommenders ({assignedLors.length})</span>
+                            </span>
+                            <Link href="/academia/recommenders" className="text-[10px] text-academia hover:underline">
+                              Manage &rarr;
+                            </Link>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {assignedLors.map((lor: any) => {
+                              const rec = persons.find((p: any) => p._id === lor.recommender_id);
+                              if (!rec) return null;
+                              return (
+                                <span
+                                  key={lor.recommender_id}
+                                  className={cn(
+                                    "text-[10px] px-2 py-0.5 rounded font-medium border flex items-center gap-1",
+                                    lor.status === "submitted"
+                                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-semibold"
+                                      : "bg-secondary/70 text-foreground border-border/50"
+                                  )}
+                                >
+                                  {rec.name}
+                                  <span className="text-[9px] text-muted-foreground capitalize">
+                                    ({lor.status === "submitted" ? "✓ Done" : lor.status.replace("_", " ")})
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {(scholarship.requirements || scholarship.notes) && (

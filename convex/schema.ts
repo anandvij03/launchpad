@@ -518,6 +518,7 @@ export default defineSchema({
     score_breakdown: v.optional(v.string()),
     score_valid_until: v.optional(v.number()),
     score_sent_programs: v.optional(v.array(v.id("programs"))),
+    cleared_programs: v.optional(v.array(v.id("programs"))),
     notes: v.optional(v.string()),
     practice_log: v.array(practiceEntry),
   })

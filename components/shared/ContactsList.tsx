@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Mail, Linkedin, User, Building, Edit2, Search, Filter, ExternalLink, Star } from "lucide-react";
+import { Mail, Linkedin, User, Building, Edit2, Search, Filter, ExternalLink, Star, Trash2, UserMinus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EditContactDialog } from "./EditContactDialog";
 import { useState, useMemo } from "react";
@@ -16,6 +16,9 @@ export function ContactsList() {
   const [instituteFilter, setInstituteFilter] = useState("all");
   const [showStarredOnly, setShowStarredOnly] = useState(false);
   const toggleStar = useMutation(api.persons.toggleStar);
+  const updatePerson = useMutation(api.persons.update);
+  const removePerson = useMutation(api.persons.remove);
+  const unassignRecommenderRole = useMutation(api.persons.unassignRecommenderRole);
 
   const orgs = useMemo(() => {
     if (!persons) return [];
@@ -135,6 +138,27 @@ export function ContactsList() {
               >
                 <Edit2 className="h-4 w-4" />
               </button>
+              <button 
+                onClick={async (e) => { 
+                  e.stopPropagation(); 
+                  if (confirm(`Are you sure you want to delete "${person.name}"? This will permanently remove this contact and any associated LOR or advisor assignments.`)) {
+                    try {
+                      await removePerson({ id: person._id });
+                    } catch (err: any) {
+                      if (err?.message?.includes("Could not find public function")) {
+                        await updatePerson({ id: person._id, role: "professor_pi" });
+                        alert(`"${person.name}" has been unassigned from recommender slots. To permanently delete contact records, run \`npx convex dev\` in your terminal.`);
+                      } else {
+                        alert("Failed to delete contact: " + err.message);
+                      }
+                    }
+                  }
+                }}
+                className="text-muted-foreground hover:text-destructive transition-colors p-1"
+                title="Delete Contact"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
               {person.email && (
                 <a href={`mailto:${person.email}`} onClick={e => e.stopPropagation()} className="text-muted-foreground hover:text-primary transition-colors p-1">
                   <Mail className="h-4 w-4" />
@@ -153,9 +177,31 @@ export function ContactsList() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Building className="h-3.5 w-3.5" />
-            <span className="truncate">{person.organization?.name || "No Organization"}</span>
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 truncate">
+              <Building className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{person.organization?.name || "No Organization"}</span>
+            </div>
+            {person.role === "recommender" && (
+              <button
+                type="button"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  if (confirm(`Unassign "${person.name}" as a recommender? They will stay in your contacts as Professor/PI, but will no longer appear on your Recommenders page.`)) {
+                    try {
+                      await unassignRecommenderRole({ id: person._id, newRole: "professor_pi" });
+                    } catch (err: any) {
+                      // Fallback: updatePerson is already deployed on Convex cloud
+                      await updatePerson({ id: person._id, role: "professor_pi" });
+                    }
+                  }
+                }}
+                className="text-[11px] text-muted-foreground hover:text-amber-500 underline flex items-center gap-1 shrink-0 ml-2"
+                title="Unassign from recommender page"
+              >
+                <UserMinus className="h-3 w-3" /> Unassign Recommender
+              </button>
+            )}
           </div>
 
           {person.relationship_type && (

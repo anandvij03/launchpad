@@ -56,6 +56,8 @@ export const saveTestPrep = mutation({
     actual_score: v.optional(v.string()),
     score_breakdown: v.optional(v.string()),
     score_valid_until: v.optional(v.number()),
+    score_sent_programs: v.optional(v.array(v.id("programs"))),
+    cleared_programs: v.optional(v.array(v.id("programs"))),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -138,6 +140,8 @@ export const update = mutation({
     actual_score: v.optional(v.string()),
     score_breakdown: v.optional(v.string()),
     score_valid_until: v.optional(v.number()),
+    score_sent_programs: v.optional(v.array(v.id("programs"))),
+    cleared_programs: v.optional(v.array(v.id("programs"))),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...fields }) => {
@@ -173,6 +177,45 @@ export const toggleScoreSent = mutation({
       : [...currentList, args.programId];
 
     await ctx.db.patch(args.testPrepId, { score_sent_programs: updated });
+    return !exists;
+  },
+});
+
+export const completeTest = mutation({
+  args: {
+    id: v.id("test_preps"),
+    actual_score: v.string(),
+    score_breakdown: v.optional(v.string()),
+    score_valid_until: v.optional(v.number()),
+    notes: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.id, {
+      status: "completed",
+      actual_score: args.actual_score,
+      score_breakdown: args.score_breakdown,
+      score_valid_until: args.score_valid_until,
+      notes: args.notes,
+    });
+  },
+});
+
+export const toggleProgramCleared = mutation({
+  args: {
+    testPrepId: v.id("test_preps"),
+    programId: v.id("programs"),
+  },
+  handler: async (ctx, args) => {
+    const testPrep = await ctx.db.get(args.testPrepId);
+    if (!testPrep) throw new Error("Test prep record not found");
+
+    const currentList = testPrep.cleared_programs || [];
+    const exists = currentList.includes(args.programId);
+    const updated = exists
+      ? currentList.filter((id) => id !== args.programId)
+      : [...currentList, args.programId];
+
+    await ctx.db.patch(args.testPrepId, { cleared_programs: updated });
     return !exists;
   },
 });

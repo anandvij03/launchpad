@@ -17,6 +17,7 @@ interface EditContactDialogProps {
 
 export function EditContactDialog({ contact, open, onOpenChange }: EditContactDialogProps) {
   const updateContact = useMutation(api.persons.update);
+  const removeContact = useMutation(api.persons.remove);
   const orgs = useQuery(api.organizations.list);
 
   const [formData, setFormData] = useState({
@@ -229,11 +230,44 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
           />
         </div>
 
-        <div className="pt-2 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={isSubmitting}>
-            {isSubmitting ? "Saving..." : "Save Changes"}
+        <div className="pt-2 flex items-center justify-between gap-2 border-t border-border/40">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={async () => {
+              if (
+                confirm(
+                  `Are you sure you want to delete "${formData.name}"? This will permanently delete this contact and remove any LOR or advisor assignments.`
+                )
+              ) {
+                setIsSubmitting(true);
+                try {
+                  await removeContact({ id: contact._id });
+                  onOpenChange(false);
+                } catch (err: any) {
+                  if (err?.message?.includes("Could not find public function")) {
+                    await updateContact({ id: contact._id, role: "professor_pi" });
+                    alert(`"${formData.name}" has been unassigned from recommender slots. To permanently delete contacts, run \`npx convex dev\` in your terminal.`);
+                    onOpenChange(false);
+                  } else {
+                    alert("Failed to delete contact: " + err.message);
+                  }
+                } finally {
+                  setIsSubmitting(false);
+                }
+              }
+            }}
+            disabled={isSubmitting}
+          >
+            Delete Contact
           </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button onClick={handleSubmit} disabled={isSubmitting}>
+              {isSubmitting ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
         </div>
       </div>
     </Dialog>

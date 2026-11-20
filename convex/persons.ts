@@ -163,3 +163,90 @@ export const toggleStar = mutation({
     await ctx.db.patch(id, { is_starred: !person.is_starred });
   },
 });
+
+// ─── Remove person completely ──────────────────────────────────────────
+export const remove = mutation({
+  args: { id: v.id("persons") },
+  handler: async (ctx, { id }) => {
+    const person = await ctx.db.get(id);
+    if (!person) return;
+
+    // 1. Remove person from any grad_applications where assigned as recommender
+    const allGradApps = await ctx.db.query("grad_applications").collect();
+    for (const app of allGradApps) {
+      if (app.lor_status?.some((lor) => lor.recommender_id === id)) {
+        await ctx.db.patch(app._id, {
+          lor_status: app.lor_status.filter((lor) => lor.recommender_id !== id),
+        });
+      }
+    }
+
+    // 2. Remove from any programs advisor_ids
+    const allPrograms = await ctx.db.query("programs").collect();
+    for (const prog of allPrograms) {
+      if (prog.advisor_ids?.includes(id)) {
+        await ctx.db.patch(prog._id, {
+          advisor_ids: prog.advisor_ids.filter((aid) => aid !== id),
+        });
+      }
+    }
+
+    // 3. Remove recommender_messages
+    const messages = await ctx.db
+      .query("recommender_messages")
+      .withIndex("by_recommender", (q) => q.eq("recommender_id", id))
+      .collect();
+    for (const msg of messages) {
+      await ctx.db.delete(msg._id);
+    }
+
+    // 4. Remove deadline_events referencing this person
+    const deadlineEvents = await ctx.db
+      .query("deadline_events")
+      .withIndex("by_entity", (q) =>
+        q.eq("linked_entity_type", "person").eq("linked_entity_id", id)
+      )
+      .collect();
+    for (const de of deadlineEvents) {
+      await ctx.db.delete(de._id);
+    }
+
+    // 5. Delete the person record
+    await ctx.db.delete(id);
+  },
+});
+
+// ─── Unassign as Recommender Role (keeps contact, changes role) ─────────
+export const unassignRecommenderRole = mutation({
+  args: {
+    id: v.id("persons"),
+    newRole: v.optional(
+      v.union(
+        v.literal("professor_pi"),
+        v.literal("other"),
+        v.literal("alumnus"),
+        v.literal("recruiter"),
+        v.literal("hr_contact")
+      )
+    ),
+  },
+  handler: async (ctx, { id, newRole }) => {
+    const person = await ctx.db.get(id);
+    if (!person) throw new Error("Person not found");
+
+    // Remove any active LOR assignments across grad applications
+    const allGradApps = await ctx.db.query("grad_applications").collect();
+    for (const app of allGradApps) {
+      if (app.lor_status?.some((lor) => lor.recommender_id === id)) {
+        await ctx.db.patch(app._id, {
+          lor_status: app.lor_status.filter((lor) => lor.recommender_id !== id),
+        });
+      }
+    }
+
+    await ctx.db.patch(id, {
+      role: newRole || "professor_pi",
+      portal_enabled: false,
+    });
+  },
+});

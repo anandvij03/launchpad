@@ -28,7 +28,10 @@ import {
   Clock,
   AlertTriangle,
   Send,
-  Loader2
+  Loader2,
+  Trash2,
+  UserMinus,
+  Banknote
 } from "lucide-react";
 import Link from "next/link";
 import { useState, useMemo, useEffect } from "react";
@@ -43,13 +46,21 @@ export default function RecommendersPage() {
   const persons = useQuery(api.persons.listWithOrg);
   const gradApps = useQuery(api.gradApplications.getPipeline);
   const programs = useQuery(api.programs.listWithOrg);
+  const scholarships = useQuery(api.scholarships.listAll) || [];
+  const orgs = useQuery(api.organizations.list) || [];
 
   const assignRecommender = useMutation(api.gradApplications.assignRecommender);
   const unassignRecommender = useMutation(api.gradApplications.unassignRecommender);
   const updateLorStatus = useMutation(api.gradApplications.updateLorStatus);
   const updatePerson = useMutation(api.persons.update);
+  const removePerson = useMutation(api.persons.remove);
+  const unassignRecommenderRole = useMutation(api.persons.unassignRecommenderRole);
+  const createProgram = useMutation(api.programs.create);
+  const updateScholarship = useMutation(api.scholarships.update);
 
   const [viewMode, setViewMode] = useState<ViewMode>("overview");
+  const [assignmentFilter, setAssignmentFilter] = useState<"all" | "assigned" | "unassigned">("all");
+  const [targetTypeFilter, setTargetTypeFilter] = useState<"all" | "programs" | "scholarships">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [editingRecommender, setEditingRecommender] = useState<any>(null);
   const [portalModalRec, setPortalModalRec] = useState<any | null>(null);
@@ -59,6 +70,51 @@ export default function RecommendersPage() {
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [modalDefaultRecId, setModalDefaultRecId] = useState<string | undefined>();
   const [modalDefaultProgId, setModalDefaultProgId] = useState<string | undefined>();
+
+  // Helper: ensures a target (either a degree program or a scholarship) is ready as a programId for LOR assignment
+  const resolveTargetProgramId = async (targetKey: string): Promise<Id<"programs"> | null> => {
+    if (!targetKey) return null;
+
+    if (targetKey.startsWith("scholarship:")) {
+      const scholarshipId = targetKey.replace("scholarship:", "");
+      const scholarship = scholarships.find((s: any) => s._id === scholarshipId);
+      if (!scholarship) return null;
+
+      // If the scholarship already has a program_id
+      if (scholarship.program_id) {
+        return scholarship.program_id;
+      }
+
+      // Standalone scholarship: create a program representation
+      const defaultOrgId = (scholarship as any).organization?._id || orgs[0]?._id;
+      if (!defaultOrgId) {
+        throw new Error("Cannot assign scholarship: no organization found. Please add an organization first.");
+      }
+
+      const newProgId = await createProgram({
+        university: scholarship.provider || "Scholarship Foundation",
+        program_name: scholarship.name,
+        department: "Scholarship & Funding",
+        degree_type: "Scholarship",
+        organization_id: defaultOrgId,
+        funding_type: "funded_assistantship",
+        application_deadline: scholarship.deadline || Date.now() + 90 * 24 * 60 * 60 * 1000,
+        website: scholarship.link || "https://scholarships.org",
+        tier: "reach",
+        lor_count: 2,
+      });
+
+      await updateScholarship({
+        id: scholarship._id,
+        program_id: newProgId,
+      });
+
+      return newProgId;
+    }
+
+    const progId = targetKey.startsWith("program:") ? targetKey.replace("program:", "") : targetKey;
+    return progId as Id<"programs">;
+  };
 
   if (persons === undefined || gradApps === undefined || programs === undefined) {
     return <div className="p-8 text-center animate-pulse">Loading recommenders pipeline...</div>;
@@ -98,17 +154,39 @@ export default function RecommendersPage() {
     return false;
   }).length;
 
+  // Assigned vs Unassigned counts
+  const assignedRecommendersCount = recommenders.filter((rec) =>
+    gradApps.some((app) => app.lor_status?.some((lor: any) => lor.recommender_id === rec._id))
+  ).length;
+  const unassignedRecommendersCount = recommenders.length - assignedRecommendersCount;
+
   // Filtered recommenders
   const filteredRecommenders = recommenders.filter((rec) => {
     const q = searchQuery.toLowerCase();
     const nameMatch = rec.name.toLowerCase().includes(q);
     const emailMatch = rec.email.toLowerCase().includes(q);
     const orgMatch = rec.organization?.name?.toLowerCase().includes(q);
-    return nameMatch || emailMatch || orgMatch;
+    const matchesSearch = nameMatch || emailMatch || orgMatch;
+    if (!matchesSearch) return false;
+
+    if (assignmentFilter === "assigned") {
+      return gradApps.some((app) =>
+        app.lor_status?.some((lor: any) => lor.recommender_id === rec._id)
+      );
+    }
+    if (assignmentFilter === "unassigned") {
+      return !gradApps.some((app) =>
+        app.lor_status?.some((lor: any) => lor.recommender_id === rec._id)
+      );
+    }
+    return true;
   });
 
-  // Filtered programs
+  // Filtered programs and scholarships
   const filteredPrograms = programs.filter((prog) => {
+    if (targetTypeFilter === "programs" && prog.degree_type === "Scholarship") return false;
+    if (targetTypeFilter === "scholarships" && prog.degree_type !== "Scholarship") return false;
+
     const q = searchQuery.toLowerCase();
     const univMatch = prog.university.toLowerCase().includes(q);
     const progMatch = prog.program_name?.toLowerCase().includes(q);
@@ -120,6 +198,53 @@ export default function RecommendersPage() {
     setModalDefaultRecId(recId);
     setModalDefaultProgId(progId);
     setAssignModalOpen(true);
+  };
+
+  const handleDeleteRecommender = async (rec: any) => {
+    if (
+      confirm(
+        `Are you sure you want to permanently delete "${rec.name}"? This will remove this contact from Launchpad and clean up any LOR assignments.`
+      )
+    ) {
+      try {
+        await removePerson({ id: rec._id });
+      } catch (err: any) {
+        if (err?.message?.includes("Could not find public function")) {
+          // If delete mutation is not yet synced to Convex cloud, unassign them from recommenders
+          await updatePerson({ id: rec._id, role: "professor_pi" });
+          alert(`"${rec.name}" has been unassigned as a recommender so they no longer appear on this page. To permanently delete contacts, run \`npx convex dev\` in your terminal.`);
+        } else {
+          alert("Failed to delete contact: " + err.message);
+        }
+      }
+    }
+  };
+
+  const handleUnassignRecommenderRole = async (rec: any) => {
+    if (
+      confirm(
+        `Unassign "${rec.name}" as a recommender? They will stay in your contacts graph as a Professor/PI, but will no longer appear on your Recommenders page.`
+      )
+    ) {
+      try {
+        await unassignRecommenderRole({ id: rec._id, newRole: "professor_pi" });
+      } catch (err: any) {
+        // Fallback for when persons:unassignRecommenderRole is not yet pushed to Convex cloud
+        // 1. Remove active LOR slots using the already deployed gradApplications:unassignRecommender
+        const assignedApps = gradApps.filter((app) =>
+          app.lor_status?.some((lor: any) => lor.recommender_id === rec._id)
+        );
+        for (const app of assignedApps) {
+          try {
+            await unassignRecommender({ program_id: app.program_id, recommender_id: rec._id });
+          } catch (e) {
+            console.warn("Failed to unassign from app", app._id, e);
+          }
+        }
+        // 2. Change their role to professor_pi using the already deployed persons:update
+        await updatePerson({ id: rec._id, role: "professor_pi" });
+      }
+    }
   };
 
   return (
@@ -195,21 +320,99 @@ export default function RecommendersPage() {
               )}
             >
               <GraduationCap className="h-3.5 w-3.5 text-academia" /> 
-              By Program ({programs.length})
+              By Target ({programs.length})
             </button>
           </div>
 
-          {/* Search Box */}
+          {/* Search Box & Assignment Filter */}
           {viewMode !== "overview" && (
-            <div className="relative w-full sm:w-64">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder={viewMode === "recommenders" ? "Search recommenders..." : "Search programs..."}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8 pl-8 text-xs bg-background"
-              />
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative w-full sm:w-60">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  type="text"
+                  placeholder={viewMode === "recommenders" ? "Search recommenders..." : "Search programs or scholarships..."}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-8 pl-8 text-xs bg-background"
+                />
+              </div>
+
+              {viewMode === "recommenders" && (
+                <div className="flex items-center bg-secondary/50 p-0.5 rounded-lg border border-border/50 text-xs">
+                  <button
+                    onClick={() => setAssignmentFilter("all")}
+                    className={cn(
+                      "px-2.5 py-1 rounded text-xs transition-colors",
+                      assignmentFilter === "all"
+                        ? "bg-background font-semibold text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    All ({recommenders.length})
+                  </button>
+                  <button
+                    onClick={() => setAssignmentFilter("assigned")}
+                    className={cn(
+                      "px-2.5 py-1 rounded text-xs transition-colors",
+                      assignmentFilter === "assigned"
+                        ? "bg-background font-semibold text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Assigned ({assignedRecommendersCount})
+                  </button>
+                  <button
+                    onClick={() => setAssignmentFilter("unassigned")}
+                    className={cn(
+                      "px-2.5 py-1 rounded text-xs transition-colors",
+                      assignmentFilter === "unassigned"
+                        ? "bg-background font-semibold text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Unassigned ({unassignedRecommendersCount})
+                  </button>
+                </div>
+              )}
+
+              {viewMode === "programs" && (
+                <div className="flex items-center bg-secondary/50 p-0.5 rounded-lg border border-border/50 text-xs">
+                  <button
+                    onClick={() => setTargetTypeFilter("all")}
+                    className={cn(
+                      "px-2.5 py-1 rounded text-xs transition-colors",
+                      targetTypeFilter === "all"
+                        ? "bg-background font-semibold text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    All Targets
+                  </button>
+                  <button
+                    onClick={() => setTargetTypeFilter("programs")}
+                    className={cn(
+                      "px-2.5 py-1 rounded text-xs transition-colors",
+                      targetTypeFilter === "programs"
+                        ? "bg-background font-semibold text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    🎓 Degree Programs
+                  </button>
+                  <button
+                    onClick={() => setTargetTypeFilter("scholarships")}
+                    className={cn(
+                      "px-2.5 py-1 rounded text-xs transition-colors",
+                      targetTypeFilter === "scholarships"
+                        ? "bg-background font-semibold text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    💰 Scholarships
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -247,6 +450,8 @@ export default function RecommendersPage() {
             onStatusChange={async (programId, recommenderId, status) => {
               await updateLorStatus({ program_id: programId, recommender_id: recommenderId, status });
             }}
+            onDeleteRecommender={handleDeleteRecommender}
+            onUnassignRole={handleUnassignRecommenderRole}
           />
         ) : viewMode === "recommenders" ? (
           // ================= Recommender-wise View =================
@@ -255,9 +460,11 @@ export default function RecommendersPage() {
               <Users className="h-8 w-8 mx-auto text-muted-foreground mb-3" />
               <h3 className="text-lg font-medium">No recommenders found</h3>
               <p className="text-sm text-muted-foreground mt-1 mb-4">
-                {searchQuery ? "No recommenders match your search criteria." : "You haven't marked any contacts as recommenders yet."}
+                {searchQuery || assignmentFilter !== "all"
+                  ? "No recommenders match your current filters."
+                  : "You haven't marked any contacts as recommenders yet."}
               </p>
-              {!searchQuery && (
+              {!searchQuery && assignmentFilter === "all" && (
                 <AddContactDialog defaultRole="recommender">
                   <Button className="bg-academia text-white hover:bg-academia/90">Add Recommender</Button>
                 </AddContactDialog>
@@ -276,6 +483,7 @@ export default function RecommendersPage() {
                     recommender={recommender}
                     assignedApps={assignedApps}
                     allPrograms={programs}
+                    allScholarships={scholarships}
                     onEdit={() => setEditingRecommender(recommender)}
                     onOpenPortal={() => {
                       setPortalModalRec(recommender);
@@ -285,8 +493,10 @@ export default function RecommendersPage() {
                       setPortalModalRec(recommender);
                       setPortalModalTab("focus_points");
                     }}
-                    onAssignAndSave={async (programId, status) => {
-                      await assignRecommender({ program_id: programId, recommender_id: recommender._id, status });
+                    onAssignAndSave={async (targetKey, status) => {
+                      const targetProgramId = await resolveTargetProgramId(targetKey);
+                      if (!targetProgramId) return;
+                      await assignRecommender({ program_id: targetProgramId, recommender_id: recommender._id, status });
                     }}
                     onUnassign={async (programId) => {
                       await unassignRecommender({ program_id: programId, recommender_id: recommender._id });
@@ -298,6 +508,8 @@ export default function RecommendersPage() {
                       await updatePerson({ id: recommender._id, notes });
                     }}
                     onOpenModal={() => handleOpenAssignModal(recommender._id)}
+                    onDelete={() => handleDeleteRecommender(recommender)}
+                    onUnassignRole={() => handleUnassignRecommenderRole(recommender)}
                   />
                 );
               })}
@@ -369,11 +581,16 @@ export default function RecommendersPage() {
           onClose={() => setAssignModalOpen(false)}
           recommenders={recommenders}
           programs={programs}
+          scholarships={scholarships}
           gradApps={gradApps}
           defaultRecommenderId={modalDefaultRecId}
-          defaultProgramId={modalDefaultProgId}
-          onSave={async (programId, recommenderId, status) => {
-            await assignRecommender({ program_id: programId, recommender_id: recommenderId, status });
+          defaultTargetId={modalDefaultProgId}
+          onSave={async (targetKey, recommenderId, status) => {
+            const targetProgramId = await resolveTargetProgramId(targetKey);
+            if (!targetProgramId) {
+              throw new Error("Could not resolve target program or scholarship.");
+            }
+            await assignRecommender({ program_id: targetProgramId, recommender_id: recommenderId, status });
           }}
         />
       </main>
@@ -389,49 +606,62 @@ function AssignLORModal({
   onClose,
   recommenders,
   programs,
+  scholarships = [],
   gradApps,
   defaultRecommenderId,
-  defaultProgramId,
+  defaultTargetId,
   onSave,
 }: {
   open: boolean;
   onClose: () => void;
   recommenders: any[];
   programs: any[];
+  scholarships?: any[];
   gradApps: any[];
   defaultRecommenderId?: string;
-  defaultProgramId?: string;
-  onSave: (programId: Id<"programs">, recommenderId: Id<"persons">, status: any) => Promise<void>;
+  defaultTargetId?: string;
+  onSave: (targetKey: string, recommenderId: Id<"persons">, status: any) => Promise<void>;
 }) {
   const [selectedRecId, setSelectedRecId] = useState<string>("");
-  const [selectedProgId, setSelectedProgId] = useState<string>("");
+  const [selectedTargetKey, setSelectedTargetKey] = useState<string>("");
   const [status, setStatus] = useState<string>("not_requested");
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const degreePrograms = useMemo(() => programs.filter((p) => p.degree_type !== "Scholarship"), [programs]);
+
   useEffect(() => {
     if (open) {
       setSelectedRecId(defaultRecommenderId || (recommenders[0]?._id ?? ""));
-      setSelectedProgId(defaultProgramId || (programs[0]?._id ?? ""));
+      const initialTarget = defaultTargetId 
+        ? defaultTargetId.startsWith("scholarship:") || defaultTargetId.startsWith("program:") 
+          ? defaultTargetId 
+          : `program:${defaultTargetId}`
+        : degreePrograms[0]?._id 
+          ? `program:${degreePrograms[0]._id}` 
+          : scholarships[0]?._id 
+            ? `scholarship:${scholarships[0]._id}` 
+            : "";
+      setSelectedTargetKey(initialTarget);
       setStatus("not_requested");
       setErrorMsg("");
     }
-  }, [open, defaultRecommenderId, defaultProgramId, recommenders, programs]);
+  }, [open, defaultRecommenderId, defaultTargetId, recommenders, degreePrograms, scholarships]);
 
   const handleSave = async () => {
     if (!selectedRecId) {
       setErrorMsg("Please select a recommender.");
       return;
     }
-    if (!selectedProgId) {
-      setErrorMsg("Please select a program.");
+    if (!selectedTargetKey) {
+      setErrorMsg("Please select a target program or scholarship.");
       return;
     }
 
     setIsSaving(true);
     setErrorMsg("");
     try {
-      await onSave(selectedProgId as Id<"programs">, selectedRecId as Id<"persons">, status);
+      await onSave(selectedTargetKey, selectedRecId as Id<"persons">, status);
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || "Failed to assign recommender. Please try again.");
@@ -445,7 +675,7 @@ function AssignLORModal({
       open={open}
       onClose={onClose}
       title="Assign Recommendation Letter"
-      description="Link a recommender to a target college application and set their initial status."
+      description="Link a recommender to a target college program or scholarship and set their initial status."
     >
       <div className="p-6 space-y-4">
         {errorMsg && (
@@ -474,19 +704,32 @@ function AssignLORModal({
 
         <div>
           <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
-            Target College & Program
+            Target College, Program or Scholarship
           </label>
           <select
-            value={selectedProgId}
-            onChange={(e) => setSelectedProgId(e.target.value)}
+            value={selectedTargetKey}
+            onChange={(e) => setSelectedTargetKey(e.target.value)}
             className="w-full h-9 text-sm rounded-md border border-border bg-background px-3 outline-none focus:ring-1 focus:ring-academia"
           >
-            <option value="">-- Choose Target Program --</option>
-            {programs.map((prog) => (
-              <option key={prog._id} value={prog._id}>
-                {prog.university} — {prog.program_name || prog.department} ({prog.degree_type})
-              </option>
-            ))}
+            <option value="">-- Choose Target (Program or Scholarship) --</option>
+            {degreePrograms.length > 0 && (
+              <optgroup label="🎓 Degree Programs">
+                {degreePrograms.map((prog) => (
+                  <option key={prog._id} value={`program:${prog._id}`}>
+                    {prog.university} — {prog.program_name || prog.department} ({prog.degree_type})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {scholarships.length > 0 && (
+              <optgroup label="💰 Scholarships & Fellowships">
+                {scholarships.map((s) => (
+                  <option key={s._id} value={`scholarship:${s._id}`}>
+                    {s.name} ({s.provider}{s.amount ? ` • ${s.amount}` : ""})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
 
@@ -513,7 +756,7 @@ function AssignLORModal({
           <Button
             size="sm"
             onClick={handleSave}
-            disabled={isSaving || !selectedRecId || !selectedProgId}
+            disabled={isSaving || !selectedRecId || !selectedTargetKey}
             className="bg-academia text-white hover:bg-academia/90 flex items-center gap-1.5"
           >
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -536,6 +779,8 @@ function OverviewStatsView({
   onOpenPortal,
   onUnassign,
   onStatusChange,
+  onDeleteRecommender,
+  onUnassignRole,
 }: {
   recommenders: any[];
   programs: any[];
@@ -544,6 +789,8 @@ function OverviewStatsView({
   onOpenPortal: (rec: any) => void;
   onUnassign: (progId: Id<"programs">, recId: Id<"persons">) => Promise<void>;
   onStatusChange: (progId: Id<"programs">, recId: Id<"persons">, status: any) => Promise<void>;
+  onDeleteRecommender: (rec: any) => Promise<void>;
+  onUnassignRole: (rec: any) => Promise<void>;
 }) {
   const totalAssigned = gradApps.reduce((acc, app) => acc + (app.lor_status?.length || 0), 0);
   const totalRequired = programs.reduce((acc, p) => acc + (p.requirements?.lor_count || 0), 0);
@@ -729,7 +976,7 @@ function OverviewStatsView({
                   </div>
 
                   {/* Actions */}
-                  <div className="shrink-0 flex items-center gap-2">
+                  <div className="shrink-0 flex items-center gap-1.5">
                     <Button
                       variant="outline"
                       size="sm"
@@ -746,6 +993,24 @@ function OverviewStatsView({
                       className="h-7 text-xs"
                     >
                       <Plus className="h-3 w-3 mr-1" /> Assign Program
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onUnassignRole(rec)}
+                      className="h-7 w-7 text-muted-foreground hover:text-amber-500"
+                      title="Unassign recommender role (keeps in Contacts)"
+                    >
+                      <UserMinus className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onDeleteRecommender(rec)}
+                      className="h-7 w-7 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
+                      title="Delete contact completely"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -929,12 +1194,25 @@ function OverviewStatsView({
                       <div className="text-[11px] text-muted-foreground">{item.recommenderOrg || item.recommenderEmail}</div>
                     </td>
                     <td className="px-4 py-3 font-medium text-foreground">
-                      <Link href={`/academia/${item.programId}`} className="hover:underline">
-                        {item.university}
-                      </Link>
+                      {item.degree === "Scholarship" ? (
+                        <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+                          <Banknote className="h-3.5 w-3.5" />
+                          {item.university}
+                        </span>
+                      ) : (
+                        <Link href={`/academia/${item.programId}`} className="hover:underline">
+                          {item.university}
+                        </Link>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {item.degree} {item.programName}
+                      {item.degree === "Scholarship" ? (
+                        <span className="text-emerald-700 dark:text-emerald-300 font-medium">
+                          {item.programName}
+                        </span>
+                      ) : (
+                        `${item.degree} ${item.programName}`
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <select
@@ -984,6 +1262,7 @@ function RecommenderCard({
   recommender,
   assignedApps,
   allPrograms,
+  allScholarships = [],
   onEdit,
   onOpenPortal,
   onOpenSubmissionMethod,
@@ -992,31 +1271,45 @@ function RecommenderCard({
   onStatusChange,
   onSaveNotes,
   onOpenModal,
+  onDelete,
+  onUnassignRole,
 }: {
   recommender: any;
   assignedApps: any[];
   allPrograms: any[];
+  allScholarships?: any[];
   onEdit: () => void;
   onOpenPortal: () => void;
   onOpenSubmissionMethod?: () => void;
-  onAssignAndSave: (programId: Id<"programs">, status?: any) => Promise<void>;
+  onAssignAndSave: (targetKey: string, status?: any) => Promise<void>;
   onUnassign: (programId: Id<"programs">) => Promise<void>;
   onStatusChange: (programId: Id<"programs">, status: any) => Promise<void>;
   onSaveNotes: (notes: string) => Promise<void>;
   onOpenModal: () => void;
+  onDelete: () => void;
+  onUnassignRole: () => void;
 }) {
   const [isNotesOpen, setIsNotesOpen] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [noteContent, setNoteContent] = useState(recommender.notes || "");
-  const [selectedProgramToAssign, setSelectedProgramToAssign] = useState<string>("");
+  const [selectedTargetToAssign, setSelectedTargetToAssign] = useState<string>("");
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [isAssigning, setIsAssigning] = useState(false);
 
-  // Available programs that this recommender is NOT currently assigned to
+  // Available degree programs (exclude pseudo scholarship programs from this list)
   const availablePrograms = useMemo(() => {
     const assignedProgIds = new Set(assignedApps.map((a) => a.program_id));
-    return allPrograms.filter((p) => !assignedProgIds.has(p._id));
+    return allPrograms.filter((p) => p.degree_type !== "Scholarship" && !assignedProgIds.has(p._id));
   }, [allPrograms, assignedApps]);
+
+  // Available scholarships
+  const availableScholarships = useMemo(() => {
+    const assignedProgIds = new Set(assignedApps.map((a) => a.program_id));
+    return allScholarships.filter((s) => {
+      if (s.program_id && assignedProgIds.has(s.program_id)) return false;
+      return true;
+    });
+  }, [allScholarships, assignedApps]);
 
   const handleSaveNote = async () => {
     setIsSavingNote(true);
@@ -1029,11 +1322,11 @@ function RecommenderCard({
   };
 
   const handleAssignAndSave = async () => {
-    if (!selectedProgramToAssign) return;
+    if (!selectedTargetToAssign) return;
     setIsAssigning(true);
     try {
-      await onAssignAndSave(selectedProgramToAssign as Id<"programs">, "not_requested");
-      setSelectedProgramToAssign("");
+      await onAssignAndSave(selectedTargetToAssign, "not_requested");
+      setSelectedTargetToAssign("");
     } finally {
       setIsAssigning(false);
     }
@@ -1051,7 +1344,7 @@ function RecommenderCard({
         <div className="p-5 border-b border-border/50 bg-secondary/5">
           <div className="flex justify-between items-start">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <h3 className="text-lg font-semibold text-foreground">{recommender.name}</h3>
                 <Button
                   variant="ghost"
@@ -1061,6 +1354,24 @@ function RecommenderCard({
                   title="Edit Recommender Profile"
                 >
                   <Pencil className="h-3 w-3" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 text-muted-foreground hover:text-amber-500"
+                  onClick={onUnassignRole}
+                  title="Unassign recommender role (keeps contact as Professor/PI in Contacts)"
+                >
+                  <UserMinus className="h-3 w-3" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
+                  onClick={onDelete}
+                  title="Delete contact completely"
+                >
+                  <Trash2 className="h-3 w-3" />
                 </Button>
               </div>
               <p className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
@@ -1213,9 +1524,31 @@ function RecommenderCard({
           </div>
 
           {assignedApps.length === 0 ? (
-            <p className="text-sm text-muted-foreground italic bg-secondary/10 p-3 rounded-md border border-border/50">
-              Not assigned to any program applications yet. Use the selector below to assign & save.
-            </p>
+            <div className="text-xs text-muted-foreground bg-secondary/20 p-3.5 rounded-lg border border-border/50 space-y-2.5">
+              <p className="italic">
+                Not assigned to any program applications yet. Use the selector below to assign programs, or remove them from this page:
+              </p>
+              <div className="flex items-center gap-2 pt-0.5 flex-wrap">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-[11px] px-2.5 text-muted-foreground hover:text-foreground border-border/80"
+                  onClick={onUnassignRole}
+                  title="Remove from recommenders page but keep in contacts"
+                >
+                  <UserMinus className="h-3 w-3 mr-1.5" /> Unassign Recommender
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-[11px] px-2.5 text-destructive hover:bg-destructive/10"
+                  onClick={onDelete}
+                  title="Delete contact completely"
+                >
+                  <Trash2 className="h-3 w-3 mr-1.5" /> Delete Contact
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="space-y-2.5 mb-4">
               {assignedApps.map((app) => {
@@ -1229,16 +1562,32 @@ function RecommenderCard({
                   >
                     <div>
                       <div className="font-medium text-sm flex items-center gap-2">
-                        <Link href={`/academia/${app.program?._id}`} className="hover:underline flex items-center gap-1">
-                          {app.program?.university}
-                          <ExternalLink className="h-3 w-3 text-muted-foreground" />
-                        </Link>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary font-medium">
+                        {app.program?.degree_type === "Scholarship" ? (
+                          <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <Banknote className="h-4 w-4" />
+                            {app.program?.program_name || app.program?.university}
+                          </span>
+                        ) : (
+                          <Link href={`/academia/${app.program?._id}`} className="hover:underline flex items-center gap-1">
+                            {app.program?.university}
+                            <ExternalLink className="h-3 w-3 text-muted-foreground" />
+                          </Link>
+                        )}
+                        <span
+                          className={cn(
+                            "text-[10px] px-1.5 py-0.5 rounded font-medium",
+                            app.program?.degree_type === "Scholarship"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold"
+                              : "bg-secondary"
+                          )}
+                        >
                           {app.program?.degree_type}
                         </span>
                       </div>
                       <div className="text-xs text-muted-foreground truncate max-w-xs sm:max-w-md">
-                        {app.program?.program_name || app.program?.department}
+                        {app.program?.degree_type === "Scholarship"
+                          ? `Provider: ${app.program?.university || "External"}`
+                          : (app.program?.program_name || app.program?.department)}
                       </div>
 
                       {/* Submission method badge & edit trigger */}
@@ -1308,21 +1657,34 @@ function RecommenderCard({
       <div className="p-4 border-t border-border/50 bg-secondary/5 mt-auto">
         <div className="flex items-center gap-2">
           <select
-            value={selectedProgramToAssign}
-            onChange={(e) => setSelectedProgramToAssign(e.target.value)}
+            value={selectedTargetToAssign}
+            onChange={(e) => setSelectedTargetToAssign(e.target.value)}
             className="flex-1 h-8 text-xs rounded-md border border-border/50 bg-background px-2 font-medium outline-none focus:ring-1 focus:ring-academia"
           >
-            <option value="">-- Choose program to assign --</option>
-            {availablePrograms.map((prog) => (
-              <option key={prog._id} value={prog._id}>
-                {prog.university} — {prog.program_name || prog.department} ({prog.degree_type})
-              </option>
-            ))}
+            <option value="">-- Choose program or scholarship to assign --</option>
+            {availablePrograms.length > 0 && (
+              <optgroup label="🎓 Degree Programs">
+                {availablePrograms.map((prog) => (
+                  <option key={prog._id} value={`program:${prog._id}`}>
+                    {prog.university} — {prog.program_name || prog.department} ({prog.degree_type})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {availableScholarships.length > 0 && (
+              <optgroup label="💰 Scholarships & Funding">
+                {availableScholarships.map((s) => (
+                  <option key={s._id} value={`scholarship:${s._id}`}>
+                    {s.name} ({s.provider}{s.amount ? ` • ${s.amount}` : ""})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <Button
             size="sm"
             onClick={handleAssignAndSave}
-            disabled={!selectedProgramToAssign || isAssigning}
+            disabled={!selectedTargetToAssign || isAssigning}
             className="h-8 text-xs bg-academia text-white hover:bg-academia/90 shrink-0 flex items-center gap-1"
           >
             {isAssigning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
@@ -1390,24 +1752,37 @@ function ProgramRecommendersCard({
           <div className="flex justify-between items-start gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <Link
-                  href={`/academia/${program._id}`}
-                  className="text-lg font-semibold text-foreground hover:underline flex items-center gap-1.5"
-                >
-                  {program.university}
-                  <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
-                </Link>
+                {program.degree_type === "Scholarship" ? (
+                  <span className="text-lg font-semibold text-foreground flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                    <Banknote className="h-5 w-5" />
+                    {program.program_name || program.university}
+                  </span>
+                ) : (
+                  <Link
+                    href={`/academia/${program._id}`}
+                    className="text-lg font-semibold text-foreground hover:underline flex items-center gap-1.5"
+                  >
+                    {program.university}
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                  </Link>
+                )}
                 <span
                   className={cn(
                     "px-2 py-0.5 rounded-full text-[10px] uppercase font-bold",
-                    program.degree_type === "PhD" ? "bg-academia/20 text-academia" : "bg-primary/20 text-primary"
+                    program.degree_type === "Scholarship"
+                      ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                      : program.degree_type === "PhD"
+                      ? "bg-academia/20 text-academia"
+                      : "bg-primary/20 text-primary"
                   )}
                 >
                   {program.degree_type}
                 </span>
               </div>
               <p className="text-sm font-medium text-muted-foreground mt-0.5">
-                {program.program_name || program.department}
+                {program.degree_type === "Scholarship"
+                  ? `Provider: ${program.university}`
+                  : (program.program_name || program.department)}
               </p>
             </div>
 

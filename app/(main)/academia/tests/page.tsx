@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -10,13 +10,13 @@ import {
   Clock, ExternalLink, Plus, Pencil, Trash2, ChevronDown, 
   ChevronUp, BookOpen, Award, ArrowLeft, Link as LinkIcon,
   Activity, GraduationCap, FileText, TrendingUp, TrendingDown,
-  Sparkles, BarChart3
+  Sparkles, BarChart3, Check, Loader2, Send
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 const PRESET_TESTS = ["GRE", "TOEFL", "IELTS", "GMAT", "GATE"];
 
@@ -128,6 +128,266 @@ function getProgramExamRequirement(testType: string, testTitle: string | undefin
   return { required: false };
 }
 
+interface ParsedScores {
+  total: number | null;
+  verbal: number | null;
+  quant: number | null;
+  writing: number | null;
+  reading: number | null;
+  listening: number | null;
+  speaking: number | null;
+}
+
+function parseSectionalScores(testType: string, actualScore: string, breakdown: string): ParsedScores {
+  const norm = (testType || "").trim().toUpperCase();
+  const text = `${actualScore || ""} ${breakdown || ""}`;
+
+  if (norm === "GRE") {
+    const vMatch = text.match(/(?:v|verbal)[\s:]*([0-9]{2,3})/i);
+    const qMatch = text.match(/(?:q|quant|quantitative)[\s:]*([0-9]{2,3})/i);
+    const wMatch = text.match(/(?:awa|writing|w)[\s:]*([0-9]+(?:\.[0-9]+)?)/i);
+    return {
+      total: parseFloat(actualScore) || null,
+      verbal: vMatch ? parseInt(vMatch[1], 10) : null,
+      quant: qMatch ? parseInt(qMatch[1], 10) : null,
+      writing: wMatch ? parseFloat(wMatch[1]) : null,
+      reading: null,
+      listening: null,
+      speaking: null,
+    };
+  }
+
+  if (norm === "TOEFL") {
+    const rMatch = text.match(/(?:r|reading)[\s:]*([0-9]{1,2})/i);
+    const lMatch = text.match(/(?:l|listening)[\s:]*([0-9]{1,2})/i);
+    const sMatch = text.match(/(?:s|speaking)[\s:]*([0-9]{1,2})/i);
+    const wMatch = text.match(/(?:w|writing)[\s:]*([0-9]{1,2})/i);
+    return {
+      total: parseFloat(actualScore) || null,
+      verbal: null,
+      quant: null,
+      writing: wMatch ? parseInt(wMatch[1], 10) : null,
+      reading: rMatch ? parseInt(rMatch[1], 10) : null,
+      listening: lMatch ? parseInt(lMatch[1], 10) : null,
+      speaking: sMatch ? parseInt(sMatch[1], 10) : null,
+    };
+  }
+
+  return {
+    total: parseFloat(actualScore) || null,
+    verbal: null,
+    quant: null,
+    writing: null,
+    reading: null,
+    listening: null,
+    speaking: null,
+  };
+}
+
+function evaluateTestCutoffs(
+  test: any,
+  programs: any[],
+  localClearedOverrides?: Record<string, boolean>
+) {
+  const normType = (test.test_type || "").trim().toUpperCase();
+  const studentScores = parseSectionalScores(test.test_type, test.actual_score || "", test.score_breakdown || "");
+  const sentSet = new Set(test.score_sent_programs || []);
+
+  const results = programs
+    .map((prog) => {
+      const isSent = sentSet.has(prog._id);
+
+      // Cutoffs & clearance only apply to programs the test score is sent to
+      if (!isSent) {
+        return null;
+      }
+
+      const req = prog.requirements || {};
+      const reqInfo = getProgramExamRequirement(test.test_type, test.title, prog);
+
+      let isCleared = (test.cleared_programs || []).includes(prog._id);
+      if (localClearedOverrides && localClearedOverrides[prog._id] !== undefined) {
+        isCleared = localClearedOverrides[prog._id];
+      }
+
+      const checks: {
+        label: string;
+        studentValue: string;
+        requiredCutoff: string;
+        status: "met" | "warning" | "info";
+      }[] = [];
+      let hasWarning = false;
+      let hasCutoffsStated = false;
+
+      if (normType === "GRE") {
+        if (req.min_gre_verbal) {
+          hasCutoffsStated = true;
+          const minV = parseInt(req.min_gre_verbal, 10);
+          if (studentScores.verbal !== null && !isNaN(minV)) {
+            const ok = studentScores.verbal >= minV;
+            if (!ok) hasWarning = true;
+            checks.push({
+              label: "Verbal",
+              studentValue: String(studentScores.verbal),
+              requiredCutoff: req.min_gre_verbal,
+              status: ok ? "met" : "warning",
+            });
+          } else {
+            checks.push({
+              label: "Verbal",
+              studentValue: studentScores.verbal !== null ? String(studentScores.verbal) : "—",
+              requiredCutoff: req.min_gre_verbal,
+              status: "info",
+            });
+          }
+        }
+
+        if (req.min_gre_quant) {
+          hasCutoffsStated = true;
+          const minQ = parseInt(req.min_gre_quant, 10);
+          if (studentScores.quant !== null && !isNaN(minQ)) {
+            const ok = studentScores.quant >= minQ;
+            if (!ok) hasWarning = true;
+            checks.push({
+              label: "Quant",
+              studentValue: String(studentScores.quant),
+              requiredCutoff: req.min_gre_quant,
+              status: ok ? "met" : "warning",
+            });
+          } else {
+            checks.push({
+              label: "Quant",
+              studentValue: studentScores.quant !== null ? String(studentScores.quant) : "—",
+              requiredCutoff: req.min_gre_quant,
+              status: "info",
+            });
+          }
+        }
+
+        if (req.min_gre_writing) {
+          hasCutoffsStated = true;
+          const minW = parseFloat(req.min_gre_writing);
+          if (studentScores.writing !== null && !isNaN(minW)) {
+            const ok = studentScores.writing >= minW;
+            if (!ok) hasWarning = true;
+            checks.push({
+              label: "AWA",
+              studentValue: String(studentScores.writing),
+              requiredCutoff: req.min_gre_writing,
+              status: ok ? "met" : "warning",
+            });
+          } else {
+            checks.push({
+              label: "AWA",
+              studentValue: studentScores.writing !== null ? String(studentScores.writing) : "—",
+              requiredCutoff: req.min_gre_writing,
+              status: "info",
+            });
+          }
+        }
+      } else if (normType === "TOEFL") {
+        if (req.min_toefl_score) {
+          hasCutoffsStated = true;
+          const minScore = parseFloat(req.min_toefl_score);
+          if (studentScores.total !== null && !isNaN(minScore)) {
+            const ok = studentScores.total >= minScore;
+            if (!ok) hasWarning = true;
+            checks.push({
+              label: "TOEFL Total",
+              studentValue: String(studentScores.total),
+              requiredCutoff: req.min_toefl_score,
+              status: ok ? "met" : "warning",
+            });
+          } else {
+            checks.push({
+              label: "TOEFL Total",
+              studentValue: studentScores.total !== null ? String(studentScores.total) : "—",
+              requiredCutoff: req.min_toefl_score,
+              status: "info",
+            });
+          }
+        }
+      } else if (normType === "IELTS") {
+        if (req.min_ielts_score) {
+          hasCutoffsStated = true;
+          const minScore = parseFloat(req.min_ielts_score);
+          if (studentScores.total !== null && !isNaN(minScore)) {
+            const ok = studentScores.total >= minScore;
+            if (!ok) hasWarning = true;
+            checks.push({
+              label: "Overall Band",
+              studentValue: String(studentScores.total),
+              requiredCutoff: req.min_ielts_score,
+              status: ok ? "met" : "warning",
+            });
+          } else {
+            checks.push({
+              label: "Overall Band",
+              studentValue: studentScores.total !== null ? String(studentScores.total) : "—",
+              requiredCutoff: req.min_ielts_score,
+              status: "info",
+            });
+          }
+        }
+      } else if (normType === "GMAT") {
+        if (req.min_gmat_score) {
+          hasCutoffsStated = true;
+          const minScore = parseFloat(req.min_gmat_score);
+          if (studentScores.total !== null && !isNaN(minScore)) {
+            const ok = studentScores.total >= minScore;
+            if (!ok) hasWarning = true;
+            checks.push({
+              label: "GMAT Total",
+              studentValue: String(studentScores.total),
+              requiredCutoff: req.min_gmat_score,
+              status: ok ? "met" : "warning",
+            });
+          }
+        }
+      } else if (normType === "GATE") {
+        if (req.min_gate_score) {
+          hasCutoffsStated = true;
+          const minScore = parseFloat(req.min_gate_score);
+          if (studentScores.total !== null && !isNaN(minScore)) {
+            const ok = studentScores.total >= minScore;
+            if (!ok) hasWarning = true;
+            checks.push({
+              label: "GATE Score",
+              studentValue: String(studentScores.total),
+              requiredCutoff: req.min_gate_score,
+              status: ok ? "met" : "warning",
+            });
+          }
+        }
+      }
+
+      if (checks.length === 0) {
+        checks.push({
+          label: reqInfo.statusLabel || "Exam Requirement",
+          studentValue: test.actual_score ? `Score: ${test.actual_score}` : "Pending",
+          requiredCutoff: "No explicit cutoff stated",
+          status: test.actual_score ? "met" : "info",
+        });
+      }
+
+      return {
+        programId: prog._id as Id<"programs">,
+        university: prog.university,
+        programName: prog.program_name || prog.department,
+        degreeType: prog.degree_type,
+        statusLabel: reqInfo.statusLabel || "Required",
+        isCleared,
+        isScoreSent: isSent,
+        hasCutoffsStated,
+        overallStatus: hasWarning ? ("warning" as const) : ("met" as const),
+        checks,
+      };
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null);
+
+  return results;
+}
+
 export default function TestsHub() {
   const tests = useQuery(api.testPreps.listAll);
   const matrixData = useQuery(api.testPreps.getTestRequirementsMatrix);
@@ -137,8 +397,39 @@ export default function TestsHub() {
   const updateTestPrep = useMutation(api.testPreps.update);
   const removeTestPrep = useMutation(api.testPreps.remove);
   const toggleScoreSent = useMutation(api.testPreps.toggleScoreSent);
+  const toggleProgramCleared = useMutation(api.testPreps.toggleProgramCleared);
+  const completeTest = useMutation(api.testPreps.completeTest);
   const addPracticeEntry = useMutation(api.testPreps.addPracticeEntry);
   const removePracticeEntry = useMutation(api.testPreps.removePracticeEntry);
+
+  const [completingTest, setCompletingTest] = useState<any | null>(null);
+  const [expandedCutoffs, setExpandedCutoffs] = useState<Record<string, boolean>>({});
+  const toggleCutoffs = (id: string) => setExpandedCutoffs(prev => ({ ...prev, [id]: !prev[id] }));
+
+  const [selectedProgramToSend, setSelectedProgramToSend] = useState<Record<string, string>>({});
+  const [localClearedMap, setLocalClearedMap] = useState<Record<string, Record<string, boolean>>>({});
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("launchpad_cleared_test_programs");
+      if (saved) {
+        setLocalClearedMap(JSON.parse(saved));
+      }
+    } catch (e) {
+      // ignore
+    }
+  }, []);
+
+  const handleToggleLocalCleared = (testPrepId: string, programId: string, nextVal: boolean) => {
+    setLocalClearedMap(prev => {
+      const updatedForTest = { ...(prev[testPrepId] || {}), [programId]: nextVal };
+      const next = { ...prev, [testPrepId]: updatedForTest };
+      try {
+        localStorage.setItem("launchpad_cleared_test_programs", JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+  };
 
   const [isTestDialogOpen, setIsTestDialogOpen] = useState(false);
   const [editingTestId, setEditingTestId] = useState<Id<"test_preps"> | null>(null);
@@ -188,7 +479,7 @@ export default function TestsHub() {
   });
 
   const [expandedPracticeLogs, setExpandedPracticeLogs] = useState<Record<string, boolean>>({});
-  const [showMatrix, setShowMatrix] = useState(false);
+  const [showMatrix, setShowMatrix] = useState(true);
 
   const togglePracticeLog = (id: string) => {
     setExpandedPracticeLogs(prev => ({ ...prev, [id]: !prev[id] }));
@@ -584,17 +875,60 @@ export default function TestsHub() {
                     <span className="font-medium">{test.score_target}</span>
                   </div>
 
-                  {test.actual_score && (
-                    <div className="flex justify-between items-center bg-green-500/10 p-2 rounded-md border border-green-500/20">
-                      <span className="text-green-600 font-medium flex items-center gap-1.5"><Award className="w-4 h-4"/> Actual Score</span>
-                      <span className="font-bold text-green-600">{test.actual_score}</span>
-                    </div>
-                  )}
+                  {/* Official Score or Complete Button */}
+                  {test.status === "completed" || test.actual_score ? (
+                    <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          <Award className="w-4 h-4 text-emerald-500" />
+                          <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                            Official Exam Score
+                          </span>
+                        </div>
+                        <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                          {test.actual_score}
+                        </span>
+                      </div>
 
-                  {test.score_breakdown && (
-                    <div className="text-xs text-muted-foreground italic bg-secondary/50 p-2 rounded">
-                      Breakdown: {test.score_breakdown}
+                      {test.score_breakdown && (
+                        <div className="text-xs font-mono text-muted-foreground bg-background/60 p-1.5 rounded border border-border/40">
+                          {test.score_breakdown}
+                        </div>
+                      )}
+
+                      {test.score_valid_until && (
+                        <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                          <Calendar className="w-3 h-3" /> Valid until: {formatDate(test.score_valid_until)}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 pt-1 border-t border-emerald-500/20 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setCompletingTest(test)}
+                          className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                        >
+                          Update Official Score
+                        </button>
+                        <span className="text-muted-foreground/50">•</span>
+                        <button
+                          type="button"
+                          onClick={() => updateTestPrep({ id: test._id, status: "planned" })}
+                          className="text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          Reopen / Plan Again
+                        </button>
+                      </div>
                     </div>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() => setCompletingTest(test)}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs py-2 h-auto"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Complete Exam & Record Official Score</span>
+                    </Button>
                   )}
 
                   {(test.registration_number || test.test_center) && (
@@ -779,77 +1113,235 @@ export default function TestsHub() {
                     )}
                   </div>
                   
-                  {/* Score Sent Checklist */}
-                  {programs && (
-                    <div className="pt-3 border-t border-border/50">
-                      {(() => {
-                        const eligiblePrograms = programs.filter(prog => {
-                          const isSent = test.score_sent_programs?.includes(prog._id);
-                          const reqInfo = getProgramExamRequirement(test.test_type, test.title, prog);
-                          return isSent || reqInfo.required;
-                        });
+                  {/* Cutoff Evaluation & Requirement Clearance */}
+                  {programs && (() => {
+                    const evaluations = evaluateTestCutoffs(test, programs, localClearedMap[test._id]);
+                    const clearedCount = evaluations.filter((e) => e.isCleared).length;
+                    const isExpanded =
+                      expandedCutoffs[test._id] !== undefined
+                        ? expandedCutoffs[test._id]
+                        : true;
 
-                        const sentCount = (test.score_sent_programs || []).filter(id =>
-                          eligiblePrograms.some(p => p._id === id)
-                        ).length;
+                    const unsentPrograms = programs.filter(
+                      (p) => !(test.score_sent_programs || []).includes(p._id)
+                    );
 
-                        return (
-                          <>
-                            <div className="flex items-center justify-between mb-2">
-                              <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-                                <GraduationCap className="w-4 h-4 text-academia" /> Scores Sent To
-                              </h4>
-                              {eligiblePrograms.length > 0 && (
-                                <span className="text-[10px] text-muted-foreground font-medium">
-                                  {sentCount} / {eligiblePrograms.length} sent
+                    return (
+                      <div className="pt-3 border-t border-border/50 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() => toggleCutoffs(test._id)}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-foreground hover:text-academia transition-colors"
+                          >
+                            <Target className="w-3.5 h-3.5 text-academia" />
+                            <span>Cutoffs & Clearance ({clearedCount}/{evaluations.length} Set Off)</span>
+                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </button>
+                          <span
+                            className={cn(
+                              "text-[10px] px-2 py-0.5 rounded font-semibold",
+                              clearedCount === evaluations.length && evaluations.length > 0
+                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                                : "bg-secondary text-muted-foreground"
+                            )}
+                          >
+                            {evaluations.length === 0
+                              ? "0 scores sent"
+                              : clearedCount === evaluations.length
+                              ? "All Cutoffs Cleared"
+                              : `${clearedCount} / ${evaluations.length} Set Off`}
+                          </span>
+                        </div>
+
+                        {/* Progress bar */}
+                        {evaluations.length > 0 && (
+                          <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                              style={{ width: `${Math.round((clearedCount / evaluations.length) * 100)}%` }}
+                            />
+                          </div>
+                        )}
+
+                        {isExpanded && (
+                          <div className="space-y-3">
+                            {/* Send Score to Program Selector */}
+                            <div className="p-2.5 rounded-lg border border-dashed border-border/80 bg-secondary/15 space-y-2">
+                              <div className="flex items-center justify-between text-xs font-medium text-foreground">
+                                <span className="flex items-center gap-1.5">
+                                  <Send className="w-3.5 h-3.5 text-academia" />
+                                  <span>Send Score & Track Cutoffs</span>
                                 </span>
-                              )}
+                                <span className="text-[11px] text-muted-foreground">
+                                  {evaluations.length} sent
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <select
+                                  className="flex-1 h-8 rounded-md border border-input bg-background px-2.5 py-1 text-xs text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                  value={selectedProgramToSend[test._id] || ""}
+                                  onChange={(e) =>
+                                    setSelectedProgramToSend((prev) => ({
+                                      ...prev,
+                                      [test._id]: e.target.value,
+                                    }))
+                                  }
+                                >
+                                  <option value="">Select shortlisted program to send score...</option>
+                                  {unsentPrograms.map((p) => {
+                                    const reqInfo = getProgramExamRequirement(test.test_type, test.title, p);
+                                    const suffix = reqInfo.required ? ` (${reqInfo.statusLabel})` : "";
+                                    return (
+                                      <option key={p._id} value={p._id}>
+                                        {p.university} — {p.program_name || p.department}{suffix}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 text-xs font-semibold shrink-0 px-2.5 hover:bg-academia hover:text-white transition-colors"
+                                  disabled={!selectedProgramToSend[test._id]}
+                                  onClick={async () => {
+                                    const progId = selectedProgramToSend[test._id];
+                                    if (!progId) return;
+                                    try {
+                                      await toggleScoreSent({
+                                        testPrepId: test._id,
+                                        programId: progId as Id<"programs">,
+                                      });
+                                      setSelectedProgramToSend((prev) => ({ ...prev, [test._id]: "" }));
+                                    } catch (err: any) {
+                                      alert("Failed to send score to program: " + err.message);
+                                    }
+                                  }}
+                                >
+                                  <Plus className="w-3.5 h-3.5 mr-1" /> Send Score
+                                </Button>
+                              </div>
+                              <p className="text-[10.5px] text-muted-foreground leading-tight">
+                                Only programs you send scores to are evaluated for cutoffs and requirement clearance.
+                              </p>
                             </div>
 
-                            {eligiblePrograms.length === 0 ? (
-                              <p className="text-xs text-muted-foreground italic py-1">
-                                No programs currently require this exam.
-                              </p>
+                            {/* Evaluated Programs List */}
+                            {evaluations.length === 0 ? (
+                              <div className="text-center py-4 px-3 rounded-lg border border-border/40 bg-secondary/10">
+                                <p className="text-xs text-muted-foreground italic">
+                                  No test scores sent to programs yet.
+                                </p>
+                                <p className="text-[11px] text-muted-foreground/80 mt-1">
+                                  Choose a shortlisted program above to send your score and evaluate sectional cutoffs.
+                                </p>
+                              </div>
                             ) : (
-                              <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                                {eligiblePrograms.map(prog => {
-                                  const reqInfo = getProgramExamRequirement(test.test_type, test.title, prog);
-                                  const isChecked = Boolean(test.score_sent_programs && test.score_sent_programs.includes(prog._id));
-                                  return (
-                                    <label
-                                      key={prog._id}
-                                      className="flex items-center justify-between gap-2 text-xs hover:bg-secondary/50 p-1.5 rounded cursor-pointer transition-colors"
-                                    >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <input 
-                                          type="checkbox" 
-                                          checked={isChecked}
-                                          onChange={() => toggleScoreSent({ testPrepId: test._id, programId: prog._id })}
-                                          className="rounded border-border bg-secondary text-academia focus:ring-academia"
-                                        />
-                                        <span className="truncate">{prog.organization?.name} - {prog.program_name || prog.department}</span>
+                              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                {evaluations.map((ev) => (
+                                  <div
+                                    key={ev.programId}
+                                    className="p-2.5 rounded-lg border border-border/60 bg-secondary/20 hover:bg-secondary/35 transition-colors text-xs space-y-2"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-foreground truncate">{ev.university}</div>
+                                        <div className="text-[11px] text-muted-foreground truncate">
+                                          {ev.programName} ({ev.degreeType})
+                                        </div>
                                       </div>
-                                      {reqInfo.statusLabel && (
-                                        <span className={cn(
-                                          "text-[10px] px-1.5 py-0.5 rounded shrink-0 font-medium",
-                                          reqInfo.statusLabel === "Required" ? "bg-rose-500/10 text-rose-500 border border-rose-500/20" :
-                                          reqInfo.statusLabel === "Recommended" ? "bg-amber-500/10 text-amber-500 border border-amber-500/20" :
-                                          "bg-secondary text-muted-foreground border border-border/50"
-                                        )}>
-                                          {reqInfo.statusLabel}
-                                          {reqInfo.minScore ? ` (${reqInfo.minScore})` : ""}
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <span
+                                          className={cn(
+                                            "text-[10px] px-1.5 py-0.5 rounded font-medium",
+                                            ev.statusLabel === "Required"
+                                              ? "bg-rose-500/10 text-rose-500 border border-rose-500/20"
+                                              : ev.statusLabel === "Recommended"
+                                              ? "bg-amber-500/10 text-amber-500 border border-amber-500/20"
+                                              : "bg-secondary text-muted-foreground border border-border/50"
+                                          )}
+                                        >
+                                          {ev.statusLabel}
                                         </span>
-                                      )}
-                                    </label>
-                                  );
-                                })}
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-medium">
+                                          Score Sent
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    {/* Detailed cutoff check pills */}
+                                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                                      {ev.checks.map((c, i) => (
+                                        <span
+                                          key={i}
+                                          className={cn(
+                                            "px-2 py-0.5 rounded font-mono text-[10.5px] border flex items-center gap-1",
+                                            c.status === "met"
+                                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                                              : c.status === "warning"
+                                              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 font-semibold"
+                                              : "bg-secondary text-muted-foreground border-border/40"
+                                          )}
+                                        >
+                                          {c.status === "met" ? "✓" : c.status === "warning" ? "⚠️" : "•"} {c.label}:{" "}
+                                          {c.studentValue} (min {c.requiredCutoff})
+                                        </span>
+                                      ))}
+                                    </div>
+
+                                    {/* Actions: Set Off & Unsend Score */}
+                                    <div className="pt-2 border-t border-border/40 flex items-center justify-between gap-2 flex-wrap">
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          handleToggleLocalCleared(test._id, ev.programId, !ev.isCleared);
+                                          try {
+                                            await toggleProgramCleared({ testPrepId: test._id, programId: ev.programId });
+                                          } catch (err: any) {
+                                            console.warn("Convex toggleProgramCleared not yet synced; saved locally:", err?.message);
+                                          }
+                                        }}
+                                        className={cn(
+                                          "px-2.5 py-1 rounded text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.98]",
+                                          ev.isCleared
+                                            ? "bg-emerald-600 text-white shadow-xs"
+                                            : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80 border border-border/60"
+                                        )}
+                                        title={
+                                          ev.isCleared
+                                            ? "Requirement is set off. Click to undo."
+                                            : "Click to set off and clear this testing requirement for this program."
+                                        }
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>{ev.isCleared ? "Requirement Set Off" : "Set Off Requirement"}</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          try {
+                                            await toggleScoreSent({ testPrepId: test._id, programId: ev.programId });
+                                          } catch (err: any) {
+                                            alert("Failed to unsend score: " + err.message);
+                                          }
+                                        }}
+                                        className="text-[11px] text-muted-foreground hover:text-rose-500 hover:underline transition-colors flex items-center gap-1"
+                                        title="Unsend score to remove this program from cutoffs tracking"
+                                      >
+                                        <span>Unsend Score</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
                             )}
-                          </>
-                        );
-                      })()}
-                    </div>
-                  )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {test.notes && (
                     <div className="text-xs bg-secondary/50 p-2 rounded-md border border-border/30">
@@ -897,7 +1389,11 @@ export default function TestsHub() {
             </Button>
             
             {showMatrix && (
-              <div className="mt-4 overflow-x-auto border border-border/50 rounded-xl">
+              <div className="mt-4 overflow-x-auto border border-border/50 rounded-xl space-y-2">
+                <div className="p-3 bg-secondary/30 text-xs text-muted-foreground border-b border-border/40 flex items-center justify-between">
+                  <span>Click any cell to toggle sending official scores. Cutoffs & clearance will only track programs marked <strong>Sent</strong>.</span>
+                  <span className="text-[11px] font-medium text-foreground">{matrixData.matrix.length} Programs</span>
+                </div>
                 <table className="w-full text-sm text-left">
                   <thead className="bg-secondary/50 border-b border-border/50 text-muted-foreground">
                     <tr>
@@ -919,22 +1415,37 @@ export default function TestsHub() {
                           const reqInfo = getProgramExamRequirement(tp.test_type, tp.title, prog);
                           return (
                             <td key={tp._id} className="px-4 py-3 text-center">
-                              {isSent ? (
-                                <span className="inline-flex items-center gap-1 text-green-500 bg-green-500/10 px-2 py-0.5 rounded text-xs font-medium">
-                                  <CheckCircle2 className="w-3 h-3"/> Sent
-                                </span>
-                              ) : reqInfo.required ? (
-                                <span className={cn(
-                                  "inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium",
-                                  reqInfo.statusLabel === "Required" ? "text-rose-500 bg-rose-500/10" : "text-amber-500 bg-amber-500/10"
-                                )}>
-                                  <Circle className="w-3 h-3"/> {reqInfo.statusLabel}
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground/30 text-xs">
-                                  —
-                                </span>
-                              )}
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await toggleScoreSent({ testPrepId: tp._id, programId: row.programId });
+                                  } catch (err: any) {
+                                    alert("Failed to toggle score sent: " + err.message);
+                                  }
+                                }}
+                                className="group cursor-pointer inline-flex items-center justify-center transition-transform active:scale-95"
+                                title={isSent ? "Score sent. Click to unsend." : "Click to send score and track sectional cutoffs."}
+                              >
+                                {isSent ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 px-2 py-0.5 rounded text-xs font-semibold transition-colors">
+                                    <CheckCircle2 className="w-3 h-3"/> Sent
+                                  </span>
+                                ) : reqInfo.required ? (
+                                  <span className={cn(
+                                    "inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium border transition-colors hover:ring-1 hover:ring-academia",
+                                    reqInfo.statusLabel === "Required" 
+                                      ? "text-rose-500 bg-rose-500/10 border-rose-500/20 hover:bg-rose-500/20" 
+                                      : "text-amber-500 bg-amber-500/10 border-amber-500/20 hover:bg-amber-500/20"
+                                  )}>
+                                    <Circle className="w-3 h-3"/> {reqInfo.statusLabel}
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground/30 hover:text-foreground text-xs hover:bg-secondary/60 px-2 py-0.5 rounded transition-colors">
+                                    —
+                                  </span>
+                                )}
+                              </button>
                             </td>
                           );
                         })}
@@ -1496,6 +2007,442 @@ export default function TestsHub() {
         );
       })()}
 
+      {/* Complete Exam Modal */}
+      {completingTest && (
+        <CompleteTestDialog
+          test={completingTest}
+          open={!!completingTest}
+          onClose={() => setCompletingTest(null)}
+          onComplete={async (data) => {
+            await updateTestPrep({
+              id: completingTest._id,
+              status: "completed",
+              actual_score: data.actual_score,
+              score_breakdown: data.score_breakdown,
+              score_valid_until: data.score_valid_until,
+              notes: data.notes,
+            });
+          }}
+        />
+      )}
+
     </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Complete Test Dialog Component
+// ─────────────────────────────────────────────────────────────────────────────
+function CompleteTestDialog({
+  test,
+  open,
+  onClose,
+  onComplete,
+}: {
+  test: any;
+  open: boolean;
+  onClose: () => void;
+  onComplete: (data: {
+    actual_score: string;
+    score_breakdown?: string;
+    score_valid_until?: number;
+    notes?: string;
+  }) => Promise<void>;
+}) {
+  const norm = (test?.test_type || "").trim().toUpperCase();
+
+  // GRE fields
+  const [greV, setGreV] = useState("");
+  const [greQ, setGreQ] = useState("");
+  const [greAwa, setGreAwa] = useState("");
+
+  // TOEFL fields
+  const [toeflR, setToeflR] = useState("");
+  const [toeflL, setToeflL] = useState("");
+  const [toeflS, setToeflS] = useState("");
+  const [toeflW, setToeflW] = useState("");
+
+  // IELTS fields
+  const [ieltsL, setIeltsL] = useState("");
+  const [ieltsR, setIeltsR] = useState("");
+  const [ieltsW, setIeltsW] = useState("");
+  const [ieltsS, setIeltsS] = useState("");
+
+  // General fields
+  const [finalScore, setFinalScore] = useState("");
+  const [breakdown, setBreakdown] = useState("");
+  const [validUntil, setValidUntil] = useState("");
+  const [notes, setNotes] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!test || !open) return;
+    setFinalScore(test.actual_score || "");
+    setBreakdown(test.score_breakdown || "");
+    setNotes(test.notes || "");
+
+    if (test.score_valid_until) {
+      setValidUntil(new Date(test.score_valid_until).toISOString().slice(0, 10));
+    } else {
+      const base = test.target_date ? new Date(test.target_date) : new Date();
+      const validityYears = norm === "GMAT" ? 5 : norm === "GATE" ? 3 : 2;
+      const validDate = new Date(base);
+      validDate.setFullYear(validDate.getFullYear() + validityYears);
+      setValidUntil(validDate.toISOString().slice(0, 10));
+    }
+
+    const text = `${test.actual_score || ""} ${test.score_breakdown || ""}`;
+    if (norm === "GRE") {
+      const v = text.match(/(?:v|verbal)[\s:]*([0-9]{2,3})/i);
+      const q = text.match(/(?:q|quant|quantitative)[\s:]*([0-9]{2,3})/i);
+      const w = text.match(/(?:awa|writing|w)[\s:]*([0-9]+(?:\.[0-9]+)?)/i);
+      if (v) setGreV(v[1]);
+      if (q) setGreQ(q[1]);
+      if (w) setGreAwa(w[1]);
+    } else if (norm === "TOEFL") {
+      const r = text.match(/(?:r|reading)[\s:]*([0-9]{1,2})/i);
+      const l = text.match(/(?:l|listening)[\s:]*([0-9]{1,2})/i);
+      const s = text.match(/(?:s|speaking)[\s:]*([0-9]{1,2})/i);
+      const w = text.match(/(?:w|writing)[\s:]*([0-9]{1,2})/i);
+      if (r) setToeflR(r[1]);
+      if (l) setToeflL(l[1]);
+      if (s) setToeflS(s[1]);
+      if (w) setToeflW(w[1]);
+    } else if (norm === "IELTS") {
+      const l = text.match(/L[:\s]*([0-9.]+)/i);
+      const r = text.match(/R[:\s]*([0-9.]+)/i);
+      const w = text.match(/W[:\s]*([0-9.]+)/i);
+      const s = text.match(/S[:\s]*([0-9.]+)/i);
+      if (l) setIeltsL(l[1]);
+      if (r) setIeltsR(r[1]);
+      if (w) setIeltsW(w[1]);
+      if (s) setIeltsS(s[1]);
+    }
+  }, [test, open, norm]);
+
+  const handleGreChange = (v: string, q: string, awa: string) => {
+    setGreV(v);
+    setGreQ(q);
+    setGreAwa(awa);
+    const vn = parseInt(v, 10);
+    const qn = parseInt(q, 10);
+    if (!isNaN(vn) && !isNaN(qn)) {
+      setFinalScore(String(vn + qn));
+    } else if (!isNaN(vn)) {
+      setFinalScore(String(vn));
+    } else if (!isNaN(qn)) {
+      setFinalScore(String(qn));
+    }
+    const parts = [];
+    if (v) parts.push(`Verbal: ${v}`);
+    if (q) parts.push(`Quant: ${q}`);
+    if (awa) parts.push(`AWA: ${awa}`);
+    setBreakdown(parts.join(" | "));
+  };
+
+  const handleToeflChange = (r: string, l: string, s: string, w: string) => {
+    setToeflR(r);
+    setToeflL(l);
+    setToeflS(s);
+    setToeflW(w);
+    const rn = parseInt(r, 10) || 0;
+    const ln = parseInt(l, 10) || 0;
+    const sn = parseInt(s, 10) || 0;
+    const wn = parseInt(w, 10) || 0;
+    if (r || l || s || w) {
+      setFinalScore(String(rn + ln + sn + wn));
+      setBreakdown(`R: ${r || "-"} | L: ${l || "-"} | S: ${s || "-"} | W: ${w || "-"}`);
+    }
+  };
+
+  const handleIeltsChange = (l: string, r: string, w: string, s: string) => {
+    setIeltsL(l);
+    setIeltsR(r);
+    setIeltsW(w);
+    setIeltsS(s);
+    const nums = [l, r, w, s].map((x) => parseFloat(x)).filter((n) => !isNaN(n));
+    if (nums.length > 0) {
+      const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+      const band = (Math.round(avg * 2) / 2).toFixed(1);
+      setFinalScore(band);
+      setBreakdown(`L: ${l || "-"} | R: ${r || "-"} | W: ${w || "-"} | S: ${s || "-"}`);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!finalScore.trim()) {
+      alert("Please enter the official total score.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onComplete({
+        actual_score: finalScore.trim(),
+        score_breakdown: breakdown.trim() || undefined,
+        score_valid_until: validUntil ? new Date(validUntil).getTime() : undefined,
+        notes: notes.trim() || undefined,
+      });
+      onClose();
+    } catch (err: any) {
+      alert("Failed to complete test: " + err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Mark Completed: ${test?.test_type || "Examination"}`}
+      description="Record your official test score, sectional breakdown, and validity date. This will evaluate all program cutoffs and allow setting off requirements."
+      className="sm:max-w-[540px]"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+        {/* GRE Specialized Sectional Form */}
+        {norm === "GRE" && (
+          <div className="p-3.5 bg-secondary/30 rounded-xl border border-border/60 space-y-3">
+            <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> GRE Official Section Scores
+            </span>
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground block text-center mb-1">
+                  Verbal (130–170)
+                </label>
+                <Input
+                  type="number"
+                  min={130}
+                  max={170}
+                  placeholder="160"
+                  value={greV}
+                  onChange={(e) => handleGreChange(e.target.value, greQ, greAwa)}
+                  className="text-center font-bold text-sm bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground block text-center mb-1">
+                  Quant (130–170)
+                </label>
+                <Input
+                  type="number"
+                  min={130}
+                  max={170}
+                  placeholder="167"
+                  value={greQ}
+                  onChange={(e) => handleGreChange(greV, e.target.value, greAwa)}
+                  className="text-center font-bold text-sm bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground block text-center mb-1">
+                  AWA (0.0–6.0)
+                </label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={6.0}
+                  placeholder="4.5"
+                  value={greAwa}
+                  onChange={(e) => handleGreChange(greV, greQ, e.target.value)}
+                  className="text-center font-bold text-sm bg-card"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TOEFL Specialized Sectional Form */}
+        {norm === "TOEFL" && (
+          <div className="p-3.5 bg-secondary/30 rounded-xl border border-border/60 space-y-3">
+            <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> TOEFL iBT Section Scores (0–30)
+            </span>
+            <div className="grid grid-cols-4 gap-2">
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Reading</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={30}
+                  placeholder="28"
+                  value={toeflR}
+                  onChange={(e) => handleToeflChange(e.target.value, toeflL, toeflS, toeflW)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Listening</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={30}
+                  placeholder="28"
+                  value={toeflL}
+                  onChange={(e) => handleToeflChange(toeflR, e.target.value, toeflS, toeflW)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Speaking</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={30}
+                  placeholder="26"
+                  value={toeflS}
+                  onChange={(e) => handleToeflChange(toeflR, toeflL, e.target.value, toeflW)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Writing</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={30}
+                  placeholder="27"
+                  value={toeflW}
+                  onChange={(e) => handleToeflChange(toeflR, toeflL, toeflS, e.target.value)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* IELTS Specialized Sectional Form */}
+        {norm === "IELTS" && (
+          <div className="p-3.5 bg-secondary/30 rounded-xl border border-border/60 space-y-3">
+            <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> IELTS Band Scores (0.0–9.0)
+            </span>
+            <div className="grid grid-cols-4 gap-2">
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Listening</label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={9}
+                  placeholder="8.5"
+                  value={ieltsL}
+                  onChange={(e) => handleIeltsChange(e.target.value, ieltsR, ieltsW, ieltsS)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Reading</label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={9}
+                  placeholder="8.5"
+                  value={ieltsR}
+                  onChange={(e) => handleIeltsChange(ieltsL, e.target.value, ieltsW, ieltsS)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Writing</label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={9}
+                  placeholder="7.5"
+                  value={ieltsW}
+                  onChange={(e) => handleIeltsChange(ieltsL, ieltsR, e.target.value, ieltsS)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block text-center mb-1">Speaking</label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={9}
+                  placeholder="8.0"
+                  value={ieltsS}
+                  onChange={(e) => handleIeltsChange(ieltsL, ieltsR, ieltsW, e.target.value)}
+                  className="text-center text-xs bg-card"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Total Score & Breakdown */}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+              Final Official Score *
+            </label>
+            <Input
+              required
+              placeholder="e.g. 327 or 110 or 8.0"
+              value={finalScore}
+              onChange={(e) => setFinalScore(e.target.value)}
+              className="text-sm font-bold bg-background"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+              Score Valid Until
+            </label>
+            <Input
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              className="text-xs bg-background"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+            Sectional Breakdown
+          </label>
+          <Input
+            placeholder="e.g. Verbal: 161 | Quant: 166 | AWA: 4.5"
+            value={breakdown}
+            onChange={(e) => setBreakdown(e.target.value)}
+            className="text-xs bg-background font-mono"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+            Notes / Official Score Report Info
+          </label>
+          <Textarea
+            rows={2}
+            placeholder="e.g. ETS Registration Number 1234567; sent free score reports to Stanford & CMU."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="text-xs bg-background"
+          />
+        </div>
+
+        <div className="pt-3 border-t border-border/50 flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={isSubmitting || !finalScore.trim()}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium flex items-center gap-1.5"
+          >
+            {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+            <span>Save & Set As Completed</span>
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

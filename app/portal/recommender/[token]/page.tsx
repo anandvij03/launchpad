@@ -431,7 +431,7 @@ export default function RecommenderPortalPage() {
                           {isSubmitted ? "✓" : ""}
                         </span>
                         <span className="text-[9pt] font-semibold text-neutral-900">
-                          {isSubmitted ? `Submitted on ${formatDate(prog.submitted_at)}` : "[  ] Needs Submission"}
+                          {isSubmitted ? (prog.submitted_at ? `Submitted on ${formatDate(prog.submitted_at)}` : "Submitted") : "[  ] Needs Submission"}
                         </span>
                       </div>
                     </div>
