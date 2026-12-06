@@ -1,17 +1,23 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
 
 export const listAll = query({
-  args: {},
-  handler: async (ctx) => {
-    const scholarships = await ctx.db.query("scholarships").order("desc").collect();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const scholarships = await ctx.db
+      .query("scholarships")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .order("desc")
+      .collect();
     
     // Enrich with program data if linked
     return await Promise.all(
       scholarships.map(async (s) => {
         if (s.program_id) {
           const program = await ctx.db.get(s.program_id);
-          if (program) {
+          if (program && program.workspace_id === workspace._id) {
             const org = await ctx.db.get(program.organization_id);
             return { ...s, program, organization: org };
           }
@@ -23,17 +29,27 @@ export const listAll = query({
 });
 
 export const getByProgram = query({
-  args: { program_id: v.id("programs") },
+  args: { program_id: v.id("programs"), workspace_id: v.optional(v.id("workspaces")) },
   handler: async (ctx, args) => {
-    return await ctx.db
+    const program = await ctx.db.get(args.program_id);
+    if (!program) return [];
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      program.workspace_id,
+      args.workspace_id,
+      "viewer"
+    );
+    const items = await ctx.db
       .query("scholarships")
       .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
       .collect();
+    return items.filter((s) => s.workspace_id === workspace._id);
   },
 });
 
 export const create = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.string(),
     provider: v.string(),
     amount: v.optional(v.string()),
@@ -50,8 +66,15 @@ export const create = mutation({
     notes: v.optional(v.string()),
     program_id: v.optional(v.id("programs")),
   },
-  handler: async (ctx, args) => {
-    const data: any = { ...args };
+  handler: async (ctx, { workspace_id, ...args }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    if (args.program_id) {
+      const prog = await ctx.db.get(args.program_id);
+      if (!prog || prog.workspace_id !== workspace._id) {
+        throw new Error("Linked program does not belong to this workspace.");
+      }
+    }
+    const data: any = { ...args, workspace_id: workspace._id };
     if (data.status === "applied" && !data.applied_at) {
       data.applied_at = Date.now();
     }
@@ -62,6 +85,7 @@ export const create = mutation({
 export const update = mutation({
   args: {
     id: v.id("scholarships"),
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.optional(v.string()),
     provider: v.optional(v.string()),
     amount: v.optional(v.string()),
@@ -78,8 +102,22 @@ export const update = mutation({
     notes: v.optional(v.string()),
     program_id: v.optional(v.union(v.id("programs"), v.null())),
   },
-  handler: async (ctx, { id, ...updates }) => {
+  handler: async (ctx, { id, workspace_id, ...updates }) => {
     const existing = await ctx.db.get(id);
+    if (!existing) throw new Error("Scholarship not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      existing.workspace_id,
+      workspace_id,
+      "editor"
+    );
+    if (updates.program_id) {
+      const prog = await ctx.db.get(updates.program_id);
+      if (!prog || prog.workspace_id !== workspace._id) {
+        throw new Error("Linked program does not belong to this workspace.");
+      }
+    }
+
     const patch: any = {};
     for (const [key, value] of Object.entries(updates)) {
       if (value !== undefined) {
@@ -103,6 +141,7 @@ export const update = mutation({
 export const updateStatus = mutation({
   args: {
     id: v.id("scholarships"),
+    workspace_id: v.optional(v.id("workspaces")),
     status: v.union(v.literal("exploring"), v.literal("applied"), v.literal("awarded"), v.literal("rejected")),
     applied_at: v.optional(v.number()),
     decision_date: v.optional(v.number()),
@@ -111,6 +150,9 @@ export const updateStatus = mutation({
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
+    if (!existing) throw new Error("Scholarship not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
+
     const patch: any = { status: args.status };
     if (args.status === "applied") {
       patch.applied_at = args.applied_at ?? existing?.applied_at ?? Date.now();
@@ -123,8 +165,11 @@ export const updateStatus = mutation({
 });
 
 export const remove = mutation({
-  args: { id: v.id("scholarships") },
+  args: { id: v.id("scholarships"), workspace_id: v.optional(v.id("workspaces")) },
   handler: async (ctx, args) => {
+    const existing = await ctx.db.get(args.id);
+    if (!existing) return;
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
     await ctx.db.delete(args.id);
   },
 });

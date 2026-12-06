@@ -1,11 +1,17 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
 
 // ─── List programs with joined org ─────────────────────────────────────
 export const listWithOrg = query({
-  args: {},
-  handler: async (ctx) => {
-    const programs = await ctx.db.query("programs").order("desc").collect();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const programs = await ctx.db
+      .query("programs")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .order("desc")
+      .collect();
     
     return await Promise.all(
       programs.map(async (p) => {
@@ -18,17 +24,24 @@ export const listWithOrg = query({
 
 // ─── Get single program with org and contacts ──────────────────────────
 export const getWithDetails = query({
-  args: { id: v.id("programs") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("programs"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
     const program = await ctx.db.get(id);
     if (!program) return null;
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      program.workspace_id,
+      workspace_id,
+      "viewer"
+    );
     
     const org = await ctx.db.get(program.organization_id);
     
-    // Fetch persons (advisors) linked to this program
-    // The schema says `linked_program_ids: v.optional(v.array(v.id("programs")))`
-    // We filter persons who have this program ID in their linked array
-    const allPersons = await ctx.db.query("persons").collect();
+    // Fetch persons (advisors) linked to this program within the same workspace
+    const allPersons = await ctx.db
+      .query("persons")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     const advisors = allPersons.filter(p => p.linked_program_ids?.includes(id));
     
     // GradApplication data (if exists) for comparison/pipeline view
@@ -45,6 +58,7 @@ export const getWithDetails = query({
 // ─── Create program ────────────────────────────────────────────────────
 export const create = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     university: v.string(),
     program_name: v.optional(v.string()),
     department: v.string(),
@@ -73,7 +87,13 @@ export const create = mutation({
       v.union(v.literal("primary"), v.literal("secondary"), v.literal("both"))
     ),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { workspace_id, ...args }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    const org = await ctx.db.get(args.organization_id);
+    if (!org || org.workspace_id !== workspace._id) {
+      throw new Error("Organization does not belong to this workspace.");
+    }
+
     const { lor_count, ...restArgs } = args;
     const requirements = lor_count !== undefined ? {
       lor_count,
@@ -85,6 +105,7 @@ export const create = mutation({
 
     const programId = await ctx.db.insert("programs", {
       ...restArgs,
+      workspace_id: workspace._id,
       requirements,
       status: "under_consideration",
       advisor_ids: [],
@@ -96,6 +117,7 @@ export const create = mutation({
     });
     
     await ctx.db.insert("grad_applications", {
+      workspace_id: workspace._id,
       program_id: programId,
       status: "shortlisted",
       required_docs_checklist: [],
@@ -111,12 +133,14 @@ export const create = mutation({
 export const updateTier = mutation({
   args: {
     id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
     tier: v.union(v.literal("reach"), v.literal("match"), v.literal("safety")),
     reason: v.string(),
   },
-  handler: async (ctx, { id, tier, reason }) => {
+  handler: async (ctx, { id, workspace_id, tier, reason }) => {
     const program = await ctx.db.get(id);
     if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, workspace_id, "editor");
     
     await ctx.db.patch(id, {
       tier,
@@ -136,6 +160,7 @@ export const updateTier = mutation({
 export const update = mutation({
   args: {
     id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
     program_name: v.optional(v.string()),
     department: v.optional(v.string()),
     degree_type: v.optional(v.string()),
@@ -201,7 +226,10 @@ export const update = mutation({
       currency: v.string(),
     })),
   },
-  handler: async (ctx, { id, ...fields }) => {
+  handler: async (ctx, { id, workspace_id, ...fields }) => {
+    const program = await ctx.db.get(id);
+    if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, workspace_id, "editor");
     const patch: Record<string, any> = {};
     for (const [key, val] of Object.entries(fields)) {
       if (val !== undefined) {
@@ -218,6 +246,7 @@ export const update = mutation({
 export const addDecisionLogEntry = mutation({
   args: {
     id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
     action: v.union(
       v.literal("added"),
       v.literal("tier_changed"),
@@ -226,9 +255,10 @@ export const addDecisionLogEntry = mutation({
     ),
     reason: v.string(),
   },
-  handler: async (ctx, { id, action, reason }) => {
+  handler: async (ctx, { id, workspace_id, action, reason }) => {
     const program = await ctx.db.get(id);
     if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, workspace_id, "editor");
     
     await ctx.db.patch(id, {
       decision_log: [
@@ -247,21 +277,33 @@ export const addDecisionLogEntry = mutation({
 export const updateRequirements = mutation({
   args: {
     id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
     requirements_checklist: v.array(v.object({
       label: v.string(),
       done: v.boolean(),
       notes: v.optional(v.string()),
     })),
   },
-  handler: async (ctx, { id, requirements_checklist }) => {
+  handler: async (ctx, { id, workspace_id, requirements_checklist }) => {
+    const program = await ctx.db.get(id);
+    if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, workspace_id, "editor");
     await ctx.db.patch(id, { requirements_checklist });
   },
 });
 
 // ─── Remove Program ────────────────────────────────────────────────────
 export const remove = mutation({
-  args: { id: v.id("programs") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("programs"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
+    const program = await ctx.db.get(id);
+    if (!program) return;
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      program.workspace_id,
+      workspace_id,
+      "editor"
+    );
     // 1. Delete associated grad applications and their deadline events
     const gradApps = await ctx.db
       .query("grad_applications")
@@ -302,7 +344,10 @@ export const remove = mutation({
       await ctx.db.delete(doc._id);
     }
     if (deletedStorageCandidates.size > 0) {
-      const remainingDocs = await ctx.db.query("documents").collect();
+      const remainingDocs = await ctx.db
+        .query("documents")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect();
       const stillUsedStorage = new Set(
         remainingDocs.map((d) => d.storage_id).filter(Boolean) as string[]
       );
@@ -325,16 +370,19 @@ export const remove = mutation({
 
     const mastersNotes = await ctx.db
       .query("notes")
-      .withIndex("by_track", (q) => q.eq("track", "masters"))
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .collect();
     for (const note of mastersNotes) {
-      if (note.program_id === id) {
+      if (note.track === "masters" && note.program_id === id) {
         await ctx.db.patch(note._id, { program_id: undefined });
       }
     }
 
     // 5. Unlink from persons.linked_program_ids and test_preps program arrays
-    const persons = await ctx.db.query("persons").collect();
+    const persons = await ctx.db
+      .query("persons")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     for (const person of persons) {
       if (person.linked_program_ids?.includes(id)) {
         await ctx.db.patch(person._id, {
@@ -343,7 +391,10 @@ export const remove = mutation({
       }
     }
 
-    const testPreps = await ctx.db.query("test_preps").collect();
+    const testPreps = await ctx.db
+      .query("test_preps")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     for (const tp of testPreps) {
       const hasSent = tp.score_sent_programs?.includes(id);
       const hasCleared = tp.cleared_programs?.includes(id);
@@ -368,6 +419,7 @@ export const remove = mutation({
 export const editDecisionLogEntry = mutation({
   args: {
     id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
     logIndex: v.number(),
     action: v.union(
       v.literal("added"),
@@ -377,9 +429,10 @@ export const editDecisionLogEntry = mutation({
     ),
     reason: v.string(),
   },
-  handler: async (ctx, { id, logIndex, action, reason }) => {
+  handler: async (ctx, { id, workspace_id, logIndex, action, reason }) => {
     const program = await ctx.db.get(id);
     if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, workspace_id, "editor");
     const log = [...program.decision_log];
     if (logIndex < 0 || logIndex >= log.length) throw new Error("Invalid log index");
     log[logIndex] = { ...log[logIndex], action, reason };
@@ -391,11 +444,13 @@ export const editDecisionLogEntry = mutation({
 export const deleteDecisionLogEntry = mutation({
   args: {
     id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
     logIndex: v.number(),
   },
-  handler: async (ctx, { id, logIndex }) => {
+  handler: async (ctx, { id, workspace_id, logIndex }) => {
     const program = await ctx.db.get(id);
     if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, workspace_id, "editor");
     const log = [...program.decision_log];
     if (logIndex < 0 || logIndex >= log.length) throw new Error("Invalid log index");
     log.splice(logIndex, 1);
@@ -405,12 +460,13 @@ export const deleteDecisionLogEntry = mutation({
 
 // ─── Get Salient Export Data (Sanitized for Context Distribution) ───────
 export const getSalientExportData = query({
-  args: {},
-  handler: async (ctx) => {
-    // Concurrent retrieval of programs and candidate advisors graph
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    // Concurrent retrieval of programs and candidate advisors graph scoped to workspace
     const [programs, allPersons] = await Promise.all([
-      ctx.db.query("programs").collect(),
-      ctx.db.query("persons").collect(),
+      ctx.db.query("programs").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("persons").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
     ]);
     
     const exportItems = await Promise.all(

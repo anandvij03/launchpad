@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Check, X, Minus, HelpCircle } from "lucide-react";
@@ -9,7 +9,7 @@ import { cn, formatDate } from "@/lib/utils";
 
 export default function ProgramComparisonPage() {
   const router = useRouter();
-  const programs = useQuery(api.programs.listWithOrg);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
 
   const renderExamRequirementCell = (
     req: string | boolean | undefined,

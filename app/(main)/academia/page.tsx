@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -10,7 +10,7 @@ import { AcademiaHeaderNav } from "@/components/academia/AcademiaHeaderNav";
 
 export default function AcademiaPipelinePage() {
   const router = useRouter();
-  const pipelineApps = useQuery(api.gradApplications.getPipeline);
+  const pipelineApps = useWorkspaceQuery(api.gradApplications.getPipeline);
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">

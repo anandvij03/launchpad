@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Building, Calendar, Users, Target, BookOpen, ExternalLink, Activity, Check, X, HelpCircle, DollarSign, Award, Plus, Trash2, ClipboardCheck } from "lucide-react";
@@ -20,17 +20,17 @@ export default function ProgramDetailPage() {
   const router = useRouter();
   const programId = params.id as Id<"programs">;
 
-  const programDetails = useQuery(api.programs.getWithDetails, { id: programId });
-  const createGradApp = useMutation(api.gradApplications.create);
-  const updateGradStatus = useMutation(api.gradApplications.updateStatus);
-  const updateTier = useMutation(api.programs.updateTier);
-  const addDecisionLogEntry = useMutation(api.programs.addDecisionLogEntry);
-  const editDecisionLogEntry = useMutation(api.programs.editDecisionLogEntry);
-  const deleteDecisionLogEntry = useMutation(api.programs.deleteDecisionLogEntry);
-  const updateProgram = useMutation(api.programs.update);
-  const removeProgram = useMutation(api.programs.remove);
-  const updateRequirements = useMutation(api.programs.updateRequirements);
-  const updateOrg = useMutation(api.organizations.update);
+  const programDetails = useWorkspaceQuery(api.programs.getWithDetails, { id: programId });
+  const createGradApp = useWorkspaceMutation(api.gradApplications.create);
+  const updateGradStatus = useWorkspaceMutation(api.gradApplications.updateStatus);
+  const updateTier = useWorkspaceMutation(api.programs.updateTier);
+  const addDecisionLogEntry = useWorkspaceMutation(api.programs.addDecisionLogEntry);
+  const editDecisionLogEntry = useWorkspaceMutation(api.programs.editDecisionLogEntry);
+  const deleteDecisionLogEntry = useWorkspaceMutation(api.programs.deleteDecisionLogEntry);
+  const updateProgram = useWorkspaceMutation(api.programs.update);
+  const removeProgram = useWorkspaceMutation(api.programs.remove);
+  const updateRequirements = useWorkspaceMutation(api.programs.updateRequirements);
+  const updateOrg = useWorkspaceMutation(api.organizations.update);
 
   const [newLogAction, setNewLogAction] = useState<"note" | "tier_changed" | "added" | "dropped">("note");
   const [newLogReason, setNewLogReason] = useState("");

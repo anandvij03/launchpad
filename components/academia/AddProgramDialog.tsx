@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,9 +11,9 @@ import { Plus } from "lucide-react";
 
 export function AddProgramDialog({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const orgs = useQuery(api.organizations.list);
-  const createOrg = useMutation(api.organizations.create);
-  const createProgram = useMutation(api.programs.create);
+  const orgs = useWorkspaceQuery(api.organizations.list);
+  const createOrg = useWorkspaceMutation(api.organizations.create);
+  const createProgram = useWorkspaceMutation(api.programs.create);
 
   const [formData, setFormData] = useState({
     universityName: "",

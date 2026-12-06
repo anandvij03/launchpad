@@ -1,15 +1,16 @@
 import { query, internalMutation } from "./_generated/server";
+import { v } from "convex/values";
+import { resolveTargetWorkspace } from "./authHelpers";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    // Return events ordered by date or something similar if needed, 
-    // using index if it exists (by_date). Let's use by_date.
-    return await ctx.db
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const events = await ctx.db
       .query("deadline_events")
-      .withIndex("by_date")
-      .order("asc")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .collect();
+    return events.sort((a, b) => a.date - b.date);
   },
 });
 

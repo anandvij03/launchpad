@@ -1,23 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Users, Mail, Plus } from "lucide-react";
 
 export function LORManagerCard() {
-  const persons = useQuery(api.persons.listWithOrg);
-  const createPerson = useMutation(api.persons.create);
+  const persons = useWorkspaceQuery(api.persons.listWithOrg);
+  const createPerson = useWorkspaceMutation(api.persons.create);
   const [newRecommenderName, setNewRecommenderName] = useState("");
   const [newRecommenderEmail, setNewRecommenderEmail] = useState("");
   
   // Actually, we need to pick a default org. In a real app we might have a generic "None" org, 
   // but for simplicity let's just pick the first org or require one. 
   // Let's assume there is at least one org or handle gracefully.
-  const orgs = useQuery(api.organizations.list);
+  const orgs = useWorkspaceQuery(api.organizations.list);
 
   if (persons === undefined || orgs === undefined) {
     return <div className="animate-pulse h-[300px] bg-secondary/10 rounded-xl" />;

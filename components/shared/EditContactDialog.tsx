@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,9 +16,9 @@ interface EditContactDialogProps {
 }
 
 export function EditContactDialog({ contact, open, onOpenChange }: EditContactDialogProps) {
-  const updateContact = useMutation(api.persons.update);
-  const removeContact = useMutation(api.persons.remove);
-  const orgs = useQuery(api.organizations.list);
+  const updateContact = useWorkspaceMutation(api.persons.update);
+  const removeContact = useWorkspaceMutation(api.persons.remove);
+  const orgs = useWorkspaceQuery(api.organizations.list);
 
   const [formData, setFormData] = useState({
     name: contact.name || "",
@@ -35,7 +35,7 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
 
   const [isCreatingOrg, setIsCreatingOrg] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const createOrg = useMutation(api.organizations.create);
+  const createOrg = useWorkspaceMutation(api.organizations.create);
 
   useEffect(() => {
     if (open) {

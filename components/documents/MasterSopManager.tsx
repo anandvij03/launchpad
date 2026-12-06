@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useRouter } from "next/navigation";
 import {
   FileText,
@@ -33,13 +33,13 @@ import {
 
 export function MasterSopManager() {
   const router = useRouter();
-  const masterTemplates = useQuery(api.sopDrafts.listMasterTemplates, {});
-  const programs = useQuery(api.programs.listWithOrg, {});
-  const createDraft = useMutation(api.sopDrafts.createDraft);
-  const cloneFromMaster = useMutation(api.sopDrafts.cloneFromMaster);
-  const deleteDraft = useMutation(api.sopDrafts.deleteDraft);
-  const duplicateDraft = useMutation(api.sopDrafts.duplicateDraft);
-  const updateDraftMeta = useMutation(api.sopDrafts.updateDraftMeta);
+  const masterTemplates = useWorkspaceQuery(api.sopDrafts.listMasterTemplates, {});
+  const programs = useWorkspaceQuery(api.programs.listWithOrg, {});
+  const createDraft = useWorkspaceMutation(api.sopDrafts.createDraft);
+  const cloneFromMaster = useWorkspaceMutation(api.sopDrafts.cloneFromMaster);
+  const deleteDraft = useWorkspaceMutation(api.sopDrafts.deleteDraft);
+  const duplicateDraft = useWorkspaceMutation(api.sopDrafts.duplicateDraft);
+  const updateDraftMeta = useWorkspaceMutation(api.sopDrafts.updateDraftMeta);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");

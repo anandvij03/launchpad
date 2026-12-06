@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceAction } from "@/components/providers/WorkspaceProvider";
 import { GraduationCap, ExternalLink, Plus, Sparkles, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toSafeExternalUrl } from "@/lib/utils";
@@ -29,7 +29,7 @@ export function SopFacultyRail({
   studentInterests,
   currentSectionText,
 }: SopFacultyRailProps) {
-  const suggestAlignment = useAction(api.ai.suggestFacultyAlignment);
+  const suggestAlignment = useWorkspaceAction(api.ai.suggestFacultyAlignment);
   const [generatingForId, setGeneratingForId] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Record<string, string[]>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);

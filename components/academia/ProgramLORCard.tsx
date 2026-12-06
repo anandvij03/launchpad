@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Users, Mail, Plus, X, ExternalLink, Loader2, Save } from "lucide-react";
 import Link from "next/link";
@@ -15,12 +15,12 @@ interface ProgramLORCardProps {
 }
 
 export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProps) {
-  const persons = useQuery(api.persons.listWithOrg);
-  const gradApp = useQuery(api.gradApplications.getByProgram, { program_id: programId });
+  const persons = useWorkspaceQuery(api.persons.listWithOrg);
+  const gradApp = useWorkspaceQuery(api.gradApplications.getByProgram, { program_id: programId });
 
-  const assignRecommender = useMutation(api.gradApplications.assignRecommender);
-  const unassignRecommender = useMutation(api.gradApplications.unassignRecommender);
-  const updateLorStatus = useMutation(api.gradApplications.updateLorStatus);
+  const assignRecommender = useWorkspaceMutation(api.gradApplications.assignRecommender);
+  const unassignRecommender = useWorkspaceMutation(api.gradApplications.unassignRecommender);
+  const updateLorStatus = useWorkspaceMutation(api.gradApplications.updateLorStatus);
 
   const [selectedRecommenderId, setSelectedRecommenderId] = useState<string>("");
   const [isAssigning, setIsAssigning] = useState<boolean>(false);

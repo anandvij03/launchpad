@@ -3,9 +3,9 @@
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import {
   Activity,
   AlertTriangle,
@@ -68,21 +68,21 @@ export function StatusDashboard({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const gradApps = useQuery(api.gradApplications.getPipeline);
-  const programs = useQuery(api.programs.listWithOrg);
-  const scholarships = useQuery(api.scholarships.listAll);
-  const applications = useQuery(api.applications.listWithDetails);
-  const testPreps = useQuery(api.testPreps.listAll);
-  const persons = useQuery(api.persons.listWithOrg);
+  const gradApps = useWorkspaceQuery(api.gradApplications.getPipeline);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
+  const scholarships = useWorkspaceQuery(api.scholarships.listAll);
+  const applications = useWorkspaceQuery(api.applications.listWithDetails);
+  const testPreps = useWorkspaceQuery(api.testPreps.listAll);
+  const persons = useWorkspaceQuery(api.persons.listWithOrg);
 
-  const updateGradStatus = useMutation(api.gradApplications.updateStatus);
-  const updatePostSubmission = useMutation(api.gradApplications.updatePostSubmission);
-  const updateProgram = useMutation(api.programs.update);
-  const updateScholarship = useMutation(api.scholarships.update);
-  const updateIndustryTracking = useMutation(api.applications.updateTracking);
-  const toggleScoreSent = useMutation(api.testPreps.toggleScoreSent);
-  const seedTestsFromRequirements = useMutation(api.testPreps.seedFromRequirements);
-  const saveTestPrep = useMutation(api.testPreps.saveTestPrep);
+  const updateGradStatus = useWorkspaceMutation(api.gradApplications.updateStatus);
+  const updatePostSubmission = useWorkspaceMutation(api.gradApplications.updatePostSubmission);
+  const updateProgram = useWorkspaceMutation(api.programs.update);
+  const updateScholarship = useWorkspaceMutation(api.scholarships.update);
+  const updateIndustryTracking = useWorkspaceMutation(api.applications.updateTracking);
+  const toggleScoreSent = useWorkspaceMutation(api.testPreps.toggleScoreSent);
+  const seedTestsFromRequirements = useWorkspaceMutation(api.testPreps.seedFromRequirements);
+  const saveTestPrep = useWorkspaceMutation(api.testPreps.saveTestPrep);
   const [isSeedingTests, setIsSeedingTests] = useState(false);
 
   const urlTrackParam = searchParams?.get("track");

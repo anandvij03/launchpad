@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { ExternalLink, Search, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -16,8 +16,8 @@ type SortField = "program" | "degree" | "deadline" | "tier" | "funding" | "prefe
 
 export function ProgramList() {
   const router = useRouter();
-  const programs = useQuery(api.programs.listWithOrg);
-  const updateProgram = useMutation(api.programs.update);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
+  const updateProgram = useWorkspaceMutation(api.programs.update);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [sortField, setSortField] = useState<SortField>("preference");

@@ -1,5 +1,6 @@
 import { query } from "./_generated/server";
 import { v } from "convex/values";
+import { resolveTargetWorkspace } from "./authHelpers";
 
 export interface SystemMapItem {
   id: string;
@@ -42,13 +43,14 @@ export interface PendingDecisionItem {
 }
 
 export const getSystemMapData = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
     const now = Date.now();
     const timelineItems: SystemMapItem[] = [];
     const alerts: ReadinessAlert[] = [];
 
-    // 1. Fetch All Relevant Tables
+    // 1. Fetch All Relevant Tables scoped to the active workspace
     const [
       programs,
       organizations,
@@ -60,15 +62,15 @@ export const getSystemMapData = query({
       customEvents,
       gradApps,
     ] = await Promise.all([
-      ctx.db.query("programs").collect(),
-      ctx.db.query("organizations").collect(),
-      ctx.db.query("test_preps").collect(),
-      ctx.db.query("scholarships").collect(),
-      ctx.db.query("opportunities").collect(),
-      ctx.db.query("applications").collect(),
-      ctx.db.query("persons").collect(),
-      ctx.db.query("deadline_events").collect(),
-      ctx.db.query("grad_applications").collect(),
+      ctx.db.query("programs").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("organizations").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("test_preps").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("scholarships").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("opportunities").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("applications").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("persons").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("deadline_events").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
+      ctx.db.query("grad_applications").withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id)).collect(),
     ]);
 
     const orgMap = new Map(organizations.map((org) => [org._id, org]));

@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BookOpen, CheckCircle, FileText, Settings, Users } from "lucide-react";
@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 
 export function RequirementsOverviewCard() {
   const router = useRouter();
-  const stats = useQuery(api.academia.getRequirementsStats);
+  const stats = useWorkspaceQuery(api.academia.getRequirementsStats);
 
   return (
     <Card className="bg-card border-border/50 shadow-sm relative overflow-hidden shrink-0">

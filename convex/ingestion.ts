@@ -1,12 +1,14 @@
 import { action } from "./_generated/server";
 import { v } from "convex/values";
 import { api } from "./_generated/api";
+import { requireAuthenticatedIdentity } from "./authHelpers";
 
 export const processImage = action({
   args: {
     storage_id: v.id("_storage"),
   },
   handler: async (ctx, args) => {
+    await requireAuthenticatedIdentity(ctx);
     // 1. Get the file URL
     const fileUrl = await ctx.storage.getUrl(args.storage_id);
     if (!fileUrl) {

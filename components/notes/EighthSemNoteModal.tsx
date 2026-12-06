@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/form";
@@ -12,8 +12,8 @@ export function EighthSemNoteModal({ children }: { children: React.ReactNode }) 
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  const opportunities = useQuery(api.opportunities.list, {});
-  const addNote = useMutation(api.notes.addEighthSemNote);
+  const opportunities = useWorkspaceQuery(api.opportunities.list, {});
+  const addNote = useWorkspaceMutation(api.notes.addEighthSemNote);
 
   const [formData, setFormData] = useState({
     type: "general_log" as "decision_change" | "detail_altered" | "general_log",

@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,10 +10,10 @@ import { FileText, Link as LinkIcon, Upload, Trash2 } from "lucide-react";
 import { toSafeExternalUrl } from "@/lib/utils";
 
 export function DocumentManager({ targetType, targetId }: { targetType: "opportunity" | "program" | "master_template", targetId?: string }) {
-  const documents = useQuery(api.documents.listByTarget, { target_type: targetType, target_id: targetId });
-  const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
-  const saveDocument = useMutation(api.documents.saveDocument);
-  const deleteDocument = useMutation(api.documents.deleteDocument);
+  const documents = useWorkspaceQuery(api.documents.listByTarget, { target_type: targetType, target_id: targetId });
+  const generateUploadUrl = useWorkspaceMutation(api.documents.generateUploadUrl);
+  const saveDocument = useWorkspaceMutation(api.documents.saveDocument);
+  const deleteDocument = useWorkspaceMutation(api.documents.deleteDocument);
 
   const [uploadMode, setUploadMode] = useState<"file" | "link">("file");
   const [docType, setDocType] = useState<any>("cv");

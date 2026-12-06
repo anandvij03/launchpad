@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Plus, Banknote, Link as LinkIcon, Calendar, Trash2, Edit2, CheckCircle2, Circle, XCircle, ExternalLink, Sparkles, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,11 +17,11 @@ interface ProgramFundingCardProps {
 }
 
 export function ProgramFundingCard({ programId, programDetails }: ProgramFundingCardProps) {
-  const scholarships = useQuery(api.scholarships.getByProgram, { program_id: programId });
-  const createScholarship = useMutation(api.scholarships.create);
-  const updateScholarship = useMutation(api.scholarships.update);
-  const updateScholarshipStatus = useMutation(api.scholarships.updateStatus);
-  const deleteScholarship = useMutation(api.scholarships.remove);
+  const scholarships = useWorkspaceQuery(api.scholarships.getByProgram, { program_id: programId });
+  const createScholarship = useWorkspaceMutation(api.scholarships.create);
+  const updateScholarship = useWorkspaceMutation(api.scholarships.update);
+  const updateScholarshipStatus = useWorkspaceMutation(api.scholarships.updateStatus);
+  const deleteScholarship = useWorkspaceMutation(api.scholarships.remove);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<Id<"scholarships"> | null>(null);

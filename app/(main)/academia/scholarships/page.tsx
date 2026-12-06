@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Banknote, Calendar, Link as LinkIcon, Plus, Pencil, Trash2, CheckCircle2, Circle, XCircle, ExternalLink, Clock, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
@@ -13,15 +13,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 
 export default function ScholarshipsPage() {
-  const scholarships = useQuery(api.scholarships.listAll);
-  const createScholarship = useMutation(api.scholarships.create);
-  const updateScholarship = useMutation(api.scholarships.update);
-  const updateScholarshipStatus = useMutation(api.scholarships.updateStatus);
-  const deleteScholarship = useMutation(api.scholarships.remove);
+  const scholarships = useWorkspaceQuery(api.scholarships.listAll);
+  const createScholarship = useWorkspaceMutation(api.scholarships.create);
+  const updateScholarship = useWorkspaceMutation(api.scholarships.update);
+  const updateScholarshipStatus = useWorkspaceMutation(api.scholarships.updateStatus);
+  const deleteScholarship = useWorkspaceMutation(api.scholarships.remove);
 
-  const programsList = useQuery(api.programs.listWithOrg); // To link scholarships to specific programs
-  const gradApps = useQuery(api.gradApplications.getPipeline) || [];
-  const persons = useQuery(api.persons.listWithOrg) || [];
+  const programsList = useWorkspaceQuery(api.programs.listWithOrg); // To link scholarships to specific programs
+  const gradApps = useWorkspaceQuery(api.gradApplications.getPipeline) || [];
+  const persons = useWorkspaceQuery(api.persons.listWithOrg) || [];
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<Id<"scholarships"> | null>(null);

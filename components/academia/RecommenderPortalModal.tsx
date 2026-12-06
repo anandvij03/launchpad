@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { 
   Dialog 
 } from "@/components/ui/dialog";
@@ -54,13 +54,13 @@ export function RecommenderPortalModal({
     }
   }, [initialTab, open]);
 
-  const generateToken = useMutation(api.recommenderPortal.generatePortalToken);
-  const togglePortal = useMutation(api.recommenderPortal.togglePortalAccess);
-  const updatePacketNotes = useMutation(api.recommenderPortal.updateRecommenderPacketNotes);
-  const updateFocusPoints = useMutation(api.recommenderPortal.updateLetterFocusPoints);
-  const updateProgram = useMutation(api.programs.update);
+  const generateToken = useWorkspaceMutation(api.recommenderPortal.generatePortalToken);
+  const togglePortal = useWorkspaceMutation(api.recommenderPortal.togglePortalAccess);
+  const updatePacketNotes = useWorkspaceMutation(api.recommenderPortal.updateRecommenderPacketNotes);
+  const updateFocusPoints = useWorkspaceMutation(api.recommenderPortal.updateLetterFocusPoints);
+  const updateProgram = useWorkspaceMutation(api.programs.update);
 
-  const messages = useQuery(
+  const messages = useWorkspaceQuery(
     api.recommenderPortal.getRecommenderMessages,
     recommender?._id ? { recommender_id: recommender._id } : "skip"
   );

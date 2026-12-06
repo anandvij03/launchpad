@@ -19,6 +19,7 @@ import type * as documents from "../documents.js";
 import type * as gradApplications from "../gradApplications.js";
 import type * as http from "../http.js";
 import type * as ingestion from "../ingestion.js";
+import type * as migrations from "../migrations.js";
 import type * as notes from "../notes.js";
 import type * as opportunities from "../opportunities.js";
 import type * as organizations from "../organizations.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   gradApplications: typeof gradApplications;
   http: typeof http;
   ingestion: typeof ingestion;
+  migrations: typeof migrations;
   notes: typeof notes;
   opportunities: typeof opportunities;
   organizations: typeof organizations;

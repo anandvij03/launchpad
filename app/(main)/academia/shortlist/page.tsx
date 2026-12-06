@@ -7,11 +7,11 @@ import { AddProgramDialog } from "@/components/academia/AddProgramDialog";
 import { RequirementsOverviewCard } from "@/components/academia/RequirementsOverviewCard";
 import { AcademiaHeaderNav } from "@/components/academia/AcademiaHeaderNav";
 
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 
 export default function AcademiaPage() {
-  const programs = useQuery(api.programs.listWithOrg);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
   const uniqueColleges = programs ? new Set(programs.map(p => p.university)).size : 0;
 
   return (

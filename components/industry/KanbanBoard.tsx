@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { DndContext, DragEndEvent, closestCorners, useDroppable, useDraggable } from "@dnd-kit/core";
 import { useRouter } from "next/navigation";
 import { 
@@ -876,9 +876,9 @@ function BranchOutcomeModal({
 // ─── Main Integrated Pipeline Board ──────────────────────────────────────────
 export function KanbanBoard() {
   const router = useRouter();
-  const apps = useQuery(api.applications.listWithDetails);
-  const updateStatus = useMutation(api.applications.updateStatus);
-  const updateTracking = useMutation(api.applications.updateTracking);
+  const apps = useWorkspaceQuery(api.applications.listWithDetails);
+  const updateStatus = useWorkspaceMutation(api.applications.updateStatus);
+  const updateTracking = useWorkspaceMutation(api.applications.updateTracking);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [outcomeLayoutMode, setOutcomeLayoutMode] = useState<"split" | "tabbed" | "flat">("split");

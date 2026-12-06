@@ -1,32 +1,49 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
 
 export const listAll = query({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.db.query("test_preps").collect();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "viewer");
+    return await ctx.db
+      .query("test_preps")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
   },
 });
 
 export const getByTestType = query({
-  args: { test_type: v.string() },
+  args: {
+    test_type: v.string(),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
   handler: async (ctx, args) => {
-    return await ctx.db
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "viewer");
+    const preps = await ctx.db
       .query("test_preps")
-      .withIndex("by_test_type", (q) => q.eq("test_type", args.test_type))
-      .first();
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
+    return preps.find((tp) => tp.test_type === args.test_type) || null;
   },
 });
 
 export const getById = query({
-  args: { id: v.id("test_preps") },
+  args: {
+    id: v.id("test_preps"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
   handler: async (ctx, args) => {
-    return await ctx.db.get(args.id);
+    const tp = await ctx.db.get(args.id);
+    if (!tp) return null;
+    await resolveDocumentWorkspace(ctx, tp.workspace_id, args.workspace_id, "viewer");
+    return tp;
   },
 });
 
 export const saveTestPrep = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     test_type: v.string(),
     title: v.optional(v.string()),
     category: v.optional(
@@ -61,10 +78,12 @@ export const saveTestPrep = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const existing = await ctx.db
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
+    const preps = await ctx.db
       .query("test_preps")
-      .withIndex("by_test_type", (q) => q.eq("test_type", args.test_type))
-      .first();
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
+    const existing = preps.find((tp) => tp.test_type === args.test_type);
 
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -86,6 +105,7 @@ export const saveTestPrep = mutation({
       return existing._id;
     } else {
       return await ctx.db.insert("test_preps", {
+        workspace_id: workspace._id,
         test_type: args.test_type,
         title: args.title,
         category: args.category,
@@ -111,6 +131,7 @@ export const saveTestPrep = mutation({
 export const update = mutation({
   args: {
     id: v.id("test_preps"),
+    workspace_id: v.optional(v.id("workspaces")),
     test_type: v.optional(v.string()),
     title: v.optional(v.string()),
     category: v.optional(
@@ -144,7 +165,11 @@ export const update = mutation({
     cleared_programs: v.optional(v.array(v.id("programs"))),
     notes: v.optional(v.string()),
   },
-  handler: async (ctx, { id, ...fields }) => {
+  handler: async (ctx, { id, workspace_id, ...fields }) => {
+    const existing = await ctx.db.get(id);
+    if (!existing) throw new Error("Test prep record not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, workspace_id, "editor");
+
     const patch = Object.fromEntries(
       Object.entries(fields).filter(([_, val]) => val !== undefined)
     );
@@ -155,8 +180,14 @@ export const update = mutation({
 });
 
 export const remove = mutation({
-  args: { id: v.id("test_preps") },
+  args: {
+    id: v.id("test_preps"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
   handler: async (ctx, args) => {
+    const existing = await ctx.db.get(args.id);
+    if (!existing) return;
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
     await ctx.db.delete(args.id);
   },
 });
@@ -165,10 +196,12 @@ export const toggleScoreSent = mutation({
   args: {
     testPrepId: v.id("test_preps"),
     programId: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
   },
   handler: async (ctx, args) => {
     const testPrep = await ctx.db.get(args.testPrepId);
     if (!testPrep) throw new Error("Test prep record not found");
+    await resolveDocumentWorkspace(ctx, testPrep.workspace_id, args.workspace_id, "editor");
 
     const currentList = testPrep.score_sent_programs || [];
     const exists = currentList.includes(args.programId);
@@ -184,12 +217,17 @@ export const toggleScoreSent = mutation({
 export const completeTest = mutation({
   args: {
     id: v.id("test_preps"),
+    workspace_id: v.optional(v.id("workspaces")),
     actual_score: v.string(),
     score_breakdown: v.optional(v.string()),
     score_valid_until: v.optional(v.number()),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const existing = await ctx.db.get(args.id);
+    if (!existing) throw new Error("Test prep record not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
+
     await ctx.db.patch(args.id, {
       status: "completed",
       actual_score: args.actual_score,
@@ -204,10 +242,12 @@ export const toggleProgramCleared = mutation({
   args: {
     testPrepId: v.id("test_preps"),
     programId: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
   },
   handler: async (ctx, args) => {
     const testPrep = await ctx.db.get(args.testPrepId);
     if (!testPrep) throw new Error("Test prep record not found");
+    await resolveDocumentWorkspace(ctx, testPrep.workspace_id, args.workspace_id, "editor");
 
     const currentList = testPrep.cleared_programs || [];
     const exists = currentList.includes(args.programId);
@@ -223,6 +263,7 @@ export const toggleProgramCleared = mutation({
 export const addPracticeEntry = mutation({
   args: {
     testPrepId: v.optional(v.id("test_preps")),
+    workspace_id: v.optional(v.id("workspaces")),
     test_type: v.optional(v.string()),
     date: v.number(),
     score: v.string(),
@@ -237,11 +278,16 @@ export const addPracticeEntry = mutation({
     let testPrep = null;
     if (args.testPrepId) {
       testPrep = await ctx.db.get(args.testPrepId);
+      if (testPrep) {
+        await resolveDocumentWorkspace(ctx, testPrep.workspace_id, args.workspace_id, "editor");
+      }
     } else if (args.test_type) {
-      testPrep = await ctx.db
+      const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
+      const preps = await ctx.db
         .query("test_preps")
-        .withIndex("by_test_type", (q) => q.eq("test_type", args.test_type!))
-        .first();
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect();
+      testPrep = preps.find((tp) => tp.test_type === args.test_type) || null;
     }
 
     if (!testPrep) {
@@ -268,11 +314,13 @@ export const addPracticeEntry = mutation({
 export const removePracticeEntry = mutation({
   args: {
     testPrepId: v.id("test_preps"),
+    workspace_id: v.optional(v.id("workspaces")),
     entryIndex: v.number(),
   },
   handler: async (ctx, args) => {
     const testPrep = await ctx.db.get(args.testPrepId);
     if (!testPrep) throw new Error("Test prep record not found");
+    await resolveDocumentWorkspace(ctx, testPrep.workspace_id, args.workspace_id, "editor");
 
     const currentLog = [...(testPrep.practice_log || [])];
     if (args.entryIndex < 0 || args.entryIndex >= currentLog.length) {
@@ -285,11 +333,18 @@ export const removePracticeEntry = mutation({
 });
 
 export const getTestRequirementsMatrix = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "viewer");
     const [programs, testPreps] = await Promise.all([
-      ctx.db.query("programs").collect(),
-      ctx.db.query("test_preps").collect(),
+      ctx.db
+        .query("programs")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+      ctx.db
+        .query("test_preps")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
     ]);
 
     // Map test types to preps
@@ -361,13 +416,24 @@ export const getTestRequirementsMatrix = query({
 
 export const seedFromRequirements = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     extraTestTypes: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
     const [programs, gradApps, existingTests] = await Promise.all([
-      ctx.db.query("programs").collect(),
-      ctx.db.query("grad_applications").collect(),
-      ctx.db.query("test_preps").collect(),
+      ctx.db
+        .query("programs")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+      ctx.db
+        .query("grad_applications")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+      ctx.db
+        .query("test_preps")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
     ]);
 
     const existingTypes = new Set(
@@ -479,6 +545,7 @@ export const seedFromRequirements = mutation({
     for (const [key, item] of discovered.entries()) {
       if (!existingTypes.has(key)) {
         await ctx.db.insert("test_preps", {
+          workspace_id: workspace._id,
           test_type: item.test_type,
           category: item.category,
           status: "planned",

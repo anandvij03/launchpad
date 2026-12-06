@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,11 +18,11 @@ export function AddContactDialog({
 }) {
   const [open, setOpen] = useState(false);
   
-  const orgs = useQuery(api.organizations.list);
-  const programs = useQuery(api.programs.listWithOrg);
+  const orgs = useWorkspaceQuery(api.organizations.list);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
   
-  const createContact = useMutation(api.persons.create);
-  const createOrg = useMutation(api.organizations.create);
+  const createContact = useWorkspaceMutation(api.persons.create);
+  const createOrg = useWorkspaceMutation(api.organizations.create);
 
   const [formData, setFormData] = useState({
     name: "",

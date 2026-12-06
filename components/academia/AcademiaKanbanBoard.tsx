@@ -1,8 +1,8 @@
 "use client";
 
-import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation } from "@/components/providers/WorkspaceProvider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, AlertCircle, ExternalLink, Plus } from "lucide-react";
@@ -30,7 +30,7 @@ function getMappedStatus(status: string) {
 
 export function AcademiaKanbanBoard({ applications }: { applications: any[] }) {
   const router = useRouter();
-  const updateStatus = useMutation(api.gradApplications.updateStatus);
+  const updateStatus = useWorkspaceMutation(api.gradApplications.updateStatus);
   const [draggedAppId, setDraggedAppId] = useState<string | null>(null);
 
   const handleDragStart = (e: React.DragEvent, id: string) => {

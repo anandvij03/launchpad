@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -11,11 +11,11 @@ import { formatDate, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 import { Dialog } from "@/components/ui/dialog";
 
 export function TestPrepWidget() {
-  const programs = useQuery(api.programs.listWithOrg) || [];
+  const programs = useWorkspaceQuery(api.programs.listWithOrg) || [];
   const activePrograms = programs.filter(p => p.status !== "dropped");
-  const grePrep = useQuery(api.testPreps.getByTestType, { test_type: "GRE" });
-  const toeflPrep = useQuery(api.testPreps.getByTestType, { test_type: "TOEFL" });
-  const ieltsPrep = useQuery(api.testPreps.getByTestType, { test_type: "IELTS" });
+  const grePrep = useWorkspaceQuery(api.testPreps.getByTestType, { test_type: "GRE" });
+  const toeflPrep = useWorkspaceQuery(api.testPreps.getByTestType, { test_type: "TOEFL" });
+  const ieltsPrep = useWorkspaceQuery(api.testPreps.getByTestType, { test_type: "IELTS" });
 
   return (
     <div className="bg-card border border-border/50 rounded-xl p-6">
@@ -40,7 +40,7 @@ export function TestPrepWidget() {
 }
 
 function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "IELTS", data: any, programs: any[] }) {
-  const saveTestPrep = useMutation(api.testPreps.saveTestPrep);
+  const saveTestPrep = useWorkspaceMutation(api.testPreps.saveTestPrep);
   const [isEditing, setIsEditing] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [targetDate, setTargetDate] = useState(toDateInputValue(data?.target_date));

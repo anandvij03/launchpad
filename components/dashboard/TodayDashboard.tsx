@@ -2,8 +2,8 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { 
   AlertTriangle, 
   ChevronRight, 
@@ -23,11 +23,11 @@ import { PendingDecisionItem } from "@/convex/systemMap";
 import { cn } from "@/lib/utils";
 
 export function TodayDashboard() {
-  const data = useQuery(api.systemMap.getSystemMapData);
-  const livePrograms = useQuery(api.programs.listWithOrg);
-  const liveGradApps = useQuery(api.gradApplications.getPipeline);
-  const liveScholarships = useQuery(api.scholarships.listAll);
-  const liveApplications = useQuery(api.applications.listWithDetails);
+  const data = useWorkspaceQuery(api.systemMap.getSystemMapData);
+  const livePrograms = useWorkspaceQuery(api.programs.listWithOrg);
+  const liveGradApps = useWorkspaceQuery(api.gradApplications.getPipeline);
+  const liveScholarships = useWorkspaceQuery(api.scholarships.listAll);
+  const liveApplications = useWorkspaceQuery(api.applications.listWithDetails);
 
   const [selectedTrack, setSelectedTrack] = useState<"all" | "academia" | "industry">("all");
   const [viewMode, setViewMode] = useState<"timeline" | "decision_map">("timeline");

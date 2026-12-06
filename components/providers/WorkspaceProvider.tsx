@@ -1,7 +1,8 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 
@@ -133,4 +134,89 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
 export function useWorkspace() {
   return useContext(WorkspaceContext);
+}
+
+type ArgsWithoutWorkspace<A> = Omit<A, "workspace_id">;
+type OptionalRestArgsIfEmpty<A> = Record<string, never> extends A ? [args?: A] : [args: A];
+
+/**
+ * Queries Convex scoped to the active workspace, automatically skipping until
+ * Clerk authentication and workspace resolution finish.
+ */
+export function useWorkspaceQuery<Q extends FunctionReference<"query">>(
+  queryRef: Q,
+  args?: ArgsWithoutWorkspace<FunctionArgs<Q>> | "skip"
+): FunctionReturnType<Q> | undefined {
+  const { isAuthenticated } = useConvexAuth();
+  const { activeWorkspaceId } = useWorkspace();
+
+  const shouldSkip = args === "skip" || !isAuthenticated || !activeWorkspaceId;
+  const mergedArgs = shouldSkip
+    ? ("skip" as const)
+    : ({
+        ...((args as Record<string, unknown> | undefined) ?? {}),
+        workspace_id: activeWorkspaceId,
+      } as FunctionArgs<Q>);
+
+  return useQuery(queryRef, mergedArgs as any);
+}
+
+/**
+ * Wraps a Convex mutation to automatically include the active `workspace_id`.
+ */
+export function useWorkspaceMutation<M extends FunctionReference<"mutation">>(
+  mutationRef: M
+): (
+  ...args: OptionalRestArgsIfEmpty<ArgsWithoutWorkspace<FunctionArgs<M>>>
+) => Promise<FunctionReturnType<M>> {
+  const { activeWorkspaceId } = useWorkspace();
+  const mutate = useMutation(mutationRef);
+
+  return useCallback(
+    (
+      ...args: OptionalRestArgsIfEmpty<ArgsWithoutWorkspace<FunctionArgs<M>>>
+    ): Promise<FunctionReturnType<M>> => {
+      if (!activeWorkspaceId) {
+        return Promise.reject(
+          new Error("Workspace is still initializing. Please try again in a moment.")
+        );
+      }
+      const payload = {
+        ...((args[0] as Record<string, unknown> | undefined) ?? {}),
+        workspace_id: activeWorkspaceId,
+      };
+      return mutate(payload as any);
+    },
+    [mutate, activeWorkspaceId]
+  );
+}
+
+/**
+ * Wraps a Convex action to automatically include the active `workspace_id`.
+ */
+export function useWorkspaceAction<A extends FunctionReference<"action">>(
+  actionRef: A
+): (
+  ...args: OptionalRestArgsIfEmpty<ArgsWithoutWorkspace<FunctionArgs<A>>>
+) => Promise<FunctionReturnType<A>> {
+  const { activeWorkspaceId } = useWorkspace();
+  const runAction = useAction(actionRef);
+
+  return useCallback(
+    (
+      ...args: OptionalRestArgsIfEmpty<ArgsWithoutWorkspace<FunctionArgs<A>>>
+    ): Promise<FunctionReturnType<A>> => {
+      if (!activeWorkspaceId) {
+        return Promise.reject(
+          new Error("Workspace is still initializing. Please try again in a moment.")
+        );
+      }
+      const payload = {
+        ...((args[0] as Record<string, unknown> | undefined) ?? {}),
+        workspace_id: activeWorkspaceId,
+      };
+      return runAction(payload as any);
+    },
+    [runAction, activeWorkspaceId]
+  );
 }

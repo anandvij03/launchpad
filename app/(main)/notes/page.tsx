@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { Id } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { cn, formatDate } from "@/lib/utils";
 import { EighthSemNoteModal } from "@/components/notes/EighthSemNoteModal";
@@ -13,12 +13,12 @@ import { BookOpen, Briefcase, GraduationCap, Clock, FileEdit, AlertCircle } from
 export default function NotesPage() {
   const [activeTab, setActiveTab] = useState<"all" | "8th_sem" | "masters">("all");
   
-  const notes = useQuery(api.notes.list, { 
+  const notes = useWorkspaceQuery(api.notes.list, { 
     track: activeTab === "all" ? undefined : activeTab 
   });
   
-  const removeNote = useMutation(api.notes.remove);
-  const updateNote = useMutation(api.notes.update);
+  const removeNote = useWorkspaceMutation(api.notes.remove);
+  const updateNote = useWorkspaceMutation(api.notes.update);
 
   const [editingNoteId, setEditingNoteId] = useState<Id<"notes"> | null>(null);
   const [editContent, setEditContent] = useState("");

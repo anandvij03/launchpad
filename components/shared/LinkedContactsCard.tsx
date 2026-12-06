@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useAction, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceAction, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,7 +36,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
     research_areas: "", // comma separated
   });
 
-  const allPersons = useQuery(api.persons.listWithOrg) || [];
+  const allPersons = useWorkspaceQuery(api.persons.listWithOrg) || [];
   
   // Filter persons that belong to the same organization, but aren't already linked
   const availableToLink = allPersons.filter(p => 
@@ -44,12 +44,12 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
     !contacts.find(c => c._id === p._id)
   );
 
-  const createPerson = useMutation(api.persons.create);
-  const updatePerson = useMutation(api.persons.update);
-  const linkToTarget = useMutation(api.persons.linkToTarget);
-  const unlinkFromTarget = useMutation(api.persons.unlinkFromTarget);
-  const toggleStar = useMutation(api.persons.toggleStar);
-  const scoreFit = useAction(api.ai.scoreFit);
+  const createPerson = useWorkspaceMutation(api.persons.create);
+  const updatePerson = useWorkspaceMutation(api.persons.update);
+  const linkToTarget = useWorkspaceMutation(api.persons.linkToTarget);
+  const unlinkFromTarget = useWorkspaceMutation(api.persons.unlinkFromTarget);
+  const toggleStar = useWorkspaceMutation(api.persons.toggleStar);
+  const scoreFit = useWorkspaceAction(api.ai.scoreFit);
 
   const [isScoring, setIsScoring] = useState<Record<string, boolean>>({});
 

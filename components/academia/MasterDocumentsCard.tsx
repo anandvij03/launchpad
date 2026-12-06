@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileText, Plus, Trash2, ExternalLink } from "lucide-react";
@@ -11,9 +11,9 @@ import { Input } from "@/components/ui/input";
 import { toSafeExternalUrl } from "@/lib/utils";
 
 export function MasterDocumentsCard() {
-  const docs = useQuery(api.documents.listByTarget, { target_type: "master_template" });
-  const saveDocument = useMutation(api.documents.saveDocument);
-  const deleteDocument = useMutation(api.documents.deleteDocument);
+  const docs = useWorkspaceQuery(api.documents.listByTarget, { target_type: "master_template" });
+  const saveDocument = useWorkspaceMutation(api.documents.saveDocument);
+  const deleteDocument = useWorkspaceMutation(api.documents.deleteDocument);
   
   const [newDocType, setNewDocType] = useState<"transcript" | "test_score_report">("transcript");
   const [newDocUrl, setNewDocUrl] = useState("");

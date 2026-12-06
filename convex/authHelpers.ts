@@ -100,3 +100,56 @@ export async function requireWorkspaceRole(
   }
   return { user, workspace: access.workspace, role: access.role };
 }
+
+/**
+ * Resolves the workspace context for a list/create query or mutation.
+ * When `explicitWorkspaceId` is provided, verifies membership/role on that workspace.
+ * When omitted, resolves the caller's personal workspace (owner access).
+ */
+export async function resolveTargetWorkspace(
+  ctx: QueryCtx | MutationCtx,
+  explicitWorkspaceId: Id<"workspaces"> | undefined,
+  minRole: WorkspaceRole
+): Promise<{ user: AuthenticatedUser; workspace: Doc<"workspaces">; role: WorkspaceRole }> {
+  if (explicitWorkspaceId) {
+    return await requireWorkspaceRole(ctx, explicitWorkspaceId, minRole);
+  }
+  const user = await requireAuthenticatedIdentity(ctx);
+  let personal = await ctx.db
+    .query("workspaces")
+    .withIndex("by_owner_user", (q) => q.eq("owner_user_id", user.subject))
+    .first();
+
+  if (!personal && user.email) {
+    personal = await ctx.db
+      .query("workspaces")
+      .withIndex("by_owner_email", (q) => q.eq("owner_email", user.email))
+      .first();
+  }
+
+  if (!personal) {
+    throw new Error("Personal workspace is not initialized yet. Please refresh to initialize.");
+  }
+
+  return { user, workspace: personal, role: "owner" };
+}
+
+/**
+ * Resolves and verifies workspace access for an existing document being read or modified by ID.
+ * Prevents cross-workspace IDOR and blocks viewer mutations.
+ */
+export async function resolveDocumentWorkspace(
+  ctx: QueryCtx | MutationCtx,
+  docWorkspaceId: Id<"workspaces"> | undefined,
+  explicitWorkspaceId: Id<"workspaces"> | undefined,
+  minRole: WorkspaceRole
+): Promise<{ user: AuthenticatedUser; workspace: Doc<"workspaces">; role: WorkspaceRole }> {
+  const effectiveWorkspaceId = docWorkspaceId ?? explicitWorkspaceId;
+  if (!effectiveWorkspaceId) {
+    throw new Error("Record is missing workspace ownership. Run workspace migration first.");
+  }
+  if (explicitWorkspaceId && docWorkspaceId && docWorkspaceId !== explicitWorkspaceId) {
+    throw new Error("Access denied: record belongs to a different workspace.");
+  }
+  return await requireWorkspaceRole(ctx, effectiveWorkspaceId, minRole);
+}

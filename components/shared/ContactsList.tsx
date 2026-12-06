@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Mail, Linkedin, User, Building, Edit2, Search, Filter, ExternalLink, Star, Trash2, UserMinus } from "lucide-react";
 import { cn, toSafeExternalUrl } from "@/lib/utils";
 import { EditContactDialog } from "./EditContactDialog";
@@ -9,16 +9,16 @@ import { useState, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 
 export function ContactsList() {
-  const persons = useQuery(api.persons.listWithOrg);
+  const persons = useWorkspaceQuery(api.persons.listWithOrg);
   const [editingContact, setEditingContact] = useState<any | null>(null);
   const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [instituteFilter, setInstituteFilter] = useState("all");
   const [showStarredOnly, setShowStarredOnly] = useState(false);
-  const toggleStar = useMutation(api.persons.toggleStar);
-  const updatePerson = useMutation(api.persons.update);
-  const removePerson = useMutation(api.persons.remove);
-  const unassignRecommenderRole = useMutation(api.persons.unassignRecommenderRole);
+  const toggleStar = useWorkspaceMutation(api.persons.toggleStar);
+  const updatePerson = useWorkspaceMutation(api.persons.update);
+  const removePerson = useWorkspaceMutation(api.persons.remove);
+  const unassignRecommenderRole = useWorkspaceMutation(api.persons.unassignRecommenderRole);
 
   const orgs = useMemo(() => {
     if (!persons) return [];

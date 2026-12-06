@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { 
   Building, 
   Sparkles, 
@@ -30,7 +30,7 @@ interface FlowNode {
 }
 
 export function IndustrySeasonSankey() {
-  const apps = useQuery(api.applications.listWithDetails);
+  const apps = useWorkspaceQuery(api.applications.listWithDetails);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   // Derive Sankey stages and flows from live applications

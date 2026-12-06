@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceAction } from "@/components/providers/WorkspaceProvider";
 import { Sparkles, CheckCircle2, AlertTriangle, Lightbulb, BookOpen, Loader2, ArrowRight, X, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -32,8 +32,8 @@ export function SopAiAssistant({
   onApplyOutline,
   onClose,
 }: SopAiAssistantProps) {
-  const generateOutline = useAction(api.ai.generateSopOutline);
-  const critiqueDraft = useAction(api.ai.critiqueSopDraft);
+  const generateOutline = useWorkspaceAction(api.ai.generateSopOutline);
+  const critiqueDraft = useWorkspaceAction(api.ai.critiqueSopDraft);
 
   const [activeTab, setActiveTab] = useState<"outline" | "critique">("outline");
 

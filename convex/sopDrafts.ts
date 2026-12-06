@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { Id } from "./_generated/dataModel";
+import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
 
 export const DEFAULT_SOP_SECTIONS = [
   {
@@ -42,8 +42,14 @@ export const DEFAULT_SOP_SECTIONS = [
 // ---------------------------------------------------------------------------
 
 export const listByProgram = query({
-  args: { program_id: v.id("programs") },
+  args: {
+    program_id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
   handler: async (ctx, args) => {
+    const program = await ctx.db.get(args.program_id);
+    if (!program) return [];
+    await resolveDocumentWorkspace(ctx, program.workspace_id, args.workspace_id, "viewer");
     return await ctx.db
       .query("essay_drafts")
       .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
@@ -52,23 +58,36 @@ export const listByProgram = query({
 });
 
 export const listMasterTemplates = query({
-  args: {},
-  handler: async (ctx) => {
-    const drafts = await ctx.db.query("essay_drafts").collect();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "viewer");
+    const drafts = await ctx.db
+      .query("essay_drafts")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     // Master templates have no program_id
     return drafts.filter((d) => !d.program_id);
   },
 });
 
 export const getDraft = query({
-  args: { id: v.id("essay_drafts") },
+  args: {
+    id: v.id("essay_drafts"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
   handler: async (ctx, args) => {
     const draft = await ctx.db.get(args.id);
     if (!draft) return null;
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      draft.workspace_id,
+      args.workspace_id,
+      "viewer"
+    );
 
     // Enrich with program details if program_id exists
     let program = null;
-    let faculty = [];
+    const faculty = [];
     if (draft.program_id) {
       program = await ctx.db.get(draft.program_id);
       if (program) {
@@ -81,7 +100,10 @@ export const getDraft = query({
           }
         }
         // Also include professors linked via persons.linked_program_ids even if advisor_ids wasn't synced yet
-        const allPersons = await ctx.db.query("persons").collect();
+        const allPersons = await ctx.db
+          .query("persons")
+          .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+          .collect();
         for (const person of allPersons) {
           if (
             person.role === "professor_pi" &&
@@ -109,6 +131,7 @@ export const getDraft = query({
 
 export const createDraft = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     program_id: v.optional(v.id("programs")),
     title: v.string(),
     essay_type: v.string(),
@@ -134,6 +157,20 @@ export const createDraft = mutation({
     google_doc_url: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    let workspace;
+    if (args.program_id) {
+      const program = await ctx.db.get(args.program_id);
+      if (!program) throw new Error("Program not found");
+      ({ workspace } = await resolveDocumentWorkspace(
+        ctx,
+        program.workspace_id,
+        args.workspace_id,
+        "editor"
+      ));
+    } else {
+      ({ workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor"));
+    }
+
     // Calculate total target words if limit is numeric
     let numericLimit: number | undefined = undefined;
     if (typeof args.word_limit === "number") {
@@ -190,6 +227,7 @@ export const createDraft = mutation({
 
     const now = Date.now();
     return await ctx.db.insert("essay_drafts", {
+      workspace_id: workspace._id,
       program_id: args.program_id,
       title: args.title,
       essay_type: args.essay_type,
@@ -213,6 +251,7 @@ export const createDraft = mutation({
 export const saveDraft = mutation({
   args: {
     id: v.id("essay_drafts"),
+    workspace_id: v.optional(v.id("workspaces")),
     title: v.optional(v.string()),
     mode: v.optional(v.union(v.literal("structured"), v.literal("freeform"))),
     sections: v.optional(
@@ -244,6 +283,7 @@ export const saveDraft = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Draft not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
 
     const patch: any = {
       updated_at: Date.now(),
@@ -273,8 +313,14 @@ export const saveDraft = mutation({
 });
 
 export const deleteDraft = mutation({
-  args: { id: v.id("essay_drafts") },
+  args: {
+    id: v.id("essay_drafts"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
   handler: async (ctx, args) => {
+    const existing = await ctx.db.get(args.id);
+    if (!existing) return;
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
     await ctx.db.delete(args.id);
   },
 });
@@ -282,11 +328,18 @@ export const deleteDraft = mutation({
 export const duplicateDraft = mutation({
   args: {
     id: v.id("essay_drafts"),
+    workspace_id: v.optional(v.id("workspaces")),
     new_title: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Draft not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      existing.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
 
     let nextVersion = (existing.version || 1) + 1;
     if (existing.program_id) {
@@ -303,7 +356,10 @@ export const duplicateDraft = mutation({
         nextVersion = Math.max(...samePromptDrafts.map((d) => d.version || 1)) + 1;
       }
     } else {
-      const allMasters = await ctx.db.query("essay_drafts").collect();
+      const allMasters = await ctx.db
+        .query("essay_drafts")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect();
       const matching = allMasters.filter((d) => !d.program_id);
       if (matching.length > 0) {
         nextVersion = Math.max(...matching.map((d) => d.version || 1)) + 1;
@@ -314,6 +370,7 @@ export const duplicateDraft = mutation({
     const clonedSections = existing.sections ? existing.sections.map((s) => ({ ...s })) : [];
 
     return await ctx.db.insert("essay_drafts", {
+      workspace_id: workspace._id,
       program_id: existing.program_id,
       title: args.new_title || `${existing.title} (Rev ${nextVersion})`,
       essay_type: existing.essay_type,
@@ -337,6 +394,7 @@ export const duplicateDraft = mutation({
 export const updateDraftMeta = mutation({
   args: {
     id: v.id("essay_drafts"),
+    workspace_id: v.optional(v.id("workspaces")),
     title: v.optional(v.string()),
     essay_type: v.optional(v.string()),
     target_word_count: v.optional(v.number()),
@@ -353,6 +411,7 @@ export const updateDraftMeta = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Draft not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
 
     const patch: any = { updated_at: Date.now() };
     if (args.title !== undefined) patch.title = args.title;
@@ -369,6 +428,7 @@ export const cloneFromMaster = mutation({
   args: {
     master_draft_id: v.id("essay_drafts"),
     program_id: v.id("programs"),
+    workspace_id: v.optional(v.id("workspaces")),
     title: v.string(),
     prompt_text: v.optional(v.string()),
     word_limit: v.optional(v.union(v.number(), v.string())),
@@ -380,8 +440,17 @@ export const cloneFromMaster = mutation({
     const program = await ctx.db.get(args.program_id);
     if (!program) throw new Error("Target program not found");
 
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      master.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
+    await resolveDocumentWorkspace(ctx, program.workspace_id, workspace._id, "editor");
+
     const now = Date.now();
     return await ctx.db.insert("essay_drafts", {
+      workspace_id: workspace._id,
       program_id: args.program_id,
       title: args.title,
       essay_type: master.essay_type,

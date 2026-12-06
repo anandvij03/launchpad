@@ -1,32 +1,49 @@
 import { action, mutation, query } from "./_generated/server";
 import { api } from "./_generated/api";
 import { v } from "convex/values";
+import {
+  requireAuthenticatedIdentity,
+  resolveDocumentWorkspace,
+  resolveTargetWorkspace,
+} from "./authHelpers";
 
 // ---------------------------------------------------------------------------
 // Settings Queries and Mutations
 // ---------------------------------------------------------------------------
 export const getUserSettings = query({
-  args: {},
-  handler: async (ctx) => {
-    const settings = await ctx.db.query("userSettings").first();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "viewer");
+    const settings = await ctx.db
+      .query("userSettings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .first();
     return settings;
   },
 });
 
 export const saveUserSettings = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     full_name: v.optional(v.string()),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     profile_keywords: v.array(v.string()),
     research_interests: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db.query("userSettings").first();
+  handler: async (ctx, { workspace_id, ...fields }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    const existing = await ctx.db
+      .query("userSettings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .first();
     if (existing) {
-      await ctx.db.patch(existing._id, args);
+      await ctx.db.patch(existing._id, fields);
     } else {
-      await ctx.db.insert("userSettings", args);
+      await ctx.db.insert("userSettings", {
+        ...fields,
+        workspace_id: workspace._id,
+      });
     }
   },
 });
@@ -37,10 +54,14 @@ export const saveUserSettings = mutation({
 export const saveScoreToOpportunity = mutation({
   args: {
     id: v.id("opportunities"),
+    workspace_id: v.optional(v.id("workspaces")),
     score: v.number(),
     rationale: v.string(),
   },
   handler: async (ctx, args) => {
+    const opp = await ctx.db.get(args.id);
+    if (!opp) throw new Error("Opportunity not found");
+    await resolveDocumentWorkspace(ctx, opp.workspace_id, args.workspace_id, "editor");
     await ctx.db.patch(args.id, {
       fit_score: args.score,
       fit_rationale: args.rationale,
@@ -51,10 +72,14 @@ export const saveScoreToOpportunity = mutation({
 export const saveScoreToPerson = mutation({
   args: {
     id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     score: v.number(),
     rationale: v.string(),
   },
   handler: async (ctx, args) => {
+    const person = await ctx.db.get(args.id);
+    if (!person) throw new Error("Person not found");
+    await resolveDocumentWorkspace(ctx, person.workspace_id, args.workspace_id, "editor");
     await ctx.db.patch(args.id, {
       fit_score: args.score,
       fit_rationale: args.rationale,
@@ -67,13 +92,17 @@ export const saveScoreToPerson = mutation({
 // ---------------------------------------------------------------------------
 export const scoreFit = action({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     textToScore: v.string(), // JD text or Publication abstracts
     opportunityId: v.optional(v.id("opportunities")),
     personId: v.optional(v.id("persons")),
   },
   handler: async (ctx, args) => {
+    await requireAuthenticatedIdentity(ctx);
     // 1. Fetch User Settings
-    const settings = await ctx.runQuery(api.ai.getUserSettings, {});
+    const settings = await ctx.runQuery(api.ai.getUserSettings, {
+      workspace_id: args.workspace_id,
+    });
     const keywords = settings?.profile_keywords || [];
     const interests = settings?.research_interests || "";
 
@@ -145,6 +174,7 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
     if (args.opportunityId) {
       await ctx.runMutation(api.ai.saveScoreToOpportunity, {
         id: args.opportunityId,
+        workspace_id: args.workspace_id,
         score: result.score,
         rationale: result.rationale,
       });
@@ -153,6 +183,7 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
     if (args.personId) {
       await ctx.runMutation(api.ai.saveScoreToPerson, {
         id: args.personId,
+        workspace_id: args.workspace_id,
         score: result.score,
         rationale: result.rationale,
       });
@@ -168,6 +199,7 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
 
 export const generateSopOutline = action({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     prompt: v.string(),
     wordLimit: v.optional(v.union(v.number(), v.string())),
     university: v.string(),
@@ -185,7 +217,10 @@ export const generateSopOutline = action({
     ),
   },
   handler: async (ctx, args): Promise<any> => {
-    const settings = await ctx.runQuery(api.ai.getUserSettings, {});
+    await requireAuthenticatedIdentity(ctx);
+    const settings = await ctx.runQuery(api.ai.getUserSettings, {
+      workspace_id: args.workspace_id,
+    });
     const keywords = settings?.profile_keywords || [];
     const interests = settings?.research_interests || "";
 
@@ -274,6 +309,7 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
 
 export const critiqueSopDraft = action({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     prompt: v.string(),
     wordLimit: v.optional(v.union(v.number(), v.string())),
     draftText: v.string(),
@@ -282,6 +318,7 @@ export const critiqueSopDraft = action({
     department: v.string(),
   },
   handler: async (ctx, args): Promise<any> => {
+    await requireAuthenticatedIdentity(ctx);
     const apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey) {
       throw new Error("OPENROUTER_API_KEY environment variable not set.");
@@ -349,6 +386,7 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
 
 export const suggestFacultyAlignment = action({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     facultyName: v.string(),
     facultyTitle: v.optional(v.string()),
     researchAreas: v.optional(v.string()),
@@ -356,6 +394,7 @@ export const suggestFacultyAlignment = action({
     currentSectionDraft: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<any> => {
+    await requireAuthenticatedIdentity(ctx);
     const apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey) {
       throw new Error("OPENROUTER_API_KEY environment variable not set.");

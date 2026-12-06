@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useRouter } from "next/navigation";
 import {
   FileText,
@@ -35,18 +35,18 @@ export function ProgramSoPCard({
   programDetails: any;
 }) {
   const router = useRouter();
-  const updateProgram = useMutation(api.programs.update);
-  const docs = useQuery(api.documents.listByTarget, {
+  const updateProgram = useWorkspaceMutation(api.programs.update);
+  const docs = useWorkspaceQuery(api.documents.listByTarget, {
     target_type: "program",
     target_id: programId,
   });
-  const drafts = useQuery(api.sopDrafts.listByProgram, {
+  const drafts = useWorkspaceQuery(api.sopDrafts.listByProgram, {
     program_id: programId,
   });
-  const saveDocument = useMutation(api.documents.saveDocument);
-  const deleteDocument = useMutation(api.documents.deleteDocument);
-  const deleteDraft = useMutation(api.sopDrafts.deleteDraft);
-  const duplicateDraft = useMutation(api.sopDrafts.duplicateDraft);
+  const saveDocument = useWorkspaceMutation(api.documents.saveDocument);
+  const deleteDocument = useWorkspaceMutation(api.documents.deleteDocument);
+  const deleteDraft = useWorkspaceMutation(api.sopDrafts.deleteDraft);
+  const duplicateDraft = useWorkspaceMutation(api.sopDrafts.duplicateDraft);
 
   const [isEditingPrompts, setIsEditingPrompts] = useState(false);
   const [prompts, setPrompts] = useState<

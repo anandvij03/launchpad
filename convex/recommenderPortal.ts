@@ -1,6 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { Id } from "./_generated/dataModel";
+import { resolveDocumentWorkspace } from "./authHelpers";
 
 // ─── 1. Public Portal Query (Token Validated) ───────────────────────────────
 export const getPortalData = query({
@@ -24,11 +24,16 @@ export const getPortalData = query({
       return { valid: false as const, error: "Access to this recommendation portal has been closed by the applicant." };
     }
 
+    const portalWorkspaceId = person.workspace_id;
+
     // Fetch recommender's organization name
     const org = person.organization_id ? await ctx.db.get(person.organization_id) : null;
 
-    // Fetch all grad_applications that have this recommender in lor_status
-    const allGradApps = await ctx.db.query("grad_applications").collect();
+    // Fetch all grad_applications within the same workspace that have this recommender in lor_status
+    const allGradApps = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", portalWorkspaceId))
+      .collect();
     const assignedApps = allGradApps.filter((app) =>
       app.lor_status?.some((lor) => lor.recommender_id === person._id)
     );
@@ -37,7 +42,7 @@ export const getPortalData = query({
     const programsData = await Promise.all(
       assignedApps.map(async (app) => {
         const program = await ctx.db.get(app.program_id);
-        if (!program) return null;
+        if (!program || program.workspace_id !== portalWorkspaceId) return null;
         const progOrg = program.organization_id ? await ctx.db.get(program.organization_id) : null;
         const lorEntry = app.lor_status.find((lor) => lor.recommender_id === person._id);
 
@@ -90,8 +95,11 @@ export const getPortalData = query({
         return aDeadline - bDeadline;
       });
 
-    // Fetch shared documents (CV, Master SOP, or explicitly shared docs)
-    const allDocs = await ctx.db.query("documents").collect();
+    // Fetch shared documents (CV, Master SOP, or explicitly shared docs) in this workspace
+    const allDocs = await ctx.db
+      .query("documents")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", portalWorkspaceId))
+      .collect();
     const sharedDocs = allDocs
       .filter((d) => d.shared_with_recommenders || (d.target_type === "master_template" && (d.type === "cv" || d.type === "sop")))
       .map((d) => ({
@@ -103,8 +111,12 @@ export const getPortalData = query({
         created_at: d.created_at,
       }));
 
-    // Fetch user settings / profile if available
-    const userSettings = await ctx.db.query("userSettings").first();
+    // Fetch user settings / profile for this workspace
+    const userSettings = await ctx.db
+      .query("userSettings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", portalWorkspaceId))
+      .first();
+    const workspace = portalWorkspaceId ? await ctx.db.get(portalWorkspaceId) : null;
 
     // Fetch recent messages sent by this recommender
     const messages = await ctx.db
@@ -123,8 +135,8 @@ export const getPortalData = query({
         notes_from_student: person.recommender_packet_notes || "",
       },
       student: {
-        name: userSettings?.full_name || "Anand Vij",
-        email: userSettings?.email || "",
+        name: userSettings?.full_name || workspace?.owner_username || workspace?.name || "Applicant",
+        email: userSettings?.email || workspace?.owner_email || "",
         phone: userSettings?.phone || "",
         research_interests: userSettings?.research_interests || "",
         keywords: userSettings?.profile_keywords || [],
@@ -168,7 +180,7 @@ export const updateLorStatusByToken = mutation({
       .withIndex("by_program", (q) => q.eq("program_id", program_id))
       .first();
 
-    if (!app) {
+    if (!app || app.workspace_id !== person.workspace_id) {
       throw new Error("Application not found.");
     }
 
@@ -223,6 +235,7 @@ export const sendRecommenderMessage = mutation({
     }
 
     await ctx.db.insert("recommender_messages", {
+      workspace_id: person.workspace_id,
       recommender_id: person._id,
       message: trimmed,
       created_at: Date.now(),
@@ -235,8 +248,14 @@ export const sendRecommenderMessage = mutation({
 
 // ─── 4. Query Recommender Messages (For Applicant Dashboard) ────────────────
 export const getRecommenderMessages = query({
-  args: { recommender_id: v.id("persons") },
-  handler: async (ctx, { recommender_id }) => {
+  args: {
+    recommender_id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
+  handler: async (ctx, { recommender_id, workspace_id }) => {
+    const person = await ctx.db.get(recommender_id);
+    if (!person) return [];
+    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "viewer");
     return await ctx.db
       .query("recommender_messages")
       .withIndex("by_recommender", (q) => q.eq("recommender_id", recommender_id))
@@ -247,12 +266,16 @@ export const getRecommenderMessages = query({
 
 // ─── 5. Generate / Reset Token (For Applicant Dashboard) ────────────────────
 export const generatePortalToken = mutation({
-  args: { person_id: v.id("persons") },
-  handler: async (ctx, { person_id }) => {
+  args: {
+    person_id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
+  handler: async (ctx, { person_id, workspace_id }) => {
     const person = await ctx.db.get(person_id);
     if (!person) {
       throw new Error("Person not found.");
     }
+    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
 
     // Generate random 16-byte hex token prefixed with rec_
     const randomBytes = new Uint8Array(16);
@@ -276,9 +299,13 @@ export const generatePortalToken = mutation({
 export const togglePortalAccess = mutation({
   args: {
     person_id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     enabled: v.boolean(),
   },
-  handler: async (ctx, { person_id, enabled }) => {
+  handler: async (ctx, { person_id, workspace_id, enabled }) => {
+    const person = await ctx.db.get(person_id);
+    if (!person) throw new Error("Person not found.");
+    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
     await ctx.db.patch(person_id, {
       portal_enabled: enabled,
     });
@@ -290,9 +317,13 @@ export const togglePortalAccess = mutation({
 export const updateRecommenderPacketNotes = mutation({
   args: {
     person_id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     notes: v.string(),
   },
-  handler: async (ctx, { person_id, notes }) => {
+  handler: async (ctx, { person_id, workspace_id, notes }) => {
+    const person = await ctx.db.get(person_id);
+    if (!person) throw new Error("Person not found.");
+    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
     await ctx.db.patch(person_id, {
       recommender_packet_notes: notes,
     });
@@ -305,6 +336,7 @@ export const updateLetterFocusPoints = mutation({
   args: {
     program_id: v.id("programs"),
     recommender_id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     letter_focus_points: v.optional(v.string()),
     submission_channel: v.optional(
       v.union(
@@ -315,7 +347,7 @@ export const updateLetterFocusPoints = mutation({
     ),
     added_to_portal_at: v.optional(v.union(v.number(), v.null())),
   },
-  handler: async (ctx, { program_id, recommender_id, letter_focus_points, submission_channel, added_to_portal_at }) => {
+  handler: async (ctx, { program_id, recommender_id, workspace_id, letter_focus_points, submission_channel, added_to_portal_at }) => {
     const app = await ctx.db
       .query("grad_applications")
       .withIndex("by_program", (q) => q.eq("program_id", program_id))
@@ -324,6 +356,7 @@ export const updateLetterFocusPoints = mutation({
     if (!app) {
       throw new Error("Application not found.");
     }
+    await resolveDocumentWorkspace(ctx, app.workspace_id, workspace_id, "editor");
 
     const updatedLorStatus = (app.lor_status || []).map((lor) => {
       if (lor.recommender_id === recommender_id) {
@@ -349,9 +382,13 @@ export const updateLetterFocusPoints = mutation({
 export const toggleDocumentSharing = mutation({
   args: {
     document_id: v.id("documents"),
+    workspace_id: v.optional(v.id("workspaces")),
     shared: v.boolean(),
   },
-  handler: async (ctx, { document_id, shared }) => {
+  handler: async (ctx, { document_id, workspace_id, shared }) => {
+    const doc = await ctx.db.get(document_id);
+    if (!doc) throw new Error("Document not found.");
+    await resolveDocumentWorkspace(ctx, doc.workspace_id, workspace_id, "editor");
     await ctx.db.patch(document_id, {
       shared_with_recommenders: shared,
     });

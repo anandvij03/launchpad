@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceAction, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Building, Calendar, Mail, FileText, CheckSquare, Edit, Trash2, Check, X, CheckCircle2, Clock, Sparkles, ClipboardCheck, ExternalLink, Briefcase } from "lucide-react";
@@ -19,15 +19,15 @@ export default function ApplicationDetailPage() {
   const router = useRouter();
   const oppId = params.id as Id<"opportunities">;
   
-  const appDetails = useQuery(api.opportunities.getWithAppDetails, { id: oppId }) as any;
-  const updateOpp = useMutation(api.opportunities.update);
-  const updateOrg = useMutation(api.organizations.update);
-  const updateAppStatus = useMutation(api.applications.updateStatus);
-  const updateTracking = useMutation(api.applications.updateTracking);
-  const calculateScore = useAction(api.ai.scoreFit);
-  const deleteOpp = useMutation(api.opportunities.remove);
-  const acceptDraft = useMutation(api.opportunities.acceptDraft);
-  const discardDraft = useMutation(api.opportunities.discardDraft);
+  const appDetails = useWorkspaceQuery(api.opportunities.getWithAppDetails, { id: oppId }) as any;
+  const updateOpp = useWorkspaceMutation(api.opportunities.update);
+  const updateOrg = useWorkspaceMutation(api.organizations.update);
+  const updateAppStatus = useWorkspaceMutation(api.applications.updateStatus);
+  const updateTracking = useWorkspaceMutation(api.applications.updateTracking);
+  const calculateScore = useWorkspaceAction(api.ai.scoreFit);
+  const deleteOpp = useWorkspaceMutation(api.opportunities.remove);
+  const acceptDraft = useWorkspaceMutation(api.opportunities.acceptDraft);
+  const discardDraft = useWorkspaceMutation(api.opportunities.discardDraft);
   
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<any>({});

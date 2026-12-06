@@ -1,10 +1,12 @@
 import { query, mutation } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
+import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
 
 // ─── List opportunities (filtered by status) ──────────────────────────
 export const list = query({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     status: v.optional(
       v.union(
         v.literal("draft"),
@@ -13,37 +15,48 @@ export const list = query({
       ),
     ),
   },
-  handler: async (ctx, { status }) => {
-    if (status) {
-      return await ctx.db
-        .query("opportunities")
-        .withIndex("by_status", (q) => q.eq("status", status))
-        .order("desc")
-        .collect();
-    }
-    return await ctx.db.query("opportunities").order("desc").collect();
+  handler: async (ctx, { workspace_id, status }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const opps = await ctx.db
+      .query("opportunities")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .order("desc")
+      .collect();
+    return status ? opps.filter((o) => o.status === status) : opps;
   },
 });
 
 // ─── Get single opportunity ────────────────────────────────────────────
 export const get = query({
-  args: { id: v.id("opportunities") },
-  handler: async (ctx, { id }) => {
-    return await ctx.db.get(id);
+  args: { id: v.id("opportunities"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
+    const opp = await ctx.db.get(id);
+    if (!opp) return null;
+    await resolveDocumentWorkspace(ctx, opp.workspace_id, workspace_id, "viewer");
+    return opp;
   },
 });
 
 // ─── Get opportunity with full application details ────────────────────────
 export const getWithAppDetails = query({
-  args: { id: v.id("opportunities") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("opportunities"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
     const opp = await ctx.db.get(id);
     if (!opp) return null;
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      opp.workspace_id,
+      workspace_id,
+      "viewer"
+    );
     
     const org = await ctx.db.get(opp.organization_id);
     
-    // Fetch persons (contacts) linked to this opportunity
-    const allPersons = await ctx.db.query("persons").collect();
+    // Fetch persons (contacts) linked to this opportunity within the same workspace
+    const allPersons = await ctx.db
+      .query("persons")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     const contacts = allPersons.filter(p => p.linked_opportunity_ids?.includes(id));
 
     // Fetch the application if it exists
@@ -88,6 +101,7 @@ export const getWithAppDetails = query({
 // ─── List opportunities with joined org name ───────────────────────────
 export const listWithOrg = query({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     status: v.optional(
       v.union(
         v.literal("draft"),
@@ -96,17 +110,14 @@ export const listWithOrg = query({
       ),
     ),
   },
-  handler: async (ctx, { status }) => {
-    let opps;
-    if (status) {
-      opps = await ctx.db
-        .query("opportunities")
-        .withIndex("by_status", (q) => q.eq("status", status))
-        .order("desc")
-        .collect();
-    } else {
-      opps = await ctx.db.query("opportunities").order("desc").collect();
-    }
+  handler: async (ctx, { workspace_id, status }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const allOpps = await ctx.db
+      .query("opportunities")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .order("desc")
+      .collect();
+    const opps = status ? allOpps.filter((o) => o.status === status) : allOpps;
 
     return await Promise.all(
       opps.map(async (opp) => {
@@ -120,6 +131,7 @@ export const listWithOrg = query({
 // ─── Create opportunity ────────────────────────────────────────────────
 export const create = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     title: v.string(),
     organization_id: v.id("organizations"),
     type: v.union(
@@ -156,16 +168,24 @@ export const create = mutation({
     ),
     applied_at: v.optional(v.number()),
   },
-  handler: async (ctx, { initial_status = "draft", applied_at, ...args }) => {
+  handler: async (ctx, { workspace_id, initial_status = "draft", applied_at, ...args }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    const org = await ctx.db.get(args.organization_id);
+    if (!org || org.workspace_id !== workspace._id) {
+      throw new Error("Organization does not belong to this workspace.");
+    }
+
     if (initial_status === "draft") {
       return await ctx.db.insert("opportunities", {
         ...args,
+        workspace_id: workspace._id,
         status: "draft",
       });
     }
 
     const oppId = await ctx.db.insert("opportunities", {
       ...args,
+      workspace_id: workspace._id,
       status: "active",
     });
 
@@ -173,6 +193,7 @@ export const create = mutation({
     const submissionTimestamp = applied_at || (status === "submitted_or_outreach" ? Date.now() : undefined);
 
     const applicationId = await ctx.db.insert("applications", {
+      workspace_id: workspace._id,
       opportunity_id: oppId,
       status,
       document_ids: [],
@@ -191,14 +212,21 @@ export const create = mutation({
 
 // ─── Accept draft → active (and create linked Application) ────────────
 export const acceptDraft = mutation({
-  args: { id: v.id("opportunities") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("opportunities"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
     const opp = await ctx.db.get(id);
     if (!opp) throw new Error("Opportunity not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      opp.workspace_id,
+      workspace_id,
+      "editor"
+    );
     if (opp.status !== "draft") throw new Error("Opportunity is not a draft");
 
     // Create the Application record
     const applicationId = await ctx.db.insert("applications", {
+      workspace_id: workspace._id,
       opportunity_id: id,
       status: "preparing_materials",
       document_ids: [],
@@ -217,16 +245,22 @@ export const acceptDraft = mutation({
 
 // ─── Discard draft → archived ──────────────────────────────────────────
 export const discardDraft = mutation({
-  args: { id: v.id("opportunities") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("opportunities"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
+    const opp = await ctx.db.get(id);
+    if (!opp) throw new Error("Opportunity not found");
+    await resolveDocumentWorkspace(ctx, opp.workspace_id, workspace_id, "editor");
     await ctx.db.patch(id, { status: "archived" });
   },
 });
 
 // ─── Archive an active opportunity ────────────────────────────────────
 export const archive = mutation({
-  args: { id: v.id("opportunities") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("opportunities"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
+    const opp = await ctx.db.get(id);
+    if (!opp) throw new Error("Opportunity not found");
+    await resolveDocumentWorkspace(ctx, opp.workspace_id, workspace_id, "editor");
     await ctx.db.patch(id, { status: "archived" });
   },
 });
@@ -235,6 +269,7 @@ export const archive = mutation({
 export const update = mutation({
   args: {
     id: v.id("opportunities"),
+    workspace_id: v.optional(v.id("workspaces")),
     title: v.optional(v.string()),
     type: v.optional(
       v.union(
@@ -262,7 +297,10 @@ export const update = mutation({
     primary_contact_id: v.optional(v.id("persons")),
     preference_rank: v.optional(v.number()),
   },
-  handler: async (ctx, { id, ...fields }) => {
+  handler: async (ctx, { id, workspace_id, ...fields }) => {
+    const opp = await ctx.db.get(id);
+    if (!opp) throw new Error("Opportunity not found");
+    await resolveDocumentWorkspace(ctx, opp.workspace_id, workspace_id, "editor");
     const patch = Object.fromEntries(
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
@@ -272,10 +310,11 @@ export const update = mutation({
 
 // ─── Delete opportunity ────────────────────────────────────────────────
 export const remove = mutation({
-  args: { id: v.id("opportunities") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("opportunities"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
     const opp = await ctx.db.get(id);
     if (!opp) throw new Error("Opportunity not found");
+    await resolveDocumentWorkspace(ctx, opp.workspace_id, workspace_id, "editor");
     
     // Check if it has an application linked
     if (opp.application_id) {

@@ -1,5 +1,6 @@
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { resolveTargetWorkspace } from "./authHelpers";
 
 /**
  * One-time seed script to bulk-import the 86-entry curated list.
@@ -8,6 +9,7 @@ import { v } from "convex/values";
  */
 export const importData = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     entries: v.array(
       v.object({
         orgName: v.string(),
@@ -66,6 +68,7 @@ export const importData = mutation({
     ),
   },
   handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
     let orgsCreated = 0;
     let oppsCreated = 0;
     let programsCreated = 0;
@@ -74,6 +77,7 @@ export const importData = mutation({
     for (const entry of args.entries) {
       // 1. Create Organization
       const orgId = await ctx.db.insert("organizations", {
+        workspace_id: workspace._id,
         name: entry.orgName,
         type: entry.orgType,
         location: entry.location,
@@ -84,6 +88,7 @@ export const importData = mutation({
       // 2. Create Opportunity (if applicable)
       if (entry.oppTitle && entry.oppType) {
         await ctx.db.insert("opportunities", {
+          workspace_id: workspace._id,
           title: entry.oppTitle,
           organization_id: orgId,
           type: entry.oppType,
@@ -98,6 +103,7 @@ export const importData = mutation({
       // 3. Create Program (if applicable)
       if (entry.university && entry.department && entry.degreeType) {
         await ctx.db.insert("programs", {
+          workspace_id: workspace._id,
           university: entry.university,
           department: entry.department,
           degree_type: entry.degreeType,
@@ -119,7 +125,10 @@ export const importData = mutation({
     }
 
     if (args.testPreps && args.testPreps.length > 0) {
-      const existingTests = await ctx.db.query("test_preps").collect();
+      const existingTests = await ctx.db
+        .query("test_preps")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect();
       const existingTypes = new Set(
         existingTests.map((t) => t.test_type.trim().toUpperCase())
       );
@@ -127,6 +136,7 @@ export const importData = mutation({
       for (const tp of args.testPreps) {
         if (!existingTypes.has(tp.test_type.trim().toUpperCase())) {
           await ctx.db.insert("test_preps", {
+            workspace_id: workspace._id,
             test_type: tp.test_type,
             title: tp.title,
             category: tp.category,

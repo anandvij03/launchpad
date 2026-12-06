@@ -1,10 +1,15 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
 
 export const getPipeline = query({
-  args: {},
-  handler: async (ctx) => {
-    const apps = await ctx.db.query("grad_applications").collect();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const apps = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     
     // We also need the program and org details to render cards
     const enrichedApps = await Promise.all(
@@ -27,9 +32,19 @@ export const getPipeline = query({
 
 export const create = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     program_id: v.id("programs"),
   },
   handler: async (ctx, args) => {
+    const program = await ctx.db.get(args.program_id);
+    if (!program) throw new Error("Program not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      program.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
+
     // Check if it already exists
     const existing = await ctx.db
       .query("grad_applications")
@@ -41,6 +56,7 @@ export const create = mutation({
     }
     
     return await ctx.db.insert("grad_applications", {
+      workspace_id: workspace._id,
       program_id: args.program_id,
       status: "shortlisted",
       required_docs_checklist: [],
@@ -51,9 +67,13 @@ export const create = mutation({
 });
 
 export const syncPipeline = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const programs = await ctx.db.query("programs").collect();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    const programs = await ctx.db
+      .query("programs")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     for (const program of programs) {
       const existing = await ctx.db
         .query("grad_applications")
@@ -62,6 +82,7 @@ export const syncPipeline = mutation({
       
       if (!existing) {
         await ctx.db.insert("grad_applications", {
+          workspace_id: workspace._id,
           program_id: program._id,
           status: "shortlisted",
           required_docs_checklist: [],
@@ -76,6 +97,7 @@ export const syncPipeline = mutation({
 export const updateStatus = mutation({
   args: {
     id: v.id("grad_applications"),
+    workspace_id: v.optional(v.id("workspaces")),
     status: v.union(
       v.literal("shortlisted"),
       v.literal("requirements_mapped"),
@@ -89,6 +111,7 @@ export const updateStatus = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Grad application not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
 
     const patch: Record<string, any> = { status: args.status };
     const isSubmittedOrLater =
@@ -115,6 +138,7 @@ export const updateStatus = mutation({
 export const updatePostSubmission = mutation({
   args: {
     id: v.id("grad_applications"),
+    workspace_id: v.optional(v.id("workspaces")),
     status: v.optional(
       v.union(
         v.literal("shortlisted"),
@@ -140,9 +164,10 @@ export const updatePostSubmission = mutation({
     funding_offer_notes: v.optional(v.union(v.string(), v.null())),
     status_portal_url: v.optional(v.union(v.string(), v.null())),
   },
-  handler: async (ctx, { id, ...updates }) => {
+  handler: async (ctx, { id, workspace_id, ...updates }) => {
     const existing = await ctx.db.get(id);
     if (!existing) throw new Error("Grad application not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, workspace_id, "editor");
 
     const patch: Record<string, any> = {};
     for (const [key, value] of Object.entries(updates)) {
@@ -177,8 +202,11 @@ export const updatePostSubmission = mutation({
 });
 
 export const getByProgram = query({
-  args: { program_id: v.id("programs") },
+  args: { program_id: v.id("programs"), workspace_id: v.optional(v.id("workspaces")) },
   handler: async (ctx, args) => {
+    const program = await ctx.db.get(args.program_id);
+    if (!program) return null;
+    await resolveDocumentWorkspace(ctx, program.workspace_id, args.workspace_id, "viewer");
     return await ctx.db
       .query("grad_applications")
       .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
@@ -189,6 +217,7 @@ export const getByProgram = query({
 export const update = mutation({
   args: {
     id: v.id("grad_applications"),
+    workspace_id: v.optional(v.id("workspaces")),
     lor_status: v.optional(v.array(v.object({
       recommender_id: v.id("persons"),
       status: v.union(
@@ -212,13 +241,17 @@ export const update = mutation({
     }))),
   },
   handler: async (ctx, args) => {
-    const { id, ...patch } = args;
+    const { id, workspace_id, ...patch } = args;
+    const existing = await ctx.db.get(id);
+    if (!existing) throw new Error("Grad application not found");
+    await resolveDocumentWorkspace(ctx, existing.workspace_id, workspace_id, "editor");
     await ctx.db.patch(id, patch);
   }
 });
 
 export const assignRecommender = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     program_id: v.id("programs"),
     recommender_id: v.id("persons"),
     status: v.optional(
@@ -231,6 +264,19 @@ export const assignRecommender = mutation({
     ),
   },
   handler: async (ctx, args) => {
+    const program = await ctx.db.get(args.program_id);
+    if (!program) throw new Error("Program not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      program.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
+    const person = await ctx.db.get(args.recommender_id);
+    if (!person || person.workspace_id !== workspace._id) {
+      throw new Error("Recommender does not belong to this workspace.");
+    }
+
     let app = await ctx.db
       .query("grad_applications")
       .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
@@ -243,6 +289,7 @@ export const assignRecommender = mutation({
 
     if (!app) {
       await ctx.db.insert("grad_applications", {
+        workspace_id: workspace._id,
         program_id: args.program_id,
         status: "shortlisted",
         required_docs_checklist: [],
@@ -267,35 +314,34 @@ export const assignRecommender = mutation({
     }
 
     // Also link in persons table
-    const person = await ctx.db.get(args.recommender_id);
-    if (person) {
-      const linked = person.linked_program_ids || [];
-      if (!linked.includes(args.program_id)) {
-        await ctx.db.patch(person._id, {
-          linked_program_ids: [...linked, args.program_id],
-        });
-      }
+    const linked = person.linked_program_ids || [];
+    if (!linked.includes(args.program_id)) {
+      await ctx.db.patch(person._id, {
+        linked_program_ids: [...linked, args.program_id],
+      });
     }
 
     // Also link in programs table
-    const program = await ctx.db.get(args.program_id);
-    if (program) {
-      const advisors = program.advisor_ids || [];
-      if (!advisors.includes(args.recommender_id)) {
-        await ctx.db.patch(program._id, {
-          advisor_ids: [...advisors, args.recommender_id],
-        });
-      }
+    const advisors = program.advisor_ids || [];
+    if (!advisors.includes(args.recommender_id)) {
+      await ctx.db.patch(program._id, {
+        advisor_ids: [...advisors, args.recommender_id],
+      });
     }
   },
 });
 
 export const unassignRecommender = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     program_id: v.id("programs"),
     recommender_id: v.id("persons"),
   },
   handler: async (ctx, args) => {
+    const program = await ctx.db.get(args.program_id);
+    if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, args.workspace_id, "editor");
+
     const app = await ctx.db
       .query("grad_applications")
       .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
@@ -320,8 +366,7 @@ export const unassignRecommender = mutation({
     }
 
     // Also remove from programs advisor_ids
-    const program = await ctx.db.get(args.program_id);
-    if (program && program.advisor_ids) {
+    if (program.advisor_ids) {
       await ctx.db.patch(program._id, {
         advisor_ids: program.advisor_ids.filter(
           (id) => id !== args.recommender_id
@@ -333,6 +378,7 @@ export const unassignRecommender = mutation({
 
 export const updateLorStatus = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     program_id: v.id("programs"),
     recommender_id: v.id("persons"),
     status: v.optional(
@@ -347,6 +393,10 @@ export const updateLorStatus = mutation({
     submitted_at: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
+    const program = await ctx.db.get(args.program_id);
+    if (!program) throw new Error("Program not found");
+    await resolveDocumentWorkspace(ctx, program.workspace_id, args.workspace_id, "editor");
+
     const app = await ctx.db
       .query("grad_applications")
       .withIndex("by_program", (q) => q.eq("program_id", args.program_id))

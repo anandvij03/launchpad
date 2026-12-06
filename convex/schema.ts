@@ -104,6 +104,7 @@ export default defineSchema({
   // Referenced by Person, Opportunity, and Program.
   // -------------------------------------------------------------------------
   organizations: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.string(),
     type: v.union(
       v.literal("company"),
@@ -117,13 +118,15 @@ export default defineSchema({
     metadata: v.optional(v.any()), // Extra CSV fields like scores, metrics
     changelog: v.optional(v.array(changelogEntry)),
   })
-    .index("by_name", ["name"]),
+    .index("by_name", ["name"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Person — shared (doc 01, doc 06)
   // Unified contact graph: recruiters, PIs, alumni, recommenders — one record.
   // -------------------------------------------------------------------------
   persons: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.string(),
     role: v.union(
       v.literal("recruiter"),
@@ -160,7 +163,8 @@ export default defineSchema({
     .index("by_role", ["role"])
     .index("by_organization", ["organization_id"])
     .index("by_follow_up_at", ["follow_up_at"])
-    .index("by_portal_token", ["portal_token"]),
+    .index("by_portal_token", ["portal_token"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Opportunity — Industry track (doc 01, doc 02, doc 03)
@@ -168,6 +172,7 @@ export default defineSchema({
   // draft first) plus the full application pipeline states from doc 03.
   // -------------------------------------------------------------------------
   opportunities: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     title: v.string(),
     organization_id: v.id("organizations"),
     type: v.union(
@@ -223,13 +228,15 @@ export default defineSchema({
     .index("by_status", ["status"])
     .index("by_organization", ["organization_id"])
     .index("by_deadline", ["application_deadline"])
-    .index("by_fit_score", ["fit_score"]),
+    .index("by_fit_score", ["fit_score"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Application — Industry track (doc 01, doc 03)
   // Created when an Opportunity moves past "draft" into active pipeline.
   // -------------------------------------------------------------------------
   applications: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     opportunity_id: v.id("opportunities"),
     status: v.union(
       // Legacy statuses (for existing data compatibility)
@@ -280,7 +287,8 @@ export default defineSchema({
     status_portal_url: v.optional(v.string()), // Post-submission applicant status portal URL
   })
     .index("by_opportunity", ["opportunity_id"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Program — Academia track (doc 01, doc 04)
@@ -288,6 +296,7 @@ export default defineSchema({
   // is created.
   // -------------------------------------------------------------------------
   programs: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     university: v.string(),
     program_name: v.optional(v.string()), // e.g. "Master of Science in Computer Science"
     department: v.string(),
@@ -391,13 +400,15 @@ export default defineSchema({
     .index("by_tier", ["tier"])
     .index("by_organization", ["organization_id"])
     .index("by_status", ["status"])
-    .index("by_deadline", ["application_deadline"]),
+    .index("by_deadline", ["application_deadline"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // GradApplication — Academia track (doc 01, doc 05)
   // Created when a Program moves from shortlist into active application prep.
   // -------------------------------------------------------------------------
   grad_applications: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     program_id: v.id("programs"),
     status: v.union(
       v.literal("shortlisted"),
@@ -433,13 +444,15 @@ export default defineSchema({
     status_portal_url: v.optional(v.string()),
   })
     .index("by_program", ["program_id"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Document — shared (doc 01, doc 05, doc 06)
   // Versioned; linked to an Opportunity, Program, or as a master template.
   // -------------------------------------------------------------------------
   documents: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     type: v.union(
       v.literal("cv"),
       v.literal("cover_letter"),
@@ -463,13 +476,15 @@ export default defineSchema({
     shared_with_recommenders: v.optional(v.boolean()),
   })
     .index("by_target", ["target_type", "target_id"])
-    .index("by_type", ["type"]),
+    .index("by_type", ["type"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // DeadlineEvent — shared (doc 01, doc 06)
   // One record per important deadline; drives urgency scoring + calendar sync.
   // -------------------------------------------------------------------------
   deadline_events: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     linked_entity_type: v.union(
       v.literal("opportunity"),
       v.literal("application"),
@@ -489,13 +504,15 @@ export default defineSchema({
   })
     .index("by_track", ["track"])
     .index("by_date", ["date"])
-    .index("by_entity", ["linked_entity_type", "linked_entity_id"]),
+    .index("by_entity", ["linked_entity_type", "linked_entity_id"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // TestPrep — Academia track (doc 01, doc 05)
   // One record per test type (GRE/TOEFL/IELTS/GMAT/GATE/Custom) — shared across all programs.
   // -------------------------------------------------------------------------
   test_preps: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     test_type: v.string(),                      // e.g. "GRE", "TOEFL", "IELTS", "GMAT", "GATE", or custom exam name
     title: v.optional(v.string()),              // e.g. "GMAT Focus Edition", "GATE CS & IT 2027"
     category: v.optional(v.union(
@@ -526,12 +543,14 @@ export default defineSchema({
     notes: v.optional(v.string()),
     practice_log: v.array(practiceEntry),
   })
-    .index("by_test_type", ["test_type"]),
+    .index("by_test_type", ["test_type"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Notes / Changelog
   // -------------------------------------------------------------------------
   notes: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     track: v.union(v.literal("8th_sem"), v.literal("masters")),
     type: v.union(
       v.literal("decision_change"),
@@ -541,23 +560,27 @@ export default defineSchema({
     content: v.string(),
     opportunity_id: v.optional(v.id("opportunities")),
     program_id: v.optional(v.id("programs")),
-  }).index("by_track", ["track"]),
+  })
+    .index("by_track", ["track"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // User Settings (doc 04, Fit Scoring)
   // -------------------------------------------------------------------------
   userSettings: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     full_name: v.optional(v.string()),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     profile_keywords: v.array(v.string()),
     research_interests: v.optional(v.string()),
-  }),
+  }).index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Scholarships (doc 05)
   // -------------------------------------------------------------------------
   scholarships: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.string(),
     provider: v.string(), // "Internal", "External", etc.
     amount: v.optional(v.string()),
@@ -575,22 +598,27 @@ export default defineSchema({
     program_id: v.optional(v.id("programs")),
   })
     .index("by_program", ["program_id"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Recommender Messages (Feedback/Notes from Public Portal)
   // -------------------------------------------------------------------------
   recommender_messages: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     recommender_id: v.id("persons"),
     message: v.string(),
     created_at: v.number(),
     read: v.optional(v.boolean()),
-  }).index("by_recommender", ["recommender_id"]),
+  })
+    .index("by_recommender", ["recommender_id"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Essay & SOP Drafts (SOP Studio)
   // -------------------------------------------------------------------------
   essay_drafts: defineTable({
+    workspace_id: v.optional(v.id("workspaces")),
     program_id: v.optional(v.id("programs")), // null if Master SOP template
     title: v.string(), // e.g. "TU Delft - Statement of Purpose"
     essay_type: v.string(), // "Statement of Purpose", "Diversity Essay", "Personal History Statement", etc.
@@ -622,7 +650,8 @@ export default defineSchema({
     updated_at: v.number(),
   })
     .index("by_program", ["program_id"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
   // Workspaces & Whitelist Access (Multi-Tenant Isolation)

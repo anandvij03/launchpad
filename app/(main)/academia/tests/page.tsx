@@ -2,9 +2,9 @@
 
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { 
   ClipboardCheck, Calendar, Target, CheckCircle2, Circle, 
   Clock, ExternalLink, Plus, Pencil, Trash2, ChevronDown, 
@@ -389,18 +389,18 @@ function evaluateTestCutoffs(
 }
 
 export default function TestsHub() {
-  const tests = useQuery(api.testPreps.listAll);
-  const matrixData = useQuery(api.testPreps.getTestRequirementsMatrix);
-  const programs = useQuery(api.programs.listWithOrg);
+  const tests = useWorkspaceQuery(api.testPreps.listAll);
+  const matrixData = useWorkspaceQuery(api.testPreps.getTestRequirementsMatrix);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
   
-  const saveTestPrep = useMutation(api.testPreps.saveTestPrep);
-  const updateTestPrep = useMutation(api.testPreps.update);
-  const removeTestPrep = useMutation(api.testPreps.remove);
-  const toggleScoreSent = useMutation(api.testPreps.toggleScoreSent);
-  const toggleProgramCleared = useMutation(api.testPreps.toggleProgramCleared);
-  const completeTest = useMutation(api.testPreps.completeTest);
-  const addPracticeEntry = useMutation(api.testPreps.addPracticeEntry);
-  const removePracticeEntry = useMutation(api.testPreps.removePracticeEntry);
+  const saveTestPrep = useWorkspaceMutation(api.testPreps.saveTestPrep);
+  const updateTestPrep = useWorkspaceMutation(api.testPreps.update);
+  const removeTestPrep = useWorkspaceMutation(api.testPreps.remove);
+  const toggleScoreSent = useWorkspaceMutation(api.testPreps.toggleScoreSent);
+  const toggleProgramCleared = useWorkspaceMutation(api.testPreps.toggleProgramCleared);
+  const completeTest = useWorkspaceMutation(api.testPreps.completeTest);
+  const addPracticeEntry = useWorkspaceMutation(api.testPreps.addPracticeEntry);
+  const removePracticeEntry = useWorkspaceMutation(api.testPreps.removePracticeEntry);
 
   const [completingTest, setCompletingTest] = useState<any | null>(null);
   const [expandedCutoffs, setExpandedCutoffs] = useState<Record<string, boolean>>({});

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { 
@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 type ExportFormat = "markdown" | "csv" | "json";
 
 export function SalientExportTool() {
-  const exportData = useQuery(api.programs.getSalientExportData);
+  const exportData = useWorkspaceQuery(api.programs.getSalientExportData);
 
   const [format, setFormat] = useState<ExportFormat>("markdown");
   const [tierFilter, setTierFilter] = useState<"all" | "reach" | "match" | "safety">("all");

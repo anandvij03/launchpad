@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import Papa from "papaparse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,8 +12,8 @@ import { SalientExportTool } from "@/components/settings/SalientExportTool";
 import { WorkspaceAccessSection } from "@/components/settings/WorkspaceAccessSection";
 
 export default function SettingsPage() {
-  const settings = useQuery(api.ai.getUserSettings);
-  const saveSettings = useMutation(api.ai.saveUserSettings);
+  const settings = useWorkspaceQuery(api.ai.getUserSettings);
+  const saveSettings = useWorkspaceMutation(api.ai.saveUserSettings);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -29,12 +29,12 @@ export default function SettingsPage() {
   const [results, setResults] = useState<{ type: string; msg: string }[]>([]);
   const [isDragging, setIsDragging] = useState(false);
 
-  const upsertOrganization = useMutation(api.data_import.upsertOrganization);
-  const upsertProgram = useMutation(api.data_import.upsertProgram);
+  const upsertOrganization = useWorkspaceMutation(api.data_import.upsertOrganization);
+  const upsertProgram = useWorkspaceMutation(api.data_import.upsertProgram);
 
   // Load existing settings once available
   if (settings !== undefined && !isLoaded) {
-    setFullName(settings?.full_name || "Anand Vij");
+    setFullName(settings?.full_name || "");
     setEmail(settings?.email || "");
     setPhone(settings?.phone || "");
     setKeywords(settings?.profile_keywords || []);

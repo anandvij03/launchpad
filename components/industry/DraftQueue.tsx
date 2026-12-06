@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Building, Calendar, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { formatDate } from "@/lib/utils";
@@ -15,8 +15,8 @@ type SortField = "opportunity" | "organization" | "deadline" | "preference";
 
 export function DraftQueue() {
   const router = useRouter();
-  const drafts = useQuery(api.opportunities.listWithOrg, { status: "draft" });
-  const updateOpportunity = useMutation(api.opportunities.update);
+  const drafts = useWorkspaceQuery(api.opportunities.listWithOrg, { status: "draft" });
+  const updateOpportunity = useWorkspaceMutation(api.opportunities.update);
 
   const [sortField, setSortField] = useState<SortField>("preference");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");

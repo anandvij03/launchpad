@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -51,24 +51,24 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
   const router = useRouter();
 
   // Queries
-  const program = useQuery(
+  const program = useWorkspaceQuery(
     api.programs.getWithDetails,
     programId ? { id: programId } : "skip"
   );
-  const drafts = useQuery(
+  const drafts = useWorkspaceQuery(
     api.sopDrafts.listByProgram,
     programId ? { program_id: programId } : "skip"
   );
-  const masterTemplates = useQuery(api.sopDrafts.listMasterTemplates, {});
-  const userSettings = useQuery(api.ai.getUserSettings, {});
+  const masterTemplates = useWorkspaceQuery(api.sopDrafts.listMasterTemplates, {});
+  const userSettings = useWorkspaceQuery(api.ai.getUserSettings, {});
 
   // Mutations
-  const createDraft = useMutation(api.sopDrafts.createDraft);
-  const saveDraftMutation = useMutation(api.sopDrafts.saveDraft);
-  const deleteDraftMutation = useMutation(api.sopDrafts.deleteDraft);
-  const duplicateDraftMutation = useMutation(api.sopDrafts.duplicateDraft);
-  const updateDraftMetaMutation = useMutation(api.sopDrafts.updateDraftMeta);
-  const updateProgram = useMutation(api.programs.update);
+  const createDraft = useWorkspaceMutation(api.sopDrafts.createDraft);
+  const saveDraftMutation = useWorkspaceMutation(api.sopDrafts.saveDraft);
+  const deleteDraftMutation = useWorkspaceMutation(api.sopDrafts.deleteDraft);
+  const duplicateDraftMutation = useWorkspaceMutation(api.sopDrafts.duplicateDraft);
+  const updateDraftMetaMutation = useWorkspaceMutation(api.sopDrafts.updateDraftMeta);
+  const updateProgram = useWorkspaceMutation(api.programs.update);
 
   // Available Prompts Resolution
   const availablePrompts =
@@ -97,7 +97,7 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
     initialDraftId || null
   );
 
-  const activeDraft = useQuery(
+  const activeDraft = useWorkspaceQuery(
     api.sopDrafts.getDraft,
     activeDraftId ? { id: activeDraftId } : "skip"
   );

@@ -1,15 +1,15 @@
 "use client";
 
 import { useMemo } from "react";
-import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { computeSubmittedCounts } from "@/lib/submittedApplications";
+import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 
 export function useSubmittedCounts() {
-  const gradApps = useQuery(api.gradApplications.getPipeline);
-  const programs = useQuery(api.programs.listWithOrg);
-  const scholarships = useQuery(api.scholarships.listAll);
-  const applications = useQuery(api.applications.listWithDetails);
+  const gradApps = useWorkspaceQuery(api.gradApplications.getPipeline);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
+  const scholarships = useWorkspaceQuery(api.scholarships.listAll);
+  const applications = useWorkspaceQuery(api.applications.listWithDetails);
 
   const isLoading =
     gradApps === undefined ||

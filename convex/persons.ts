@@ -1,6 +1,7 @@
 import { query, mutation, internalMutation, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
+import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
 
 async function syncProgramAdvisorId(
   ctx: MutationCtx,
@@ -21,9 +22,14 @@ async function syncProgramAdvisorId(
 }
 
 export const listWithOrg = query({
-  args: {},
-  handler: async (ctx) => {
-    const persons = await ctx.db.query("persons").order("desc").collect();
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const persons = await ctx.db
+      .query("persons")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .order("desc")
+      .collect();
     
     return await Promise.all(
       persons.map(async (p) => {
@@ -36,6 +42,7 @@ export const listWithOrg = query({
 
 export const create = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.string(),
     role: v.union(
       v.literal("recruiter"),
@@ -60,11 +67,22 @@ export const create = mutation({
     profile_url: v.optional(v.string()),
     is_starred: v.optional(v.boolean()),
   },
-  handler: async (ctx, args) => {
-    const personId = await ctx.db.insert("persons", args);
+  handler: async (ctx, { workspace_id, ...args }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    const org = await ctx.db.get(args.organization_id);
+    if (!org || org.workspace_id !== workspace._id) {
+      throw new Error("Organization does not belong to this workspace.");
+    }
+    const personId = await ctx.db.insert("persons", {
+      ...args,
+      workspace_id: workspace._id,
+    });
     if (args.role === "professor_pi" && args.linked_program_ids?.length) {
       for (const programId of args.linked_program_ids) {
-        await syncProgramAdvisorId(ctx, programId, personId, true);
+        const prog = await ctx.db.get(programId);
+        if (prog && prog.workspace_id === workspace._id) {
+          await syncProgramAdvisorId(ctx, programId, personId, true);
+        }
       }
     }
     return personId;
@@ -84,6 +102,7 @@ export const triggerFollowUpReminders = internalMutation({
           person.role === "recommender" ||
           (person.linked_program_ids && person.linked_program_ids.length > 0);
         await ctx.db.insert("deadline_events", {
+          workspace_id: person.workspace_id,
           linked_entity_type: "person",
           linked_entity_id: person._id,
           date: now,
@@ -102,6 +121,7 @@ export const triggerFollowUpReminders = internalMutation({
 export const update = mutation({
   args: {
     id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.optional(v.string()),
     role: v.optional(
       v.union(
@@ -130,11 +150,24 @@ export const update = mutation({
     is_starred: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const { id, ...patch } = args;
+    const { id, workspace_id, ...patch } = args;
     const existing = await ctx.db.get(id);
+    if (!existing) throw new Error("Person not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      existing.workspace_id,
+      workspace_id,
+      "editor"
+    );
+    if (patch.organization_id) {
+      const org = await ctx.db.get(patch.organization_id);
+      if (!org || org.workspace_id !== workspace._id) {
+        throw new Error("Organization does not belong to this workspace.");
+      }
+    }
     await ctx.db.patch(id, patch);
 
-    if (existing && args.role && args.role !== existing.role && existing.linked_program_ids?.length) {
+    if (args.role && args.role !== existing.role && existing.linked_program_ids?.length) {
       const shouldBeAdvisor = args.role === "professor_pi";
       for (const programId of existing.linked_program_ids) {
         await syncProgramAdvisorId(ctx, programId, id, shouldBeAdvisor);
@@ -147,15 +180,26 @@ export const update = mutation({
 export const linkToTarget = mutation({
   args: {
     id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     targetId: v.union(v.id("programs"), v.id("opportunities")),
     targetType: v.union(v.literal("program"), v.literal("opportunity")),
   },
-  handler: async (ctx, { id, targetId, targetType }) => {
+  handler: async (ctx, { id, workspace_id, targetId, targetType }) => {
     const person = await ctx.db.get(id);
     if (!person) throw new Error("Person not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      person.workspace_id,
+      workspace_id,
+      "editor"
+    );
 
     if (targetType === "program") {
       const programId = targetId as Id<"programs">;
+      const prog = await ctx.db.get(programId);
+      if (!prog || prog.workspace_id !== workspace._id) {
+        throw new Error("Target program does not belong to this workspace.");
+      }
       const current = person.linked_program_ids || [];
       if (!current.includes(programId)) {
         await ctx.db.patch(id, { linked_program_ids: [...current, programId] });
@@ -164,9 +208,14 @@ export const linkToTarget = mutation({
         await syncProgramAdvisorId(ctx, programId, id, true);
       }
     } else {
+      const oppId = targetId as Id<"opportunities">;
+      const opp = await ctx.db.get(oppId);
+      if (!opp || opp.workspace_id !== workspace._id) {
+        throw new Error("Target opportunity does not belong to this workspace.");
+      }
       const current = person.linked_opportunity_ids || [];
-      if (!current.includes(targetId as Id<"opportunities">)) {
-        await ctx.db.patch(id, { linked_opportunity_ids: [...current, targetId as Id<"opportunities">] });
+      if (!current.includes(oppId)) {
+        await ctx.db.patch(id, { linked_opportunity_ids: [...current, oppId] });
       }
     }
   },
@@ -176,12 +225,14 @@ export const linkToTarget = mutation({
 export const unlinkFromTarget = mutation({
   args: {
     id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     targetId: v.union(v.id("programs"), v.id("opportunities")),
     targetType: v.union(v.literal("program"), v.literal("opportunity")),
   },
-  handler: async (ctx, { id, targetId, targetType }) => {
+  handler: async (ctx, { id, workspace_id, targetId, targetType }) => {
     const person = await ctx.db.get(id);
     if (!person) throw new Error("Person not found");
+    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
 
     if (targetType === "program") {
       const programId = targetId as Id<"programs">;
@@ -198,23 +249,33 @@ export const unlinkFromTarget = mutation({
 });
 
 export const toggleStar = mutation({
-  args: { id: v.id("persons") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("persons"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
     const person = await ctx.db.get(id);
     if (!person) throw new Error("Person not found");
+    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
     await ctx.db.patch(id, { is_starred: !person.is_starred });
   },
 });
 
 // ─── Remove person completely ──────────────────────────────────────────
 export const remove = mutation({
-  args: { id: v.id("persons") },
-  handler: async (ctx, { id }) => {
+  args: { id: v.id("persons"), workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { id, workspace_id }) => {
     const person = await ctx.db.get(id);
     if (!person) return;
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      person.workspace_id,
+      workspace_id,
+      "editor"
+    );
 
-    // 1. Remove person from any grad_applications where assigned as recommender
-    const allGradApps = await ctx.db.query("grad_applications").collect();
+    // 1. Remove person from any grad_applications in this workspace where assigned as recommender
+    const allGradApps = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     for (const app of allGradApps) {
       if (app.lor_status?.some((lor) => lor.recommender_id === id)) {
         await ctx.db.patch(app._id, {
@@ -223,8 +284,11 @@ export const remove = mutation({
       }
     }
 
-    // 2. Remove from any programs advisor_ids
-    const allPrograms = await ctx.db.query("programs").collect();
+    // 2. Remove from any programs advisor_ids in this workspace
+    const allPrograms = await ctx.db
+      .query("programs")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     for (const prog of allPrograms) {
       if (prog.advisor_ids?.includes(id)) {
         await ctx.db.patch(prog._id, {
@@ -262,6 +326,7 @@ export const remove = mutation({
 export const unassignRecommenderRole = mutation({
   args: {
     id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
     newRole: v.optional(
       v.union(
         v.literal("professor_pi"),
@@ -272,12 +337,21 @@ export const unassignRecommenderRole = mutation({
       )
     ),
   },
-  handler: async (ctx, { id, newRole }) => {
+  handler: async (ctx, { id, workspace_id, newRole }) => {
     const person = await ctx.db.get(id);
     if (!person) throw new Error("Person not found");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      person.workspace_id,
+      workspace_id,
+      "editor"
+    );
 
-    // Remove any active LOR assignments across grad applications
-    const allGradApps = await ctx.db.query("grad_applications").collect();
+    // Remove any active LOR assignments across grad applications in this workspace
+    const allGradApps = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     for (const app of allGradApps) {
       if (app.lor_status?.some((lor) => lor.recommender_id === id)) {
         await ctx.db.patch(app._id, {

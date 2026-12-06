@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useWorkspaceAction, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,11 +20,11 @@ export function AddOpportunityDialog({
   open,
   onClose,
 }: AddOpportunityDialogProps) {
-  const organizations = useQuery(api.organizations.list);
-  const createOrg = useMutation(api.organizations.create);
-  const createOpportunity = useMutation(api.opportunities.create);
-  const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
-  const processImage = useAction(api.ingestion.processImage);
+  const organizations = useWorkspaceQuery(api.organizations.list);
+  const createOrg = useWorkspaceMutation(api.organizations.create);
+  const createOpportunity = useWorkspaceMutation(api.opportunities.create);
+  const generateUploadUrl = useWorkspaceMutation(api.documents.generateUploadUrl);
+  const processImage = useWorkspaceAction(api.ingestion.processImage);
 
   const [step, setStep] = useState<"opportunity" | "new_org">("opportunity");
   const [ingestionMode, setIngestionMode] = useState<"manual" | "vision">("manual");

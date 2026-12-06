@@ -1,8 +1,8 @@
 "use client";
 
-import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,20 +43,20 @@ import { cn } from "@/lib/utils";
 type ViewMode = "overview" | "recommenders" | "programs";
 
 export default function RecommendersPage() {
-  const persons = useQuery(api.persons.listWithOrg);
-  const gradApps = useQuery(api.gradApplications.getPipeline);
-  const programs = useQuery(api.programs.listWithOrg);
-  const scholarships = useQuery(api.scholarships.listAll) || [];
-  const orgs = useQuery(api.organizations.list) || [];
+  const persons = useWorkspaceQuery(api.persons.listWithOrg);
+  const gradApps = useWorkspaceQuery(api.gradApplications.getPipeline);
+  const programs = useWorkspaceQuery(api.programs.listWithOrg);
+  const scholarships = useWorkspaceQuery(api.scholarships.listAll) || [];
+  const orgs = useWorkspaceQuery(api.organizations.list) || [];
 
-  const assignRecommender = useMutation(api.gradApplications.assignRecommender);
-  const unassignRecommender = useMutation(api.gradApplications.unassignRecommender);
-  const updateLorStatus = useMutation(api.gradApplications.updateLorStatus);
-  const updatePerson = useMutation(api.persons.update);
-  const removePerson = useMutation(api.persons.remove);
-  const unassignRecommenderRole = useMutation(api.persons.unassignRecommenderRole);
-  const createProgram = useMutation(api.programs.create);
-  const updateScholarship = useMutation(api.scholarships.update);
+  const assignRecommender = useWorkspaceMutation(api.gradApplications.assignRecommender);
+  const unassignRecommender = useWorkspaceMutation(api.gradApplications.unassignRecommender);
+  const updateLorStatus = useWorkspaceMutation(api.gradApplications.updateLorStatus);
+  const updatePerson = useWorkspaceMutation(api.persons.update);
+  const removePerson = useWorkspaceMutation(api.persons.remove);
+  const unassignRecommenderRole = useWorkspaceMutation(api.persons.unassignRecommenderRole);
+  const createProgram = useWorkspaceMutation(api.programs.create);
+  const updateScholarship = useWorkspaceMutation(api.scholarships.update);
 
   const [viewMode, setViewMode] = useState<ViewMode>("overview");
   const [assignmentFilter, setAssignmentFilter] = useState<"all" | "assigned" | "unassigned">("all");

@@ -1,6 +1,7 @@
 import { mutation, action, internalQuery, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import { resolveTargetWorkspace } from "./authHelpers";
 
 // ---------------------------------------------------------------------------
 // Helper: Simple Levenshtein Distance for basic fuzzy matching
@@ -40,6 +41,7 @@ function isSimilar(a: string, b: string, threshold = 0.8): boolean {
 // ---------------------------------------------------------------------------
 export const upsertOrganization = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     name: v.string(),
     type: v.union(
       v.literal("company"),
@@ -53,8 +55,12 @@ export const upsertOrganization = mutation({
     metadata: v.optional(v.any()), // Raw CSV row
   },
   handler: async (ctx, args) => {
-    // 1. Fetch all organizations to check for matches
-    const allOrgs = await ctx.db.query("organizations").collect();
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
+    // 1. Fetch all organizations within this workspace to check for matches
+    const allOrgs = await ctx.db
+      .query("organizations")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .collect();
     
     let matchedOrg = null;
     for (const org of allOrgs) {
@@ -95,6 +101,7 @@ export const upsertOrganization = mutation({
     } else {
       // Create new
       return await ctx.db.insert("organizations", {
+        workspace_id: workspace._id,
         name: args.name,
         type: args.type,
         location: args.location,
@@ -118,6 +125,7 @@ export const upsertOrganization = mutation({
 // ---------------------------------------------------------------------------
 export const upsertProgram = mutation({
   args: {
+    workspace_id: v.optional(v.id("workspaces")),
     university_id: v.id("organizations"),
     department: v.string(),
     degree_type: v.union(v.literal("MS"), v.literal("PhD")),
@@ -131,11 +139,18 @@ export const upsertProgram = mutation({
     tier: v.union(v.literal("reach"), v.literal("match"), v.literal("safety")),
   },
   handler: async (ctx, args) => {
-    // 1. Fetch programs for this org
-    const existingPrograms = await ctx.db
-      .query("programs")
-      .withIndex("by_organization", (q) => q.eq("organization_id", args.university_id))
-      .collect();
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
+    const org = await ctx.db.get(args.university_id);
+    if (!org || org.workspace_id !== workspace._id) {
+      throw new Error("Organization does not belong to this workspace.");
+    }
+    // 1. Fetch programs for this org inside this workspace
+    const existingPrograms = (
+      await ctx.db
+        .query("programs")
+        .withIndex("by_organization", (q) => q.eq("organization_id", args.university_id))
+        .collect()
+    ).filter((p) => p.workspace_id === workspace._id);
 
     let matchedProgram = null;
     for (const prog of existingPrograms) {
@@ -168,6 +183,7 @@ export const upsertProgram = mutation({
     } else {
       // Create new
       return await ctx.db.insert("programs", {
+        workspace_id: workspace._id,
         university: "Resolved via Org ID", // Will rely on organization lookup in UI
         department: args.department,
         degree_type: args.degree_type,
