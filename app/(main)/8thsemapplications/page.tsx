@@ -3,16 +3,18 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Plus, ListFilter, Kanban, GitFork } from "lucide-react";
+import { Activity, ArrowLeft, Plus, ListFilter, Kanban, GitFork } from "lucide-react";
 import { KanbanBoard } from "@/components/industry/KanbanBoard";
 import { IndustrySeasonSankey } from "@/components/industry/IndustrySeasonSankey";
 import { AddOpportunityDialog } from "@/components/industry/AddOpportunityDialog";
+import { useSubmittedCounts } from "@/lib/useSubmittedCounts";
 import { cn } from "@/lib/utils";
 
 export default function IndustryPipelinePage() {
   const router = useRouter();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"board" | "sankey">("board");
+  const { hasIndustrySubmitted, industryCount } = useSubmittedCounts();
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
@@ -68,6 +70,18 @@ export default function IndustryPipelinePage() {
               Season Sankey Flow
             </button>
           </div>
+
+          {hasIndustrySubmitted && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push('/status?track=industry')}
+              className="flex items-center gap-1.5 h-8 text-xs font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
+            >
+              <Activity className="h-3.5 w-3.5" />
+              Status ({industryCount})
+            </Button>
+          )}
 
           <Button 
             variant="outline" 

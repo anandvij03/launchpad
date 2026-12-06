@@ -11,7 +11,7 @@ import { DocumentManager } from "@/components/documents/DocumentManager";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
-import { formatDate, cn } from "@/lib/utils";
+import { formatDate, cn, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 
 export default function ApplicationDetailPage() {
@@ -49,13 +49,11 @@ export default function ApplicationDetailPage() {
     if (!appDetails) return;
     setTrackingForm({
       status: appDetails.status,
-      applied_at: (appDetails.applied_at || appDetails.submitted_at)
-        ? new Date(appDetails.applied_at || appDetails.submitted_at).toISOString().split('T')[0]
-        : "",
-      oa_date: appDetails.oa_date ? new Date(appDetails.oa_date).toISOString().split('T')[0] : "",
-      follow_up_date: appDetails.follow_up_date ? new Date(appDetails.follow_up_date).toISOString().split('T')[0] : "",
+      applied_at: toDateInputValue(appDetails.applied_at || appDetails.submitted_at),
+      oa_date: toDateInputValue(appDetails.oa_date),
+      follow_up_date: toDateInputValue(appDetails.follow_up_date),
       follow_up_notes: appDetails.follow_up_notes || "",
-      decision_date: appDetails.decision_date ? new Date(appDetails.decision_date).toISOString().split('T')[0] : "",
+      decision_date: toDateInputValue(appDetails.decision_date),
       portal_url: appDetails.portal_url || appDetails.opportunity?.website || "",
     });
     setTrackingDialogOpen(true);
@@ -63,15 +61,16 @@ export default function ApplicationDetailPage() {
 
   const handleSaveTracking = async () => {
     if (!appDetails?.application_id) return;
+    const appliedTs = fromDateInputValue(trackingForm.applied_at);
     await updateTracking({
       id: appDetails.application_id,
       status: trackingForm.status,
-      applied_at: trackingForm.applied_at ? new Date(trackingForm.applied_at).getTime() : null,
-      submitted_at: trackingForm.applied_at ? new Date(trackingForm.applied_at).getTime() : null,
-      oa_date: trackingForm.oa_date ? new Date(trackingForm.oa_date).getTime() : null,
-      follow_up_date: trackingForm.follow_up_date ? new Date(trackingForm.follow_up_date).getTime() : null,
+      applied_at: appliedTs,
+      submitted_at: appliedTs,
+      oa_date: fromDateInputValue(trackingForm.oa_date),
+      follow_up_date: fromDateInputValue(trackingForm.follow_up_date),
       follow_up_notes: trackingForm.follow_up_notes || null,
-      decision_date: trackingForm.decision_date ? new Date(trackingForm.decision_date).getTime() : null,
+      decision_date: fromDateInputValue(trackingForm.decision_date),
       portal_url: trackingForm.portal_url || null,
     });
     setTrackingDialogOpen(false);
@@ -314,7 +313,7 @@ export default function ApplicationDetailPage() {
                 )}
 
                 {/* Candidate Portal Access */}
-                {(appDetails.portal_url || appDetails.opportunity?.website) && (
+                {toSafeExternalUrl(appDetails.portal_url || appDetails.opportunity?.website) && (
                   <div className="p-3 rounded-lg bg-secondary/30 border border-border/40 sm:col-span-2 lg:col-span-2 flex items-center justify-between">
                     <div>
                       <span className="text-[11px] text-muted-foreground font-medium block">Candidate Portal</span>
@@ -323,7 +322,7 @@ export default function ApplicationDetailPage() {
                       </span>
                     </div>
                     <a
-                      href={appDetails.portal_url || appDetails.opportunity?.website}
+                      href={toSafeExternalUrl(appDetails.portal_url || appDetails.opportunity?.website)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 font-medium border border-blue-500/20 transition-colors"
@@ -424,14 +423,11 @@ export default function ApplicationDetailPage() {
                     <Input 
                       type="date" 
                       className="mt-1"
-                      value={
-                        editForm.posted_date 
-                          ? new Date(editForm.posted_date).toISOString().split('T')[0]
-                          : opportunity?.posted_date 
-                            ? new Date(opportunity.posted_date).toISOString().split('T')[0]
-                            : ""
-                      }
-                      onChange={e => setEditForm({ ...editForm, posted_date: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                      value={toDateInputValue(editForm.posted_date ?? opportunity?.posted_date)}
+                      onChange={e => setEditForm({
+                        ...editForm,
+                        posted_date: fromDateInputValue(e.target.value) ?? undefined,
+                      })}
                     />
                   </div>
                   <div>
@@ -439,14 +435,11 @@ export default function ApplicationDetailPage() {
                     <Input 
                       type="date" 
                       className="mt-1"
-                      value={
-                        editForm.application_deadline 
-                          ? new Date(editForm.application_deadline).toISOString().split('T')[0]
-                          : opportunity?.application_deadline 
-                            ? new Date(opportunity.application_deadline).toISOString().split('T')[0]
-                            : ""
-                      }
-                      onChange={e => setEditForm({ ...editForm, application_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                      value={toDateInputValue(editForm.application_deadline ?? opportunity?.application_deadline)}
+                      onChange={e => setEditForm({
+                        ...editForm,
+                        application_deadline: fromDateInputValue(e.target.value) ?? undefined,
+                      })}
                     />
                   </div>
                 </div>
@@ -477,10 +470,10 @@ export default function ApplicationDetailPage() {
                     Deadline: {formatDate(opportunity.application_deadline)}
                   </div>
                 )}
-                {opportunity?.website && (
+                {toSafeExternalUrl(opportunity?.website) && (
                   <div className="mt-2 text-sm">
                     <span className="text-muted-foreground font-medium">Link: </span>
-                    <a href={opportunity.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                    <a href={toSafeExternalUrl(opportunity?.website)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                       {opportunity.website}
                     </a>
                   </div>
@@ -562,10 +555,10 @@ export default function ApplicationDetailPage() {
                   {organization?.qs_ranking && (
                     <div><span className="text-muted-foreground">QS Ranking:</span> #{organization?.qs_ranking}</div>
                   )}
-                  {organization?.website && (
+                  {toSafeExternalUrl(organization?.website) && (
                     <div className="col-span-2">
                       <span className="text-muted-foreground">Website:</span>{" "}
-                      <a href={organization?.website} target="_blank" className="text-primary hover:underline">{organization?.website}</a>
+                      <a href={toSafeExternalUrl(organization?.website)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{organization?.website}</a>
                     </div>
                   )}
                 </div>
@@ -699,7 +692,7 @@ export default function ApplicationDetailPage() {
                   setTrackingForm({
                     ...trackingForm,
                     status: newStatus,
-                    applied_at: newStatus !== "preparing_materials" && !trackingForm.applied_at ? new Date().toISOString().split("T")[0] : trackingForm.applied_at,
+                    applied_at: newStatus !== "preparing_materials" && !trackingForm.applied_at ? toDateInputValue(Date.now()) : trackingForm.applied_at,
                   });
                 }}
                 className="flex h-9 w-full rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors mt-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

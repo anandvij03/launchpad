@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Plus, CheckCircle2, ArrowRight, ExternalLink } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { formatDate } from "@/lib/utils";
+import { formatDate, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 import { Dialog } from "@/components/ui/dialog";
 
 export function TestPrepWidget() {
@@ -43,14 +43,15 @@ function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "I
   const saveTestPrep = useMutation(api.testPreps.saveTestPrep);
   const [isEditing, setIsEditing] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
-  const [targetDate, setTargetDate] = useState(data?.target_date ? new Date(data.target_date).toISOString().split('T')[0] : "");
+  const [targetDate, setTargetDate] = useState(toDateInputValue(data?.target_date));
   const [scoreTarget, setScoreTarget] = useState(data?.score_target || "");
 
   const handleSave = async () => {
-    if (!targetDate || !scoreTarget) return;
+    const parsedTarget = fromDateInputValue(targetDate);
+    if (!parsedTarget || !scoreTarget) return;
     await saveTestPrep({
       test_type: testType,
-      target_date: new Date(targetDate).getTime(),
+      target_date: parsedTarget,
       score_target: scoreTarget,
     });
     setIsEditing(false);
@@ -191,7 +192,7 @@ function TestCard({ testType, data, programs }: { testType: "GRE" | "TOEFL" | "I
         </div>
         {!isEditing && (
           <Button variant="ghost" size="sm" onClick={() => {
-            setTargetDate(data?.target_date ? new Date(data.target_date).toISOString().split('T')[0] : "");
+            setTargetDate(toDateInputValue(data?.target_date));
             setScoreTarget(data?.score_target || "");
             setIsEditing(true);
           }}>

@@ -81,6 +81,32 @@ export const getSystemMapData = query({
       oppAppMap.set(app.opportunity_id, app);
     }
 
+    const gradAppByProgMap = new Map<string, typeof gradApps[0]>();
+    for (const g of gradApps) {
+      gradAppByProgMap.set(g.program_id, g);
+    }
+
+    const getEffectiveProgStatus = (prog: typeof programs[0]) => {
+      if (prog.status === "dropped") return "dropped";
+      const g = gradAppByProgMap.get(prog._id);
+      if (
+        g &&
+        (g.status === "submitted" ||
+          g.status === "interview_additional_requested" ||
+          g.status === "decision_received")
+      ) {
+        return g.status;
+      }
+      if (
+        prog.status === "submitted" ||
+        prog.status === "interview_additional_requested" ||
+        prog.status === "decision_received"
+      ) {
+        return prog.status;
+      }
+      return g?.status || prog.status;
+    };
+
     // Helper: Horizon determination
     const getHorizon = (days: number): SystemMapItem["horizon"] => {
       if (days < 0) return "overdue";
@@ -106,10 +132,11 @@ export const getSystemMapData = query({
       const univName = prog.university || org?.name || "University";
       const progName = prog.program_name || prog.department;
 
+      const effStatus = getEffectiveProgStatus(prog);
       const isAcademiaSubmitted = 
-        prog.status === "submitted" || 
-        prog.status === "interview_additional_requested" || 
-        prog.status === "decision_received";
+        effStatus === "submitted" || 
+        effStatus === "interview_additional_requested" || 
+        effStatus === "decision_received";
 
       const hasBiyearly = Boolean(prog.has_biyearly_intake);
       const targetIntake = prog.target_intake || "primary";
@@ -121,9 +148,9 @@ export const getSystemMapData = query({
         const days = Math.ceil((prog.application_deadline - now) / (1000 * 60 * 60 * 24));
         const isTarget = !hasBiyearly || targetIntake === "primary" || targetIntake === "both";
         
-        // If already submitted in the past, not overdue
-        if (days < 0 && isAcademiaSubmitted) {
-          // Submitted past deadline
+        // Once submitted, application submission deadline is complete — do not show as upcoming/overdue
+        if (isAcademiaSubmitted) {
+          // Already submitted
         } else {
           timelineItems.push({
             id: `prog_app_${prog._id}`,
@@ -135,10 +162,10 @@ export const getSystemMapData = query({
               : `${progName} (Application Deadline)`,
             date: prog.application_deadline,
             daysLeft: days,
-            status: prog.status,
+            status: effStatus,
             tier: prog.tier,
             linkUrl: `/academia/${prog._id}`,
-            urgency: isAcademiaSubmitted ? "low" : (isTarget ? getUrgency(days) : "low"),
+            urgency: isTarget ? getUrgency(days) : "low",
             horizon: getHorizon(days),
             details: {
               portal_url: prog.portal_url,
@@ -149,12 +176,12 @@ export const getSystemMapData = query({
           });
 
           // Readiness Check: Deadline approaching but status early (only if active target and unsubmitted)
-          if (isTarget && !isAcademiaSubmitted && days >= 0 && days <= 14 && (prog.status === "shortlisted" || prog.status === "under_consideration")) {
+          if (isTarget && days >= 0 && days <= 14 && (effStatus === "shortlisted" || effStatus === "under_consideration")) {
             alerts.push({
               id: `alert_prog_urgent_${prog._id}`,
               type: "danger",
               title: `Imminent Deadline: ${univName} (${primaryTerm})`,
-              description: `${progName} ${primaryTerm} deadline is in ${days} days, but application status is still '${prog.status.replace('_', ' ')}'.`,
+              description: `${progName} ${primaryTerm} deadline is in ${days} days, but application status is still '${effStatus.replace('_', ' ')}'.`,
               linkUrl: `/academia/${prog._id}`,
               track: "academia",
             });
@@ -167,8 +194,8 @@ export const getSystemMapData = query({
         const days = Math.ceil((prog.secondary_intake_deadline - now) / (1000 * 60 * 60 * 24));
         const isTarget = targetIntake === "secondary" || targetIntake === "both";
 
-        if (days < 0 && isAcademiaSubmitted) {
-          // Submitted past deadline
+        if (isAcademiaSubmitted) {
+          // Already submitted
         } else {
           timelineItems.push({
             id: `prog_sec_${prog._id}`,
@@ -178,10 +205,10 @@ export const getSystemMapData = query({
             subtitle: `${progName} (${secondaryTerm} ${isTarget ? "Target" : "Alternate"} Deadline)`,
             date: prog.secondary_intake_deadline,
             daysLeft: days,
-            status: prog.status,
+            status: effStatus,
             tier: prog.tier,
             linkUrl: `/academia/${prog._id}`,
-            urgency: isAcademiaSubmitted ? "low" : (isTarget ? getUrgency(days) : "low"),
+            urgency: isTarget ? getUrgency(days) : "low",
             horizon: getHorizon(days),
             details: {
               portal_url: prog.portal_url,
@@ -192,12 +219,12 @@ export const getSystemMapData = query({
           });
 
           // Readiness Check for Secondary target
-          if (isTarget && !isAcademiaSubmitted && days >= 0 && days <= 14 && (prog.status === "shortlisted" || prog.status === "under_consideration")) {
+          if (isTarget && days >= 0 && days <= 14 && (effStatus === "shortlisted" || effStatus === "under_consideration")) {
             alerts.push({
               id: `alert_prog_sec_urgent_${prog._id}`,
               type: "danger",
               title: `Imminent Deadline: ${univName} (${secondaryTerm})`,
-              description: `${progName} ${secondaryTerm} deadline is in ${days} days, but application status is still '${prog.status.replace('_', ' ')}'.`,
+              description: `${progName} ${secondaryTerm} deadline is in ${days} days, but application status is still '${effStatus.replace('_', ' ')}'.`,
               linkUrl: `/academia/${prog._id}`,
               track: "academia",
             });
@@ -742,16 +769,26 @@ export const getSystemMapData = query({
         safety: nonDroppedPrograms.filter(p => p.tier === "safety").length,
       },
       byStatus: {
-        shortlisted: nonDroppedPrograms.filter(p => p.status === "shortlisted" || p.status === "under_consideration").length,
-        prepAndChecklist: nonDroppedPrograms.filter(p => 
-          p.status === "requirements_mapped" || 
-          p.status === "test_prep_in_progress" || 
-          p.status === "sop_drafting" || 
-          p.status === "lors_requested" || 
-          p.status === "materials_complete"
-        ).length,
-        submitted: nonDroppedPrograms.filter(p => p.status === "submitted" || p.status === "interview_additional_requested").length,
-        decisionReceived: nonDroppedPrograms.filter(p => p.status === "decision_received").length,
+        shortlisted: nonDroppedPrograms.filter(p => {
+          const s = getEffectiveProgStatus(p);
+          return s === "shortlisted" || s === "under_consideration";
+        }).length,
+        prepAndChecklist: nonDroppedPrograms.filter(p => {
+          const s = getEffectiveProgStatus(p);
+          return (
+            s === "requirements_mapped" || 
+            s === "test_prep_in_progress" || 
+            s === "sop_drafting" || 
+            s === "lors_requested" || 
+            s === "application_started" ||
+            s === "materials_complete"
+          );
+        }).length,
+        submitted: nonDroppedPrograms.filter(p => {
+          const s = getEffectiveProgStatus(p);
+          return s === "submitted" || s === "interview_additional_requested";
+        }).length,
+        decisionReceived: nonDroppedPrograms.filter(p => getEffectiveProgStatus(p) === "decision_received").length,
       },
     };
 
@@ -778,7 +815,7 @@ export const getSystemMapData = query({
     };
 
     // Decision Forks (active decision forks: admitted programs, job offers, or awarded scholarships)
-    const admittedPrograms = nonDroppedPrograms.filter(p => p.status === "decision_received");
+    const admittedPrograms = nonDroppedPrograms.filter(p => getEffectiveProgStatus(p) === "decision_received");
     const offersReceived = applications.filter(a => a.status === "offer_or_accepted" || a.status === "offer");
     const awardedScholarships = scholarships.filter(s => s.status === "awarded");
 
@@ -829,18 +866,19 @@ export const getSystemMapData = query({
 
     // 1. Academia Programs
     for (const prog of nonDroppedPrograms) {
+      const effStatus = getEffectiveProgStatus(prog);
       if (
-        prog.status === "submitted" || 
-        prog.status === "interview_additional_requested" || 
-        prog.status === "decision_received"
+        effStatus === "submitted" || 
+        effStatus === "interview_additional_requested" || 
+        effStatus === "decision_received"
       ) {
         const univ = orgMap.get(prog.organization_id);
         const univName = prog.university || univ?.name || "University";
-        const gradApp = gradApps.find((g) => g.program_id === prog._id);
+        const gradApp = gradAppByProgMap.get(prog._id);
 
         let statusDisplay = "Submitted & In Review";
-        if (prog.status === "interview_additional_requested") statusDisplay = "Interview / Info Requested";
-        if (prog.status === "decision_received") {
+        if (effStatus === "interview_additional_requested") statusDisplay = "Interview / Info Requested";
+        if (effStatus === "decision_received") {
           statusDisplay = gradApp?.outcome 
             ? gradApp.outcome.replace(/_/g, " ").toUpperCase() 
             : "Decision Received";
@@ -852,7 +890,7 @@ export const getSystemMapData = query({
           subtitle: `${prog.program_name || prog.department} (${prog.degree_type.toUpperCase()})`,
           track: "academia",
           type: "program",
-          status: prog.status,
+          status: effStatus,
           statusDisplay,
           decisionDate: gradApp?.decision_at,
           appliedAt: gradApp?.submitted_at,

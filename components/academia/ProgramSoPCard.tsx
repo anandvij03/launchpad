@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { cn, toSafeExternalUrl } from "@/lib/utils";
 
 export function ProgramSoPCard({
   programId,
@@ -438,14 +438,16 @@ export function ProgramSoPCard({
                   <p className="text-xs text-muted-foreground mt-0.5">Version {doc.version}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <a
-                    href={doc.file_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-muted-foreground hover:text-foreground"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
+                  {toSafeExternalUrl(doc.file_url) && (
+                    <a
+                      href={toSafeExternalUrl(doc.file_url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"

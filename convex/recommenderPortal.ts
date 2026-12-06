@@ -172,8 +172,10 @@ export const updateLorStatusByToken = mutation({
       throw new Error("Application not found.");
     }
 
+    let foundAssignment = false;
     const updatedLorStatus = (app.lor_status || []).map((lor) => {
       if (lor.recommender_id === person._id) {
+        foundAssignment = true;
         return {
           ...lor,
           status,
@@ -183,6 +185,10 @@ export const updateLorStatusByToken = mutation({
       }
       return lor;
     });
+
+    if (!foundAssignment) {
+      throw new Error("You are not assigned as a recommender for this program.");
+    }
 
     await ctx.db.patch(app._id, {
       lor_status: updatedLorStatus,
@@ -211,6 +217,9 @@ export const sendRecommenderMessage = mutation({
     const trimmed = message.trim();
     if (!trimmed) {
       throw new Error("Message cannot be empty.");
+    }
+    if (trimmed.length > 2000) {
+      throw new Error("Message must be 2000 characters or fewer.");
     }
 
     await ctx.db.insert("recommender_messages", {

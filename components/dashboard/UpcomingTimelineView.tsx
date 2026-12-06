@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
 import { SystemMapItem } from "@/convex/systemMap";
 
 interface UpcomingTimelineViewProps {
@@ -409,9 +409,9 @@ export function UpcomingTimelineView({ items, selectedTrack }: UpcomingTimelineV
           </div>
 
           <div className="flex items-center gap-2">
-            {(item.details?.portal || item.details?.portal_url) && (
+            {toSafeExternalUrl(item.details?.portal || item.details?.portal_url) && (
               <a
-                href={item.details.portal || item.details.portal_url}
+                href={toSafeExternalUrl(item.details?.portal || item.details?.portal_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 px-2 py-1 rounded bg-secondary/40 hover:bg-secondary border border-border/40 transition-colors"

@@ -19,7 +19,7 @@ import {
   FileCheck
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
 import { PendingDecisionItem } from "@/convex/systemMap";
 
 interface DecisionMapViewProps {
@@ -268,9 +268,9 @@ export function DecisionMapView({
                   </div>
 
                   <div className="flex items-center justify-between pt-1">
-                    {item.portalUrl ? (
+                    {toSafeExternalUrl(item.portalUrl) ? (
                       <a
-                        href={item.portalUrl}
+                        href={toSafeExternalUrl(item.portalUrl)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-[11px] font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 bg-secondary/50 hover:bg-secondary px-2 py-0.5 rounded transition-colors"

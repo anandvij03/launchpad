@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 export function TodayDashboard() {
   const data = useQuery(api.systemMap.getSystemMapData);
   const livePrograms = useQuery(api.programs.listWithOrg);
+  const liveGradApps = useQuery(api.gradApplications.getPipeline);
   const liveScholarships = useQuery(api.scholarships.listAll);
   const liveApplications = useQuery(api.applications.listWithDetails);
 
@@ -34,26 +35,99 @@ export function TodayDashboard() {
   const [pendingDecisionsOpen, setPendingDecisionsOpen] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
 
-  // Fallback-resilient computation for in-review pending decisions across programs, scholarships, and industry
+  // Reconcile submitted Academia programs from live queries (both grad_applications and programs)
+  const submittedProgramIds = useMemo(() => {
+    const ids = new Set<string>();
+    const isSubmittedState = (s?: string) =>
+      s === "submitted" ||
+      s === "interview_additional_requested" ||
+      s === "decision_received";
+
+    if (liveGradApps) {
+      for (const g of liveGradApps) {
+        if (isSubmittedState(g.status)) {
+          ids.add(String(g.program_id));
+        }
+      }
+    }
+    if (livePrograms) {
+      for (const p of livePrograms) {
+        if (p.status !== "dropped" && isSubmittedState(p.status)) {
+          ids.add(String(p._id));
+        }
+      }
+    }
+    return ids;
+  }, [liveGradApps, livePrograms]);
+
+  // Filter out submission deadlines & urgent prep alerts for programs already marked submitted
+  const effectiveTimeline = useMemo(() => {
+    if (!data?.timeline) return [];
+    return data.timeline.filter((item) => {
+      if (
+        item.category === "program_deadline" ||
+        item.category === "scholarship_deadline"
+      ) {
+        const prefixes = ["prog_app_", "prog_sec_", "prog_sch_", "prog_sec_sch_"];
+        for (const prefix of prefixes) {
+          if (item.id.startsWith(prefix)) {
+            const progId = item.id.slice(prefix.length);
+            if (submittedProgramIds.has(progId)) {
+              return false;
+            }
+          }
+        }
+      }
+      return true;
+    });
+  }, [data?.timeline, submittedProgramIds]);
+
+  const effectiveAllAlerts = useMemo(() => {
+    if (!data?.alerts) return [];
+    return data.alerts.filter((alert) => {
+      const prefixes = ["alert_prog_urgent_", "alert_prog_sec_urgent_"];
+      for (const prefix of prefixes) {
+        if (alert.id.startsWith(prefix)) {
+          const progId = alert.id.slice(prefix.length);
+          if (submittedProgramIds.has(progId)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    });
+  }, [data?.alerts, submittedProgramIds]);
+
+  // Live computation for in-review pending decisions across programs, scholarships, and industry
   const effectivePendingDecisions = useMemo(() => {
-    if (data?.pendingDecisions && data.pendingDecisions.length > 0) {
-      return data.pendingDecisions;
+    if (!livePrograms && !liveScholarships && !liveApplications) {
+      return data?.pendingDecisions || [];
     }
 
     const list: PendingDecisionItem[] = [];
 
     // 1. Academia Programs
     if (livePrograms) {
+      const gradByProg = new Map((liveGradApps || []).map((g: any) => [String(g.program_id), g]));
       for (const prog of livePrograms) {
+        if (prog.status === "dropped") continue;
+        const g = gradByProg.get(String(prog._id));
+        const effStatus =
+          g && (g.status === "submitted" || g.status === "interview_additional_requested" || g.status === "decision_received")
+            ? g.status
+            : prog.status;
+
         if (
-          prog.status === "submitted" ||
-          prog.status === "interview_additional_requested" ||
-          prog.status === "decision_received"
+          effStatus === "submitted" ||
+          effStatus === "interview_additional_requested" ||
+          effStatus === "decision_received"
         ) {
           const univName = prog.university || (prog as any).organization?.name || "University";
           let statusDisplay = "Submitted & In Review";
-          if (prog.status === "interview_additional_requested") statusDisplay = "Interview / Info Requested";
-          if (prog.status === "decision_received") statusDisplay = "Decision Released";
+          if (effStatus === "interview_additional_requested") statusDisplay = "Interview / Info Requested";
+          if (effStatus === "decision_received") {
+            statusDisplay = g?.outcome ? g.outcome.replace(/_/g, " ").toUpperCase() : "Decision Released";
+          }
 
           list.push({
             id: `dec_prog_${prog._id}`,
@@ -61,8 +135,10 @@ export function TodayDashboard() {
             subtitle: `${prog.program_name || prog.department} (${prog.degree_type?.toUpperCase() || "DEGREE"})`,
             track: "academia",
             type: "program",
-            status: prog.status,
+            status: effStatus,
             statusDisplay,
+            appliedAt: g?.submitted_at,
+            decisionDate: g?.decision_at,
             portalUrl: prog.portal_url,
             linkUrl: `/academia/${prog._id}`,
           });
@@ -131,7 +207,7 @@ export function TodayDashboard() {
     }
 
     return list;
-  }, [data?.pendingDecisions, livePrograms, liveScholarships, liveApplications]);
+  }, [data?.pendingDecisions, livePrograms, liveGradApps, liveScholarships, liveApplications]);
 
   // Scholarship Funnel computation
   const effectiveScholarshipFunnel = useMemo(() => {
@@ -186,21 +262,85 @@ export function TodayDashboard() {
   // Effective stats
   const effectiveStats = useMemo(() => {
     if (!data?.stats) return undefined;
+    const upcomingFuture = effectiveTimeline.filter(
+      (item) => item.daysLeft >= 0 && !item.details?.no_imminent_deadline
+    );
+    const nextMilestone = upcomingFuture.length > 0 ? upcomingFuture[0] : null;
+    const upcoming30dCount = effectiveTimeline.filter(
+      (i) => i.daysLeft >= 0 && i.daysLeft <= 30 && !i.details?.no_imminent_deadline
+    ).length;
+
     return {
       ...data.stats,
-      pendingDecisionsCount: Math.max(data.stats.pendingDecisionsCount, effectivePendingDecisions.length),
+      nextMilestone,
+      upcoming30dCount,
+      alertsCount: effectiveAllAlerts.length,
+      pendingDecisionsCount: effectivePendingDecisions.length,
     };
-  }, [data?.stats, effectivePendingDecisions.length]);
+  }, [data?.stats, effectiveTimeline, effectiveAllAlerts.length, effectivePendingDecisions.length]);
 
-  // Effective funnel
+  // Effective funnel (live-synced with grad_applications.status)
   const effectiveFunnel = useMemo(() => {
+    const baseAcademia = data?.funnel?.academia || {
+      total: 0,
+      byTier: { reach: 0, match: 0, safety: 0 },
+      byStatus: { shortlisted: 0, prepAndChecklist: 0, submitted: 0, decisionReceived: 0 },
+    };
+
+    let liveAcademia = baseAcademia;
+    if (livePrograms) {
+      const nonDropped = livePrograms.filter((p) => p.status !== "dropped");
+      const gradByProg = new Map((liveGradApps || []).map((g: any) => [String(g.program_id), g]));
+      const getEffStatus = (p: any) => {
+        const g = gradByProg.get(String(p._id));
+        if (
+          g &&
+          (g.status === "submitted" ||
+            g.status === "interview_additional_requested" ||
+            g.status === "decision_received")
+        ) {
+          return g.status;
+        }
+        return g?.status || p.status;
+      };
+
+      liveAcademia = {
+        total: nonDropped.length,
+        byTier: {
+          reach: nonDropped.filter((p) => p.tier === "reach").length,
+          match: nonDropped.filter((p) => p.tier === "match").length,
+          safety: nonDropped.filter((p) => p.tier === "safety").length,
+        },
+        byStatus: {
+          shortlisted: nonDropped.filter((p) => {
+            const s = getEffStatus(p);
+            return s === "shortlisted" || s === "under_consideration";
+          }).length,
+          prepAndChecklist: nonDropped.filter((p) => {
+            const s = getEffStatus(p);
+            return (
+              s === "requirements_mapped" ||
+              s === "test_prep_in_progress" ||
+              s === "sop_drafting" ||
+              s === "lors_requested" ||
+              s === "application_started" ||
+              s === "materials_complete"
+            );
+          }).length,
+          submitted: nonDropped.filter((p) => {
+            const s = getEffStatus(p);
+            return s === "submitted" || s === "interview_additional_requested";
+          }).length,
+          decisionReceived: nonDropped.filter(
+            (p) => getEffStatus(p) === "decision_received"
+          ).length,
+        },
+      };
+    }
+
     if (!data?.funnel) {
       return {
-        academia: {
-          total: 0,
-          byTier: { reach: 0, match: 0, safety: 0 },
-          byStatus: { shortlisted: 0, prepAndChecklist: 0, submitted: 0, decisionReceived: 0 },
-        },
+        academia: liveAcademia,
         industry: {
           total: 0,
           byStatus: { draft: 0, active: 0, interviews: 0, offers: 0 },
@@ -210,9 +350,10 @@ export function TodayDashboard() {
     }
     return {
       ...data.funnel,
+      academia: liveAcademia,
       scholarships: effectiveScholarshipFunnel,
     };
-  }, [data?.funnel, effectiveScholarshipFunnel]);
+  }, [data?.funnel, livePrograms, liveGradApps, effectiveScholarshipFunnel]);
 
   const handleJumpTo30d = () => {
     setViewMode("timeline");
@@ -253,13 +394,12 @@ export function TodayDashboard() {
 
   // Filter alerts by track and dismissed state
   const activeAlerts = useMemo(() => {
-    if (!data?.alerts) return [];
-    return data.alerts.filter((alert) => {
+    return effectiveAllAlerts.filter((alert) => {
       if (alertsDismissed[alert.id]) return false;
       if (selectedTrack !== "all" && alert.track !== selectedTrack) return false;
       return true;
     });
-  }, [data?.alerts, selectedTrack, alertsDismissed]);
+  }, [effectiveAllAlerts, selectedTrack, alertsDismissed]);
 
   if (data === undefined || !effectiveStats) {
     return (
@@ -362,7 +502,7 @@ export function TodayDashboard() {
       {/* ─── 3. ACTIVE VIEW: TIMELINE VS DECISION MAP ──────────────────────── */}
       {viewMode === "timeline" ? (
         <UpcomingTimelineView
-          items={data.timeline}
+          items={effectiveTimeline}
           selectedTrack={selectedTrack}
         />
       ) : (

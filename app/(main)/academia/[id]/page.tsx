@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, Building, Calendar, Users, Target, BookOpen, ExternalLink, Activity, Check, X, HelpCircle, DollarSign, Award, Plus, Trash2, ClipboardCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 import { ProgramSoPCard } from "@/components/academia/ProgramSoPCard";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 import { ProgramFundingCard } from "@/components/academia/ProgramFundingCard";
@@ -22,6 +22,7 @@ export default function ProgramDetailPage() {
 
   const programDetails = useQuery(api.programs.getWithDetails, { id: programId });
   const createGradApp = useMutation(api.gradApplications.create);
+  const updateGradStatus = useMutation(api.gradApplications.updateStatus);
   const updateTier = useMutation(api.programs.updateTier);
   const addDecisionLogEntry = useMutation(api.programs.addDecisionLogEntry);
   const editDecisionLogEntry = useMutation(api.programs.editDecisionLogEntry);
@@ -79,6 +80,7 @@ export default function ProgramDetailPage() {
       min_gate_score?: string;
       additional_exams?: Array<{ id?: string; name: string; required: "yes" | "no" | "maybe" | "optional" | "recommended"; min_score?: string; notes?: string }>;
       lor_count: number;
+      sop_required?: boolean;
       personal_statement_required: boolean;
       writing_sample_required: boolean;
       foreign_language_required?: boolean;
@@ -242,7 +244,16 @@ export default function ProgramDetailPage() {
                       preference_rank: programDetails.preference_rank,
                       portal_url: programDetails.portal_url,
                       portal_username: programDetails.portal_username,
-                      requirements: programDetails.requirements ?? {
+                      requirements: programDetails.requirements ? {
+                        ...programDetails.requirements,
+                        sop_required:
+                          programDetails.requirements.sop_required ??
+                          programDetails.requirements.writing_sample_required,
+                        writing_sample_required:
+                          programDetails.requirements.sop_required !== undefined
+                            ? programDetails.requirements.writing_sample_required
+                            : false,
+                      } : {
                         gre_required: "no",
                         toefl_required: "no",
                         min_gre_verbal: "",
@@ -256,6 +267,7 @@ export default function ProgramDetailPage() {
                         min_gate_score: "",
                         additional_exams: [],
                         lor_count: 0,
+                        sop_required: false,
                         personal_statement_required: false,
                         writing_sample_required: false,
                         foreign_language_required: false,
@@ -347,14 +359,13 @@ export default function ProgramDetailPage() {
                       <Input 
                         type="date"
                         className="mt-1"
-                        value={
-                          editForm.application_opening_date 
-                            ? new Date(editForm.application_opening_date).toISOString().split('T')[0]
-                            : programDetails.application_opening_date 
-                              ? new Date(programDetails.application_opening_date).toISOString().split('T')[0]
-                              : ""
-                        }
-                        onChange={e => setEditForm({ ...editForm, application_opening_date: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                        value={toDateInputValue(
+                          editForm.application_opening_date ?? programDetails.application_opening_date
+                        )}
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          application_opening_date: fromDateInputValue(e.target.value) ?? undefined,
+                        })}
                       />
                     </div>
                     <div>
@@ -362,14 +373,13 @@ export default function ProgramDetailPage() {
                       <Input 
                         type="date"
                         className="mt-1"
-                        value={
-                          editForm.application_deadline 
-                            ? new Date(editForm.application_deadline).toISOString().split('T')[0]
-                            : programDetails.application_deadline 
-                              ? new Date(programDetails.application_deadline).toISOString().split('T')[0]
-                              : ""
-                        }
-                        onChange={e => setEditForm({ ...editForm, application_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                        value={toDateInputValue(
+                          editForm.application_deadline ?? programDetails.application_deadline
+                        )}
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          application_deadline: fromDateInputValue(e.target.value) ?? undefined,
+                        })}
                       />
                     </div>
                     <div>
@@ -379,14 +389,13 @@ export default function ProgramDetailPage() {
                       <Input 
                         type="date"
                         className="mt-1"
-                        value={
-                          editForm.scholarship_deadline 
-                            ? new Date(editForm.scholarship_deadline).toISOString().split('T')[0]
-                            : programDetails.scholarship_deadline 
-                              ? new Date(programDetails.scholarship_deadline).toISOString().split('T')[0]
-                              : ""
-                        }
-                        onChange={e => setEditForm({ ...editForm, scholarship_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                        value={toDateInputValue(
+                          editForm.scholarship_deadline ?? programDetails.scholarship_deadline
+                        )}
+                        onChange={e => setEditForm({
+                          ...editForm,
+                          scholarship_deadline: fromDateInputValue(e.target.value) ?? undefined,
+                        })}
                       />
                     </div>
 
@@ -432,14 +441,13 @@ export default function ProgramDetailPage() {
                               <Input 
                                 type="date"
                                 className="mt-1 h-8 text-xs"
-                                value={
-                                  editForm.secondary_intake_deadline 
-                                    ? new Date(editForm.secondary_intake_deadline).toISOString().split('T')[0]
-                                    : programDetails.secondary_intake_deadline 
-                                      ? new Date(programDetails.secondary_intake_deadline).toISOString().split('T')[0]
-                                      : ""
-                                }
-                                onChange={e => setEditForm({ ...editForm, secondary_intake_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                                value={toDateInputValue(
+                                  editForm.secondary_intake_deadline ?? programDetails.secondary_intake_deadline
+                                )}
+                                onChange={e => setEditForm({
+                                  ...editForm,
+                                  secondary_intake_deadline: fromDateInputValue(e.target.value) ?? undefined,
+                                })}
                               />
                             </div>
                             <div>
@@ -447,14 +455,13 @@ export default function ProgramDetailPage() {
                               <Input 
                                 type="date"
                                 className="mt-1 h-8 text-xs"
-                                value={
-                                  editForm.secondary_scholarship_deadline 
-                                    ? new Date(editForm.secondary_scholarship_deadline).toISOString().split('T')[0]
-                                    : programDetails.secondary_scholarship_deadline 
-                                      ? new Date(programDetails.secondary_scholarship_deadline).toISOString().split('T')[0]
-                                      : ""
-                                }
-                                onChange={e => setEditForm({ ...editForm, secondary_scholarship_deadline: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                                value={toDateInputValue(
+                                  editForm.secondary_scholarship_deadline ?? programDetails.secondary_scholarship_deadline
+                                )}
+                                onChange={e => setEditForm({
+                                  ...editForm,
+                                  secondary_scholarship_deadline: fromDateInputValue(e.target.value) ?? undefined,
+                                })}
                               />
                             </div>
                             <div>
@@ -462,14 +469,13 @@ export default function ProgramDetailPage() {
                               <Input 
                                 type="date"
                                 className="mt-1 h-8 text-xs"
-                                value={
-                                  editForm.secondary_opening_date 
-                                    ? new Date(editForm.secondary_opening_date).toISOString().split('T')[0]
-                                    : programDetails.secondary_opening_date 
-                                      ? new Date(programDetails.secondary_opening_date).toISOString().split('T')[0]
-                                      : ""
-                                }
-                                onChange={e => setEditForm({ ...editForm, secondary_opening_date: e.target.value ? new Date(e.target.value).getTime() : undefined })}
+                                value={toDateInputValue(
+                                  editForm.secondary_opening_date ?? programDetails.secondary_opening_date
+                                )}
+                                onChange={e => setEditForm({
+                                  ...editForm,
+                                  secondary_opening_date: fromDateInputValue(e.target.value) ?? undefined,
+                                })}
                               />
                             </div>
                             <div>
@@ -720,10 +726,28 @@ export default function ProgramDetailPage() {
                         <input 
                           type="checkbox" 
                           className="rounded border-input text-academia focus:ring-academia"
-                          checked={editForm.requirements?.writing_sample_required ?? false}
+                          checked={editForm.requirements?.sop_required ?? editForm.requirements?.writing_sample_required ?? false}
                           onChange={e => setEditForm({
                             ...editForm,
-                            requirements: { ...editForm.requirements!, writing_sample_required: e.target.checked }
+                            requirements: { ...editForm.requirements!, sop_required: e.target.checked }
+                          })}
+                        />
+                      </label>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium flex items-center gap-2">
+                        Writing Sample
+                        <input 
+                          type="checkbox" 
+                          className="rounded border-input text-academia focus:ring-academia"
+                          checked={editForm.requirements?.sop_required !== undefined ? (editForm.requirements?.writing_sample_required ?? false) : false}
+                          onChange={e => setEditForm({
+                            ...editForm,
+                            requirements: {
+                              ...editForm.requirements!,
+                              sop_required: editForm.requirements?.sop_required ?? editForm.requirements?.writing_sample_required ?? false,
+                              writing_sample_required: e.target.checked,
+                            }
                           })}
                         />
                       </label>
@@ -1247,18 +1271,18 @@ export default function ProgramDetailPage() {
                     </div>
                   )}
                 </div>
-                {programDetails.website && (
+                {toSafeExternalUrl(programDetails.website) && (
                   <div className="col-span-2">
                     <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Program Website</span>
-                    <a href={programDetails.website} target="_blank" className="text-primary hover:underline flex items-center gap-1">
+                    <a href={toSafeExternalUrl(programDetails.website)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline flex items-center gap-1">
                       {programDetails.website} <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
                 )}
-                {programDetails.portal_url && (
+                {toSafeExternalUrl(programDetails.portal_url) && (
                   <div className="col-span-2">
                     <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">Application Portal</span>
-                    <a href={programDetails.portal_url} target="_blank" className="text-academia font-medium hover:underline flex items-center gap-1">
+                    <a href={toSafeExternalUrl(programDetails.portal_url)} target="_blank" rel="noopener noreferrer" className="text-academia font-medium hover:underline flex items-center gap-1">
                       Continue Application <ExternalLink className="h-3 w-3" />
                     </a>
                     {programDetails.portal_username && (
@@ -1266,11 +1290,11 @@ export default function ProgramDetailPage() {
                     )}
                   </div>
                 )}
-                {organization?.website && (
+                {toSafeExternalUrl(organization?.website) && (
                   <div className="col-span-2">
                     <span className="text-muted-foreground block text-xs uppercase tracking-wider mb-1">University Website</span>
-                    <a href={organization.website} target="_blank" className="text-primary hover:underline flex items-center gap-1">
-                      {organization.website} <ExternalLink className="h-3 w-3" />
+                    <a href={toSafeExternalUrl(organization?.website)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline flex items-center gap-1">
+                      {organization?.website} <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
                 )}
@@ -1314,7 +1338,7 @@ export default function ProgramDetailPage() {
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
                           TOEFL/IELTS: 
                           {programDetails.requirements.toefl_required === "yes" || programDetails.requirements.toefl_required === true ? <Check className="w-3 h-3 text-green-500" /> : 
-                           programDetails.requirements.toefl_required === "maybe" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
+                           programDetails.requirements.toefl_required === "maybe" || programDetails.requirements.toefl_required === "optional" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
                            <X className="w-3 h-3 text-red-500" />}
                         </span>
                       )}
@@ -1368,8 +1392,11 @@ export default function ProgramDetailPage() {
                       {programDetails.requirements.personal_statement_required && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Personal Statement <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
                       )}
-                      {programDetails.requirements.writing_sample_required && (
+                      {(programDetails.requirements.sop_required ?? programDetails.requirements.writing_sample_required) && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Statement of Purpose <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
+                      )}
+                      {programDetails.requirements.sop_required !== undefined && programDetails.requirements.writing_sample_required && (
+                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Writing Sample <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
                       )}
                       {programDetails.requirements.foreign_language_required && (
                         <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Foreign Language <Check className="w-3 h-3 inline text-green-500 ml-1" /></span>
@@ -1511,14 +1538,76 @@ export default function ProgramDetailPage() {
               <Target className="h-5 w-5 text-academia" />
               Application Pipeline
             </h2>
-            <div className="text-sm text-muted-foreground bg-muted/30 p-4 rounded-md border border-border/50">
+            <div className="text-sm text-muted-foreground bg-muted/30 p-4 rounded-md border border-border/50 space-y-3">
               {gradApp ? (
-                <div className="flex items-center justify-between">
-                  <span>Graduation Application Pipeline is active. Track LORs and Test Prep in the Pipeline dashboard.</span>
-                  <Button variant="secondary" size="sm" onClick={() => router.push('/academia')}>
-                    Open Pipeline
-                  </Button>
-                </div>
+                <>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
+                        Current Stage
+                      </span>
+                      <Select
+                        value={gradApp.status}
+                        onChange={(e) =>
+                          updateGradStatus({
+                            id: gradApp._id,
+                            status: e.target.value as any,
+                          })
+                        }
+                        className="h-8 text-xs bg-background border-border/60 font-medium w-60"
+                      >
+                        <option value="shortlisted">Shortlisted</option>
+                        <option value="requirements_mapped">Requirements Mapped</option>
+                        <option value="application_started">Application Started</option>
+                        <option value="materials_complete">Materials Complete</option>
+                        <option value="submitted">Submitted</option>
+                        <option value="interview_additional_requested">Interview / Additional Requested</option>
+                        <option value="decision_received">Decision Received</option>
+                      </Select>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {(gradApp.status === "submitted" ||
+                        gradApp.status === "interview_additional_requested" ||
+                        gradApp.status === "decision_received") && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => router.push('/status?track=academia')}
+                          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs"
+                        >
+                          Open Status Tracker
+                        </Button>
+                      )}
+                      <Button variant="secondary" size="sm" onClick={() => router.push('/academia')}>
+                        Open Pipeline
+                      </Button>
+                    </div>
+                  </div>
+                  {(gradApp.submitted_at || gradApp.decision_at || gradApp.outcome || gradApp.funding_offer_notes) && (
+                    <div className="pt-2.5 border-t border-border/40 flex flex-wrap gap-4 text-xs">
+                      {gradApp.submitted_at && (
+                        <span>
+                          Submitted: <strong className="text-foreground">{formatDate(gradApp.submitted_at)}</strong>
+                        </span>
+                      )}
+                      {gradApp.decision_at && (
+                        <span>
+                          Decision Date: <strong className="text-foreground">{formatDate(gradApp.decision_at)}</strong>
+                        </span>
+                      )}
+                      {gradApp.outcome && (
+                        <span>
+                          Outcome: <strong className="text-emerald-600 dark:text-emerald-400 uppercase">{gradApp.outcome.replace(/_/g, " ")}</strong>
+                        </span>
+                      )}
+                      {gradApp.funding_offer_notes && (
+                        <span className="w-full text-foreground/90">
+                          Notes: {gradApp.funding_offer_notes}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="flex items-center justify-between">
                   <p>No active application pipeline started yet.</p>

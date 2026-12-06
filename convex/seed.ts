@@ -37,11 +37,39 @@ export const importData = mutation({
         degreeType: v.optional(v.union(v.literal("MS"), v.literal("PhD"))),
       })
     ),
+    testPreps: v.optional(
+      v.array(
+        v.object({
+          test_type: v.string(),
+          title: v.optional(v.string()),
+          category: v.optional(
+            v.union(
+              v.literal("general"),
+              v.literal("language"),
+              v.literal("business_management"),
+              v.literal("engineering_technical"),
+              v.literal("subject_specific"),
+              v.literal("entrance_test")
+            )
+          ),
+          status: v.optional(
+            v.union(
+              v.literal("planned"),
+              v.literal("registered"),
+              v.literal("completed")
+            )
+          ),
+          target_date: v.optional(v.number()),
+          score_target: v.string(),
+        })
+      )
+    ),
   },
   handler: async (ctx, args) => {
     let orgsCreated = 0;
     let oppsCreated = 0;
     let programsCreated = 0;
+    let testsCreated = 0;
 
     for (const entry of args.entries) {
       // 1. Create Organization
@@ -90,6 +118,30 @@ export const importData = mutation({
       }
     }
 
-    return { success: true, orgsCreated, oppsCreated, programsCreated };
+    if (args.testPreps && args.testPreps.length > 0) {
+      const existingTests = await ctx.db.query("test_preps").collect();
+      const existingTypes = new Set(
+        existingTests.map((t) => t.test_type.trim().toUpperCase())
+      );
+
+      for (const tp of args.testPreps) {
+        if (!existingTypes.has(tp.test_type.trim().toUpperCase())) {
+          await ctx.db.insert("test_preps", {
+            test_type: tp.test_type,
+            title: tp.title,
+            category: tp.category,
+            status: tp.status ?? "planned",
+            target_date: tp.target_date ?? Date.now() + 1000 * 60 * 60 * 24 * 60,
+            score_target: tp.score_target,
+            score_sent_programs: [],
+            cleared_programs: [],
+            practice_log: [],
+          });
+          testsCreated++;
+        }
+      }
+    }
+
+    return { success: true, orgsCreated, oppsCreated, programsCreated, testsCreated };
   },
 });

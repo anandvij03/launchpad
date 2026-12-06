@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 
 interface ProgramFundingCardProps {
   programId: Id<"programs">;
@@ -66,13 +67,13 @@ export function ProgramFundingCard({ programId, programDetails }: ProgramFunding
       name: item.name,
       provider: item.provider || "Internal",
       amount: item.amount || "",
-      deadline: item.deadline ? new Date(item.deadline).toISOString().split('T')[0] : "",
+      deadline: toDateInputValue(item.deadline),
       link: item.link || "",
       application_portal: item.application_portal || "",
       status: item.status,
-      applied_at: item.applied_at ? new Date(item.applied_at).toISOString().split('T')[0] : "",
-      decision_date: item.decision_date ? new Date(item.decision_date).toISOString().split('T')[0] : "",
-      follow_up_date: item.follow_up_date ? new Date(item.follow_up_date).toISOString().split('T')[0] : "",
+      applied_at: toDateInputValue(item.applied_at),
+      decision_date: toDateInputValue(item.decision_date),
+      follow_up_date: toDateInputValue(item.follow_up_date),
       follow_up_notes: item.follow_up_notes || "",
       requirements: item.requirements || "",
       notes: item.notes || "",
@@ -95,13 +96,13 @@ export function ProgramFundingCard({ programId, programDetails }: ProgramFunding
       name: formData.name,
       provider: formData.provider,
       amount: formData.amount || undefined,
-      deadline: formData.deadline ? new Date(formData.deadline).getTime() : (editingId ? null : undefined),
+      deadline: fromDateInputValue(formData.deadline) ?? (editingId ? null : undefined),
       link: formData.link || undefined,
       application_portal: formData.application_portal || undefined,
       status: formData.status,
-      applied_at: formData.applied_at ? new Date(formData.applied_at).getTime() : (formData.status === "applied" ? Date.now() : (editingId ? null : undefined)),
-      decision_date: formData.decision_date ? new Date(formData.decision_date).getTime() : (editingId ? null : undefined),
-      follow_up_date: formData.follow_up_date ? new Date(formData.follow_up_date).getTime() : (editingId ? null : undefined),
+      applied_at: fromDateInputValue(formData.applied_at) ?? (formData.status === "applied" ? Date.now() : (editingId ? null : undefined)),
+      decision_date: fromDateInputValue(formData.decision_date) ?? (editingId ? null : undefined),
+      follow_up_date: fromDateInputValue(formData.follow_up_date) ?? (editingId ? null : undefined),
       follow_up_notes: formData.follow_up_notes || (editingId ? null : undefined),
       requirements: formData.requirements || undefined,
       notes: formData.notes || undefined,
@@ -232,18 +233,18 @@ export function ProgramFundingCard({ programId, programDetails }: ProgramFunding
                       )
                     )}
 
-                    {scholarship.link && (
-                      <a href={scholarship.link} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-academia hover:underline">
+                    {toSafeExternalUrl(scholarship.link) && (
+                      <a href={toSafeExternalUrl(scholarship.link)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-academia hover:underline">
                         <LinkIcon className="h-3.5 w-3.5" /> Info
                       </a>
                     )}
-                    {scholarship.application_portal && (
-                      <a href={scholarship.application_portal} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-blue-500 font-medium hover:underline">
+                    {toSafeExternalUrl(scholarship.application_portal) && (
+                      <a href={toSafeExternalUrl(scholarship.application_portal)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-blue-500 font-medium hover:underline">
                         <ExternalLink className="h-3.5 w-3.5" /> Portal
                       </a>
                     )}
-                    {!scholarship.application_portal && programDetails?.portal_url && (
-                      <a href={programDetails.portal_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-blue-500 font-medium hover:underline">
+                    {!scholarship.application_portal && toSafeExternalUrl(programDetails?.portal_url) && (
+                      <a href={toSafeExternalUrl(programDetails?.portal_url)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-blue-500 font-medium hover:underline">
                         <ExternalLink className="h-3.5 w-3.5" /> Program Portal
                       </a>
                     )}
@@ -330,7 +331,7 @@ export function ProgramFundingCard({ programId, programDetails }: ProgramFunding
                   setFormData({ 
                     ...formData, 
                     status: newStatus,
-                    applied_at: newStatus === "applied" && !formData.applied_at ? new Date().toISOString().split("T")[0] : formData.applied_at,
+                    applied_at: newStatus === "applied" && !formData.applied_at ? toDateInputValue(Date.now()) : formData.applied_at,
                   });
                 }}
                 className="flex h-9 w-full rounded-md border border-input bg-secondary/50 px-3 py-1 text-sm shadow-sm transition-colors mt-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

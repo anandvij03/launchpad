@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { GraduationCap, Briefcase, ClipboardCheck, Users } from "lucide-react";
+import { Activity, GraduationCap, Briefcase, ClipboardCheck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TodayDashboard } from "@/components/dashboard/TodayDashboard";
+import { useSubmittedCounts } from "@/lib/useSubmittedCounts";
 
 export default function Home() {
+  const { hasSubmitted, totalCount } = useSubmittedCounts();
+
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
       {/* Top Main Navigation Header */}
@@ -24,6 +27,13 @@ export default function Home() {
 
         {/* Quick Route Shortcuts */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
+          {hasSubmitted && (
+            <Link href="/status">
+              <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 shrink-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 font-semibold">
+                <Activity className="w-3.5 h-3.5" /> Status ({totalCount})
+              </Button>
+            </Link>
+          )}
           <Link href="/academia">
             <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 shrink-0">
               <GraduationCap className="w-3.5 h-3.5 text-academia" /> Academia Track

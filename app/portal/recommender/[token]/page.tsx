@@ -28,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
 
 // ─── Web Calendar URL Helpers ────────────────────────────────────────────────
 function formatCalendarDates(timestamp: number) {
@@ -818,9 +818,9 @@ export default function RecommenderPortalPage() {
                         </div>
                       </div>
 
-                      {doc.file_url ? (
+                      {toSafeExternalUrl(doc.file_url) ? (
                         <a
-                          href={doc.file_url}
+                          href={toSafeExternalUrl(doc.file_url)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="min-h-[34px] px-3.5 py-1.5 rounded-lg border border-border/80 bg-card hover:bg-secondary text-foreground text-xs font-medium transition-colors shrink-0 flex items-center justify-center shadow-xs"

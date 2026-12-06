@@ -15,6 +15,20 @@ const APPLICATION_STATUS = v.union(
   v.literal("not_proceeded"),
 );
 
+const ARCHIVE_TERMINAL_STATUSES = new Set([
+  "rejected",
+  "withdrawn",
+  "ghosted",
+  "declined",
+  "refused",
+  "not_proceeded",
+]);
+
+const TERMINAL_OUTCOME_STATUSES = new Set([
+  "offer_or_accepted",
+  ...ARCHIVE_TERMINAL_STATUSES,
+]);
+
 // ─── List all applications with joined opportunity + org data ──────────
 export const listWithDetails = query({
   args: {},
@@ -77,31 +91,21 @@ export const updateStatus = mutation({
       patch.applied_at = now;
     }
 
-    // Terminal state → set outcome field too
-    if (
-      status === "offer_or_accepted" ||
-      status === "rejected" ||
-      status === "withdrawn" ||
-      status === "ghosted" ||
-      status === "declined" ||
-      status === "refused" ||
-      status === "not_proceeded"
-    ) {
-      patch.outcome = status;
-    }
+    // Set terminal outcome or clear stale outcome when moving back to an active stage
+    patch.outcome = TERMINAL_OUTCOME_STATUSES.has(status) ? status : undefined;
 
     await ctx.db.patch(id, patch);
 
-    // Mirror terminal states to the linked opportunity → archived
-    if (
-      status === "rejected" ||
-      status === "withdrawn" ||
-      status === "ghosted" ||
-      status === "declined" ||
-      status === "refused" ||
-      status === "not_proceeded"
-    ) {
-      await ctx.db.patch(app.opportunity_id, { status: "archived" });
+    // Mirror terminal archive vs active restoration to the linked opportunity
+    const opp = await ctx.db.get(app.opportunity_id);
+    if (opp) {
+      if (ARCHIVE_TERMINAL_STATUSES.has(status)) {
+        if (opp.status !== "archived") {
+          await ctx.db.patch(app.opportunity_id, { status: "archived" });
+        }
+      } else if (opp.status === "archived") {
+        await ctx.db.patch(app.opportunity_id, { status: "active" });
+      }
     }
   },
 });
@@ -118,6 +122,7 @@ export const updateTracking = mutation({
     follow_up_notes: v.optional(v.union(v.string(), v.null())),
     oa_date: v.optional(v.union(v.number(), v.null())),
     portal_url: v.optional(v.union(v.string(), v.null())),
+    status_portal_url: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { id, ...updates }) => {
     const app = await ctx.db.get(id);
@@ -132,17 +137,7 @@ export const updateTracking = mutation({
 
     if (patch.status) {
       const status = patch.status as string;
-      if (
-        status === "offer_or_accepted" ||
-        status === "rejected" ||
-        status === "withdrawn" ||
-        status === "ghosted" ||
-        status === "declined" ||
-        status === "refused" ||
-        status === "not_proceeded"
-      ) {
-        patch.outcome = status;
-      }
+      patch.outcome = TERMINAL_OUTCOME_STATUSES.has(status) ? status : undefined;
       if (
         status !== "preparing_materials" &&
         !patch.applied_at &&
@@ -153,15 +148,15 @@ export const updateTracking = mutation({
         patch.applied_at = now;
         patch.submitted_at = now;
       }
-      if (
-        status === "rejected" ||
-        status === "withdrawn" ||
-        status === "ghosted" ||
-        status === "declined" ||
-        status === "refused" ||
-        status === "not_proceeded"
-      ) {
-        await ctx.db.patch(app.opportunity_id, { status: "archived" });
+      const opp = await ctx.db.get(app.opportunity_id);
+      if (opp) {
+        if (ARCHIVE_TERMINAL_STATUSES.has(status)) {
+          if (opp.status !== "archived") {
+            await ctx.db.patch(app.opportunity_id, { status: "archived" });
+          }
+        } else if (opp.status === "archived") {
+          await ctx.db.patch(app.opportunity_id, { status: "active" });
+        }
       }
     }
 

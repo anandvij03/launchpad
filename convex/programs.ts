@@ -160,6 +160,7 @@ export const update = mutation({
     preference_rank: v.optional(v.number()),
     website: v.optional(v.string()),
     portal_url: v.optional(v.string()),
+    status_portal_url: v.optional(v.union(v.string(), v.null())),
     portal_username: v.optional(v.string()),
     requirements: v.optional(v.object({
       gre_required: v.union(v.literal("yes"), v.literal("no"), v.literal("maybe"), v.literal("optional"), v.boolean()),
@@ -181,6 +182,7 @@ export const update = mutation({
       min_toefl_score: v.optional(v.string()),
       min_ielts_score: v.optional(v.string()),
       lor_count: v.number(),
+      sop_required: v.optional(v.boolean()),
       personal_statement_required: v.boolean(),
       writing_sample_required: v.boolean(),
       foreign_language_required: v.optional(v.boolean()),
@@ -200,9 +202,12 @@ export const update = mutation({
     })),
   },
   handler: async (ctx, { id, ...fields }) => {
-    const patch = Object.fromEntries(
-      Object.entries(fields).filter(([_, val]) => val !== undefined)
-    );
+    const patch: Record<string, any> = {};
+    for (const [key, val] of Object.entries(fields)) {
+      if (val !== undefined) {
+        patch[key] = val === null ? undefined : val;
+      }
+    }
     if (Object.keys(patch).length > 0) {
       await ctx.db.patch(id, patch);
     }
@@ -257,14 +262,104 @@ export const updateRequirements = mutation({
 export const remove = mutation({
   args: { id: v.id("programs") },
   handler: async (ctx, { id }) => {
-    // Delete associated grad application if any
-    const gradApps = await ctx.db.query("grad_applications")
-      .withIndex("by_program", q => q.eq("program_id", id))
+    // 1. Delete associated grad applications and their deadline events
+    const gradApps = await ctx.db
+      .query("grad_applications")
+      .withIndex("by_program", (q) => q.eq("program_id", id))
       .collect();
     for (const app of gradApps) {
+      const appDeadlines = await ctx.db
+        .query("deadline_events")
+        .withIndex("by_entity", (q) =>
+          q.eq("linked_entity_type", "grad_application").eq("linked_entity_id", app._id)
+        )
+        .collect();
+      for (const de of appDeadlines) {
+        await ctx.db.delete(de._id);
+      }
       await ctx.db.delete(app._id);
     }
-    // Delete the program
+
+    // 2. Delete associated essay/SOP drafts
+    const drafts = await ctx.db
+      .query("essay_drafts")
+      .withIndex("by_program", (q) => q.eq("program_id", id))
+      .collect();
+    for (const draft of drafts) {
+      await ctx.db.delete(draft._id);
+    }
+
+    // 3. Delete program-scoped documents (safely respecting shared storage_ids)
+    const progDocs = await ctx.db
+      .query("documents")
+      .withIndex("by_target", (q) => q.eq("target_type", "program").eq("target_id", id))
+      .collect();
+    const deletedStorageCandidates = new Set<string>();
+    for (const doc of progDocs) {
+      if (doc.storage_id) {
+        deletedStorageCandidates.add(doc.storage_id);
+      }
+      await ctx.db.delete(doc._id);
+    }
+    if (deletedStorageCandidates.size > 0) {
+      const remainingDocs = await ctx.db.query("documents").collect();
+      const stillUsedStorage = new Set(
+        remainingDocs.map((d) => d.storage_id).filter(Boolean) as string[]
+      );
+      for (const doc of progDocs) {
+        if (doc.storage_id && !stillUsedStorage.has(doc.storage_id)) {
+          await ctx.storage.delete(doc.storage_id);
+          stillUsedStorage.add(doc.storage_id); // avoid deleting twice if duplicated in progDocs
+        }
+      }
+    }
+
+    // 4. Unlink scholarships and notes rather than destroying user records
+    const linkedScholarships = await ctx.db
+      .query("scholarships")
+      .withIndex("by_program", (q) => q.eq("program_id", id))
+      .collect();
+    for (const sch of linkedScholarships) {
+      await ctx.db.patch(sch._id, { program_id: undefined });
+    }
+
+    const mastersNotes = await ctx.db
+      .query("notes")
+      .withIndex("by_track", (q) => q.eq("track", "masters"))
+      .collect();
+    for (const note of mastersNotes) {
+      if (note.program_id === id) {
+        await ctx.db.patch(note._id, { program_id: undefined });
+      }
+    }
+
+    // 5. Unlink from persons.linked_program_ids and test_preps program arrays
+    const persons = await ctx.db.query("persons").collect();
+    for (const person of persons) {
+      if (person.linked_program_ids?.includes(id)) {
+        await ctx.db.patch(person._id, {
+          linked_program_ids: person.linked_program_ids.filter((pid) => pid !== id),
+        });
+      }
+    }
+
+    const testPreps = await ctx.db.query("test_preps").collect();
+    for (const tp of testPreps) {
+      const hasSent = tp.score_sent_programs?.includes(id);
+      const hasCleared = tp.cleared_programs?.includes(id);
+      if (hasSent || hasCleared) {
+        await ctx.db.patch(tp._id, {
+          score_sent_programs: hasSent
+            ? tp.score_sent_programs!.filter((pid) => pid !== id)
+            : tp.score_sent_programs,
+          cleared_programs: hasCleared
+            ? tp.cleared_programs!.filter((pid) => pid !== id)
+            : tp.cleared_programs,
+        });
+      }
+    }
+
+    // 6. Delete the program itself
     await ctx.db.delete(id);
   },
 });
@@ -408,8 +503,11 @@ export const getSalientExportData = query({
             min_gate_score: p.requirements?.min_gate_score || null,
             additional_exams: p.requirements?.additional_exams || [],
             lor_count: p.requirements?.lor_count ?? 0,
+            sop_required: p.requirements?.sop_required ?? Boolean(p.requirements?.writing_sample_required),
             personal_statement_required: Boolean(p.requirements?.personal_statement_required),
-            writing_sample_required: Boolean(p.requirements?.writing_sample_required),
+            writing_sample_required: p.requirements?.sop_required !== undefined
+              ? Boolean(p.requirements?.writing_sample_required)
+              : false,
             foreign_language_required: Boolean(p.requirements?.foreign_language_required),
           },
           requirements_checklist: checklist,

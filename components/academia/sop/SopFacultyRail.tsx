@@ -5,6 +5,7 @@ import { useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { GraduationCap, ExternalLink, Plus, Sparkles, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toSafeExternalUrl } from "@/lib/utils";
 
 interface FacultyMember {
   _id: string;
@@ -108,9 +109,9 @@ export function SopFacultyRail({
                       <p className="text-[11px] text-muted-foreground mt-0.5">{prof.title}</p>
                     )}
                   </div>
-                  {prof.profile_url && (
+                  {toSafeExternalUrl(prof.profile_url) && (
                     <a
-                      href={prof.profile_url}
+                      href={toSafeExternalUrl(prof.profile_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-muted-foreground hover:text-academia p-1"

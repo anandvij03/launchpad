@@ -11,6 +11,34 @@ export default function ProgramComparisonPage() {
   const router = useRouter();
   const programs = useQuery(api.programs.listWithOrg);
 
+  const renderExamRequirementCell = (
+    req: string | boolean | undefined,
+    minScoreLabel?: string
+  ) => {
+    const isYes = req === "yes" || req === true;
+    const isOpt = req === "maybe" || req === "optional";
+
+    if (isYes) {
+      return (
+        <div className="flex flex-col items-center gap-1">
+          <Check className="h-4 w-4 text-green-500 mx-auto" />
+          {minScoreLabel && (
+            <span className="text-[10px] text-muted-foreground">{minScoreLabel}</span>
+          )}
+        </div>
+      );
+    }
+    if (isOpt) {
+      return (
+        <div className="flex flex-col items-center gap-1">
+          <HelpCircle className="h-4 w-4 text-yellow-500 mx-auto" />
+          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
+        </div>
+      );
+    }
+    return <X className="h-4 w-4 text-red-500 mx-auto" />;
+  };
+
   if (programs === undefined) return <div className="p-8">Loading comparison matrix...</div>;
   if (programs.length === 0) return <div className="p-8">No programs added yet to compare.</div>;
 
@@ -203,28 +231,13 @@ export default function ProgramComparisonPage() {
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">GRE Required</td>
                 {programs.map(prog => {
-                  const req = prog.requirements?.gre_required;
-                  const isYes = req === "yes" || req === true;
-                  const isOpt = req === "maybe" || req === "optional";
                   const minScores = [
                     prog.requirements?.min_gre_verbal ? `V: ${prog.requirements.min_gre_verbal}` : null,
                     prog.requirements?.min_gre_quant ? `Q: ${prog.requirements.min_gre_quant}` : null,
                   ].filter(Boolean).join(", ");
                   return (
                     <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                      {isYes ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <Check className="h-4 w-4 text-red-400 mx-auto" />
-                          {minScores && <span className="text-[10px] text-muted-foreground">{minScores}</span>}
-                        </div>
-                      ) : isOpt ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
-                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
-                        </div>
-                      ) : (
-                        <X className="h-4 w-4 text-green-400 mx-auto" />
-                      )}
+                      {renderExamRequirementCell(prog.requirements?.gre_required, minScores || undefined)}
                     </td>
                   );
                 })}
@@ -232,80 +245,29 @@ export default function ProgramComparisonPage() {
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">TOEFL / IELTS Required</td>
                 {programs.map(prog => {
-                  const req = prog.requirements?.toefl_required;
-                  const isYes = req === "yes" || req === true;
-                  const isOpt = req === "maybe" || req === "optional";
                   const minScore = prog.requirements?.min_toefl_score || prog.requirements?.min_ielts_score;
                   return (
                     <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                      {isYes ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <Check className="h-4 w-4 text-red-400 mx-auto" />
-                          {minScore && <span className="text-[10px] text-muted-foreground">{minScore}</span>}
-                        </div>
-                      ) : isOpt ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
-                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
-                        </div>
-                      ) : (
-                        <X className="h-4 w-4 text-green-400 mx-auto" />
-                      )}
+                      {renderExamRequirementCell(prog.requirements?.toefl_required, minScore)}
                     </td>
                   );
                 })}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">GMAT Required</td>
-                {programs.map(prog => {
-                  const req = prog.requirements?.gmat_required;
-                  const isYes = req === "yes" || req === true;
-                  const isOpt = req === "maybe" || req === "optional";
-                  const minScore = prog.requirements?.min_gmat_score;
-                  return (
-                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                      {isYes ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <Check className="h-4 w-4 text-red-400 mx-auto" />
-                          {minScore && <span className="text-[10px] text-muted-foreground">{minScore}</span>}
-                        </div>
-                      ) : isOpt ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
-                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
-                        </div>
-                      ) : (
-                        <X className="h-4 w-4 text-green-400 mx-auto" />
-                      )}
-                    </td>
-                  );
-                })}
+                {programs.map(prog => (
+                  <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                    {renderExamRequirementCell(prog.requirements?.gmat_required, prog.requirements?.min_gmat_score)}
+                  </td>
+                ))}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">GATE Required</td>
-                {programs.map(prog => {
-                  const req = prog.requirements?.gate_required;
-                  const isYes = req === "yes" || req === true;
-                  const isOpt = req === "maybe" || req === "optional";
-                  const minScore = prog.requirements?.min_gate_score;
-                  return (
-                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                      {isYes ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <Check className="h-4 w-4 text-red-400 mx-auto" />
-                          {minScore && <span className="text-[10px] text-muted-foreground">{minScore}</span>}
-                        </div>
-                      ) : isOpt ? (
-                        <div className="flex flex-col items-center gap-1">
-                          <HelpCircle className="h-4 w-4 text-yellow-400 mx-auto" />
-                          <span className="text-[10px] text-yellow-500 font-medium">Optional</span>
-                        </div>
-                      ) : (
-                        <X className="h-4 w-4 text-green-400 mx-auto" />
-                      )}
-                    </td>
-                  );
-                })}
+                {programs.map(prog => (
+                  <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                    {renderExamRequirementCell(prog.requirements?.gate_required, prog.requirements?.min_gate_score)}
+                  </td>
+                ))}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">Additional Exams</td>
@@ -341,28 +303,36 @@ export default function ProgramComparisonPage() {
                 ))}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
-                <td className="px-6 py-4 font-medium border-r border-border/50">SOP Required</td>
-                {programs.map(prog => (
-                  <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                    <Check className="h-4 w-4 text-primary mx-auto" />
-                  </td>
-                ))}
-              </tr>
-              <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">Personal Statement</td>
                 {programs.map(prog => (
                   <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                    {prog.requirements?.personal_statement_required ? <Check className="h-4 w-4 text-primary mx-auto" /> : <Minus className="h-4 w-4 text-muted-foreground mx-auto" />}
+                    {prog.requirements?.personal_statement_required ? <Check className="h-4 w-4 text-green-500 mx-auto" /> : <Minus className="h-4 w-4 text-muted-foreground mx-auto" />}
                   </td>
                 ))}
               </tr>
               <tr className="hover:bg-secondary/20 transition-colors">
                 <td className="px-6 py-4 font-medium border-r border-border/50">Statement of Purpose</td>
-                {programs.map(prog => (
-                  <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                    {prog.requirements?.writing_sample_required ? <Check className="h-4 w-4 text-primary mx-auto" /> : <Minus className="h-4 w-4 text-muted-foreground mx-auto" />}
-                  </td>
-                ))}
+                {programs.map(prog => {
+                  const hasSop = prog.requirements?.sop_required ?? prog.requirements?.writing_sample_required;
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                      {hasSop ? <Check className="h-4 w-4 text-green-500 mx-auto" /> : <Minus className="h-4 w-4 text-muted-foreground mx-auto" />}
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr className="hover:bg-secondary/20 transition-colors">
+                <td className="px-6 py-4 font-medium border-r border-border/50">Writing Sample</td>
+                {programs.map(prog => {
+                  const hasWritingSample = prog.requirements?.sop_required !== undefined
+                    ? prog.requirements?.writing_sample_required
+                    : false;
+                  return (
+                    <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
+                      {hasWritingSample ? <Check className="h-4 w-4 text-green-500 mx-auto" /> : <Minus className="h-4 w-4 text-muted-foreground mx-auto" />}
+                    </td>
+                  );
+                })}
               </tr>
 
               {/* Links & Action */}

@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField, Select } from "@/components/ui/form";
 import { Dialog } from "@/components/ui/dialog";
 import { Plus, Loader2, Camera, Upload } from "lucide-react";
+import { toDateInputValue, fromDateInputValue } from "@/lib/utils";
 
 interface AddOpportunityDialogProps {
   open: boolean;
@@ -125,9 +126,7 @@ export function AddOpportunityDialog({
         >[0]["organization_id"],
         type: form.type,
         source: form.source,
-        application_deadline: form.application_deadline
-          ? new Date(form.application_deadline).getTime()
-          : undefined,
+        application_deadline: fromDateInputValue(form.application_deadline) ?? undefined,
         website: form.website.trim() || undefined,
         jd_text: form.jd_text.trim(),
         ingestion_method: ingestionMode === "vision" ? "screenshot_vision_api" : "manual_paste",
@@ -165,7 +164,7 @@ export function AddOpportunityDialog({
         type: extracted.type || f.type,
         source: extracted.source || f.source,
         application_deadline: extracted.application_deadline 
-          ? new Date(extracted.application_deadline).toISOString().split('T')[0]
+          ? toDateInputValue(extracted.application_deadline)
           : f.application_deadline,
         jd_text: extracted.jd_text || f.jd_text,
       }));

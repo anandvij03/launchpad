@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { Users, Link as LinkIcon, Plus, Trash2, ExternalLink, Star } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, toSafeExternalUrl } from "@/lib/utils";
 
 interface LinkedContactsCardProps {
   targetId: Id<"programs"> | Id<"opportunities">;
@@ -354,16 +354,16 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
                       >
                         <Star className="h-4 w-4" fill={contact.is_starred ? "currentColor" : "none"} />
                       </button>
-                      {contact.linkedin_url && (
-                        <a href={contact.linkedin_url} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline text-xs">
+                      {toSafeExternalUrl(contact.linkedin_url) && (
+                        <a href={toSafeExternalUrl(contact.linkedin_url)} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline text-xs">
                           LinkedIn
                         </a>
                       )}
-                      {contact.profile_url && (
+                      {toSafeExternalUrl(contact.profile_url) && (
                         <a 
-                          href={contact.profile_url} 
+                          href={toSafeExternalUrl(contact.profile_url)} 
                           target="_blank" 
-                          rel="noreferrer" 
+                          rel="noopener noreferrer" 
                           className="inline-flex items-center justify-center whitespace-nowrap rounded text-xs font-medium transition-colors bg-green-500/15 text-green-700 hover:bg-green-500/25 dark:text-green-400 dark:hover:bg-green-500/30 px-2 py-0.5" 
                           title="Profile Website"
                         >

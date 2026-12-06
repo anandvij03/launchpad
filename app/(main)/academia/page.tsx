@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AcademiaKanbanBoard } from "@/components/academia/AcademiaKanbanBoard";
+import { AcademiaHeaderNav } from "@/components/academia/AcademiaHeaderNav";
 
 export default function AcademiaPipelinePage() {
   const router = useRouter();
@@ -13,7 +14,7 @@ export default function AcademiaPipelinePage() {
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
-      <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
+      <header className="flex-none border-b border-border/50 bg-card px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.push('/academia/shortlist')} className="h-8 w-8">
             <ArrowLeft className="h-4 w-4" />
@@ -23,20 +24,7 @@ export default function AcademiaPipelinePage() {
             <p className="text-sm text-muted-foreground">Track your ongoing master's and PhD applications</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={() => router.push('/academia/tests')}>
-            Tests & Exams
-          </Button>
-          <Button variant="outline" onClick={() => router.push('/academia/scholarships')}>
-            Scholarships
-          </Button>
-          <Button variant="outline" onClick={() => router.push('/academia/recommenders')}>
-            Recommenders
-          </Button>
-          <Button variant="outline" onClick={() => router.push('/academia/shortlist')}>
-            Program Shortlist
-          </Button>
-        </div>
+        <AcademiaHeaderNav />
       </header>
 
       <main className="flex-1 overflow-y-auto overflow-x-hidden p-6">

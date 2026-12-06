@@ -32,7 +32,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 
 // ─── Pipeline Column Definitions ─────────────────────────────────────────────
 export const ACTIVE_FUNNEL_COLUMNS = [
@@ -301,11 +301,11 @@ function ApplicationCard({
         </select>
 
         <div className="flex items-center gap-1">
-          {app.portal_url && (
+          {toSafeExternalUrl(app.portal_url) && (
             <a 
-              href={app.portal_url} 
+              href={toSafeExternalUrl(app.portal_url)} 
               target="_blank" 
-              rel="noreferrer" 
+              rel="noopener noreferrer" 
               onClick={(e) => e.stopPropagation()} 
               className="text-[10px] font-medium text-blue-500 hover:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 px-1.5 py-0.5 rounded transition-colors flex items-center gap-0.5"
               title="Open applicant portal"
@@ -634,9 +634,7 @@ function BranchOutcomeModal({
       }
 
       setDecisionDate(
-        app.decision_date 
-          ? new Date(app.decision_date).toISOString().split("T")[0] 
-          : new Date().toISOString().split("T")[0]
+        toDateInputValue(app.decision_date || Date.now())
       );
       setOutcomeNotes(app.follow_up_notes || "");
     }
@@ -648,7 +646,7 @@ function BranchOutcomeModal({
     const finalStatus = selectedBranch === "selected" ? "offer_or_accepted" : notSelectedType;
     await onSaveOutcome(app._id, {
       status: finalStatus,
-      decision_date: decisionDate ? new Date(decisionDate).getTime() : undefined,
+      decision_date: fromDateInputValue(decisionDate) ?? undefined,
       follow_up_notes: outcomeNotes || undefined,
     });
     onClose();
@@ -907,11 +905,11 @@ export function KanbanBoard() {
     setEditingApp(app);
     setEditForm({
       status: app.status,
-      applied_at: (app.applied_at || app.submitted_at) ? new Date(app.applied_at || app.submitted_at).toISOString().split('T')[0] : "",
-      oa_date: app.oa_date ? new Date(app.oa_date).toISOString().split('T')[0] : "",
-      follow_up_date: app.follow_up_date ? new Date(app.follow_up_date).toISOString().split('T')[0] : "",
+      applied_at: toDateInputValue(app.applied_at || app.submitted_at),
+      oa_date: toDateInputValue(app.oa_date),
+      follow_up_date: toDateInputValue(app.follow_up_date),
       follow_up_notes: app.follow_up_notes || "",
-      decision_date: app.decision_date ? new Date(app.decision_date).toISOString().split('T')[0] : "",
+      decision_date: toDateInputValue(app.decision_date),
       portal_url: app.portal_url || app.opportunity?.website || "",
     });
     setIsDialogOpen(true);
@@ -927,11 +925,11 @@ export function KanbanBoard() {
 
     await updateTracking({
       id: editingApp._id,
-      applied_at: editForm.applied_at ? new Date(editForm.applied_at).getTime() : undefined,
-      oa_date: editForm.oa_date ? new Date(editForm.oa_date).getTime() : undefined,
-      follow_up_date: editForm.follow_up_date ? new Date(editForm.follow_up_date).getTime() : undefined,
+      applied_at: fromDateInputValue(editForm.applied_at) ?? undefined,
+      oa_date: fromDateInputValue(editForm.oa_date) ?? undefined,
+      follow_up_date: fromDateInputValue(editForm.follow_up_date) ?? undefined,
       follow_up_notes: editForm.follow_up_notes || undefined,
-      decision_date: editForm.decision_date ? new Date(editForm.decision_date).getTime() : undefined,
+      decision_date: fromDateInputValue(editForm.decision_date) ?? undefined,
       portal_url: editForm.portal_url || undefined,
     });
 

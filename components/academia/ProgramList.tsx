@@ -10,7 +10,7 @@ import { ExternalLink, Search, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-re
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
 
 type SortField = "program" | "degree" | "deadline" | "tier" | "funding" | "preference";
 
@@ -138,8 +138,8 @@ export function ProgramList() {
                       <div className="text-xs font-medium text-foreground mt-0.5">{prog.program_name}</div>
                     )}
                     <div className="text-xs text-muted-foreground mt-0.5">{prog.department}</div>
-                    {prog.website && (
-                      <a href={prog.website} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 text-[10px] text-academia hover:underline mt-1">
+                    {toSafeExternalUrl(prog.website) && (
+                      <a href={toSafeExternalUrl(prog.website)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 text-[10px] text-academia hover:underline mt-1">
                         <ExternalLink className="h-3 w-3" /> Website
                       </a>
                     )}

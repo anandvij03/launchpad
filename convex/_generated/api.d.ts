@@ -11,6 +11,7 @@
 import type * as academia from "../academia.js";
 import type * as ai from "../ai.js";
 import type * as applications from "../applications.js";
+import type * as authHelpers from "../authHelpers.js";
 import type * as crons from "../crons.js";
 import type * as data_import from "../data_import.js";
 import type * as deadline_events from "../deadline_events.js";
@@ -29,6 +30,7 @@ import type * as seed from "../seed.js";
 import type * as sopDrafts from "../sopDrafts.js";
 import type * as systemMap from "../systemMap.js";
 import type * as testPreps from "../testPreps.js";
+import type * as workspaces from "../workspaces.js";
 
 import type {
   ApiFromModules,
@@ -40,6 +42,7 @@ declare const fullApi: ApiFromModules<{
   academia: typeof academia;
   ai: typeof ai;
   applications: typeof applications;
+  authHelpers: typeof authHelpers;
   crons: typeof crons;
   data_import: typeof data_import;
   deadline_events: typeof deadline_events;
@@ -58,6 +61,7 @@ declare const fullApi: ApiFromModules<{
   sopDrafts: typeof sopDrafts;
   systemMap: typeof systemMap;
   testPreps: typeof testPreps;
+  workspaces: typeof workspaces;
 }>;
 
 /**

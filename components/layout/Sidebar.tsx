@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import {
   Calendar,
@@ -14,12 +16,16 @@ import {
   Settings,
   Menu,
   X,
-  Database
+  Database,
+  Layers,
+  Eye,
+  Pencil
 } from "lucide-react";
 
 export function Sidebar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { workspaces, activeWorkspace, activeWorkspaceId, setActiveWorkspaceId, role } = useWorkspace();
 
   const nav = [
     { name: "Today", href: "/", icon: Calendar, color: "text-primary" },
@@ -47,6 +53,48 @@ export function Sidebar() {
           <X className="h-5 w-5" />
         </button>
       </div>
+
+      {/* Workspace Switcher */}
+      {activeWorkspace && (
+        <div className="px-4 py-3 border-b border-border/50 bg-secondary/15 space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Layers className="h-3 w-3" /> Workspace
+            </span>
+            {role === "viewer" ? (
+              <span className="inline-flex items-center gap-0.5 text-blue-400">
+                <Eye className="h-2.5 w-2.5" /> Read-Only
+              </span>
+            ) : role === "editor" ? (
+              <span className="inline-flex items-center gap-0.5 text-emerald-400">
+                <Pencil className="h-2.5 w-2.5" /> Editor
+              </span>
+            ) : null}
+          </div>
+          {workspaces.length > 1 ? (
+            <select
+              value={activeWorkspaceId ? String(activeWorkspaceId) : ""}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setActiveWorkspaceId(e.target.value as Id<"workspaces">);
+                }
+              }}
+              className="w-full h-8 rounded-md border border-border/60 bg-background px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring truncate"
+              title="Switch active workspace"
+            >
+              {workspaces.map((ws) => (
+                <option key={ws._id} value={ws._id}>
+                  {ws.name} {ws.isPersonal ? "(Mine)" : `(${ws.role === "editor" ? "Editor" : "View-Only"})`}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="text-xs font-medium text-foreground truncate" title={activeWorkspace.name}>
+              {activeWorkspace.name}
+            </div>
+          )}
+        </div>
+      )}
       <nav className="p-4 flex-1 flex flex-col gap-2 overflow-y-auto">
         {nav.map((item) => {
           const isActive = pathname.startsWith(item.href) && (item.href !== "/" || pathname === "/");

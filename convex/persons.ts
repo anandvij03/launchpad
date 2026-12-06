@@ -1,6 +1,24 @@
-import { query, mutation, internalMutation } from "./_generated/server";
+import { query, mutation, internalMutation, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
+
+async function syncProgramAdvisorId(
+  ctx: MutationCtx,
+  programId: Id<"programs">,
+  personId: Id<"persons">,
+  include: boolean
+) {
+  const prog = await ctx.db.get(programId);
+  if (!prog) return;
+  const current = prog.advisor_ids || [];
+  if (include && !current.includes(personId)) {
+    await ctx.db.patch(programId, { advisor_ids: [...current, personId] });
+  } else if (!include && current.includes(personId)) {
+    await ctx.db.patch(programId, {
+      advisor_ids: current.filter((aid) => aid !== personId),
+    });
+  }
+}
 
 export const listWithOrg = query({
   args: {},
@@ -43,7 +61,13 @@ export const create = mutation({
     is_starred: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    return await ctx.db.insert("persons", args);
+    const personId = await ctx.db.insert("persons", args);
+    if (args.role === "professor_pi" && args.linked_program_ids?.length) {
+      for (const programId of args.linked_program_ids) {
+        await syncProgramAdvisorId(ctx, programId, personId, true);
+      }
+    }
+    return personId;
   },
 });
 
@@ -55,12 +79,16 @@ export const triggerFollowUpReminders = internalMutation({
 
     for (const person of persons) {
       if (person.follow_up_at && person.follow_up_at <= now) {
+        const isAcademiaContact =
+          person.role === "professor_pi" ||
+          person.role === "recommender" ||
+          (person.linked_program_ids && person.linked_program_ids.length > 0);
         await ctx.db.insert("deadline_events", {
           linked_entity_type: "person",
           linked_entity_id: person._id,
           date: now,
           label: `Follow up with ${person.name}`,
-          track: "industry", // Can be refined to check linked_program_ids
+          track: isAcademiaContact ? "academia" : "industry",
         });
         
         // Unset follow_up_at
@@ -103,7 +131,15 @@ export const update = mutation({
   },
   handler: async (ctx, args) => {
     const { id, ...patch } = args;
+    const existing = await ctx.db.get(id);
     await ctx.db.patch(id, patch);
+
+    if (existing && args.role && args.role !== existing.role && existing.linked_program_ids?.length) {
+      const shouldBeAdvisor = args.role === "professor_pi";
+      for (const programId of existing.linked_program_ids) {
+        await syncProgramAdvisorId(ctx, programId, id, shouldBeAdvisor);
+      }
+    }
   },
 });
 
@@ -119,9 +155,13 @@ export const linkToTarget = mutation({
     if (!person) throw new Error("Person not found");
 
     if (targetType === "program") {
+      const programId = targetId as Id<"programs">;
       const current = person.linked_program_ids || [];
-      if (!current.includes(targetId as Id<"programs">)) {
-        await ctx.db.patch(id, { linked_program_ids: [...current, targetId as Id<"programs">] });
+      if (!current.includes(programId)) {
+        await ctx.db.patch(id, { linked_program_ids: [...current, programId] });
+      }
+      if (person.role === "professor_pi") {
+        await syncProgramAdvisorId(ctx, programId, id, true);
       }
     } else {
       const current = person.linked_opportunity_ids || [];
@@ -144,9 +184,11 @@ export const unlinkFromTarget = mutation({
     if (!person) throw new Error("Person not found");
 
     if (targetType === "program") {
+      const programId = targetId as Id<"programs">;
       const current = person.linked_program_ids || [];
-      const updated = current.filter(pid => pid !== targetId);
+      const updated = current.filter(pid => pid !== programId);
       await ctx.db.patch(id, { linked_program_ids: updated });
+      await syncProgramAdvisorId(ctx, programId, id, false);
     } else {
       const current = person.linked_opportunity_ids || [];
       const updated = current.filter(oid => oid !== targetId);

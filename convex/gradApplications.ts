@@ -87,9 +87,92 @@ export const updateStatus = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.id, {
-      status: args.status,
-    });
+    const existing = await ctx.db.get(args.id);
+    if (!existing) throw new Error("Grad application not found");
+
+    const patch: Record<string, any> = { status: args.status };
+    const isSubmittedOrLater =
+      args.status === "submitted" ||
+      args.status === "interview_additional_requested" ||
+      args.status === "decision_received";
+
+    if (isSubmittedOrLater && !existing.submitted_at) {
+      patch.submitted_at = Date.now();
+    }
+
+    await ctx.db.patch(args.id, patch);
+
+    // Keep linked program status in sync for system map & shortlist views
+    const program = await ctx.db.get(existing.program_id);
+    if (program && program.status !== "dropped") {
+      const mappedProgStatus =
+        args.status === "application_started" ? "sop_drafting" : args.status;
+      await ctx.db.patch(program._id, { status: mappedProgStatus });
+    }
+  },
+});
+
+export const updatePostSubmission = mutation({
+  args: {
+    id: v.id("grad_applications"),
+    status: v.optional(
+      v.union(
+        v.literal("shortlisted"),
+        v.literal("requirements_mapped"),
+        v.literal("application_started"),
+        v.literal("materials_complete"),
+        v.literal("submitted"),
+        v.literal("interview_additional_requested"),
+        v.literal("decision_received")
+      )
+    ),
+    submitted_at: v.optional(v.union(v.number(), v.null())),
+    decision_at: v.optional(v.union(v.number(), v.null())),
+    outcome: v.optional(
+      v.union(
+        v.literal("admit_funded"),
+        v.literal("admit_unfunded"),
+        v.literal("waitlist"),
+        v.literal("reject"),
+        v.null()
+      )
+    ),
+    funding_offer_notes: v.optional(v.union(v.string(), v.null())),
+    status_portal_url: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, { id, ...updates }) => {
+    const existing = await ctx.db.get(id);
+    if (!existing) throw new Error("Grad application not found");
+
+    const patch: Record<string, any> = {};
+    for (const [key, value] of Object.entries(updates)) {
+      if (value !== undefined) {
+        patch[key] = value === null ? undefined : value;
+      }
+    }
+
+    const nextStatus = patch.status ?? existing.status;
+    const isSubmittedOrLater =
+      nextStatus === "submitted" ||
+      nextStatus === "interview_additional_requested" ||
+      nextStatus === "decision_received";
+
+    if (isSubmittedOrLater && !patch.submitted_at && !existing.submitted_at) {
+      patch.submitted_at = Date.now();
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await ctx.db.patch(id, patch);
+    }
+
+    if (patch.status) {
+      const program = await ctx.db.get(existing.program_id);
+      if (program && program.status !== "dropped") {
+        const mappedProgStatus =
+          patch.status === "application_started" ? "sop_drafting" : patch.status;
+        await ctx.db.patch(program._id, { status: mappedProgStatus });
+      }
+    }
   },
 });
 
@@ -115,6 +198,17 @@ export const update = mutation({
         v.literal("submitted")
       ),
       reminder_at: v.optional(v.number()),
+      letter_focus_points: v.optional(v.string()),
+      submission_channel: v.optional(
+        v.union(
+          v.literal("email_invitation"),
+          v.literal("portal_link"),
+          v.literal("postal_or_other")
+        )
+      ),
+      submitted_at: v.optional(v.number()),
+      added_to_portal_at: v.optional(v.number()),
+      recommender_note: v.optional(v.string()),
     }))),
   },
   handler: async (ctx, args) => {

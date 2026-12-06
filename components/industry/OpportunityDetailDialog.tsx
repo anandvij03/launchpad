@@ -3,7 +3,7 @@
 import { Dialog } from "@/components/ui/dialog";
 import { DocumentManager } from "@/components/documents/DocumentManager";
 import { Building, Calendar, FileText } from "lucide-react";
-import { formatDate } from "@/lib/utils";
+import { formatDate, toSafeExternalUrl } from "@/lib/utils";
 
 interface OpportunityDetailDialogProps {
   app: any; // Ideally typed from API
@@ -53,13 +53,13 @@ export function OpportunityDetailDialog({ app, open, onClose }: OpportunityDetai
                 <span className="text-cyan-500 font-medium">Follow-up: {formatDate(app.follow_up_date)}</span>
               </>
             )}
-            {(app.portal_url || app.opportunity.website) && (
+            {toSafeExternalUrl(app.portal_url || app.opportunity.website) && (
               <>
                 <span className="opacity-50">•</span>
                 <a 
-                  href={app.portal_url || app.opportunity.website} 
+                  href={toSafeExternalUrl(app.portal_url || app.opportunity.website)} 
                   target="_blank" 
-                  rel="noreferrer" 
+                  rel="noopener noreferrer" 
                   className="text-blue-500 hover:underline font-medium"
                 >
                   Candidate Portal

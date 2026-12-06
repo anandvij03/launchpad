@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FileText, Plus, Trash2, ExternalLink } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { toSafeExternalUrl } from "@/lib/utils";
 
 export function MasterDocumentsCard() {
   const docs = useQuery(api.documents.listByTarget, { target_type: "master_template" });
@@ -56,9 +57,11 @@ export function MasterDocumentsCard() {
                   <p className="text-xs text-muted-foreground mt-0.5">v{doc.version}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <a href={doc.file_url} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground">
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
+                  {toSafeExternalUrl(doc.file_url) && (
+                    <a href={toSafeExternalUrl(doc.file_url)} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground">
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  )}
                   <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-red-500 hover:text-red-600 hover:bg-red-500/10" onClick={() => deleteDocument({ id: doc._id })}>
                     <Trash2 className="h-4 w-4" />
                   </Button>

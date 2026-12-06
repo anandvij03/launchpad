@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileText, Link as LinkIcon, Upload, Trash2 } from "lucide-react";
+import { toSafeExternalUrl } from "@/lib/utils";
 
 export function DocumentManager({ targetType, targetId }: { targetType: "opportunity" | "program" | "master_template", targetId?: string }) {
   const documents = useQuery(api.documents.listByTarget, { target_type: targetType, target_id: targetId });
@@ -132,9 +133,15 @@ export function DocumentManager({ targetType, targetId }: { targetType: "opportu
                   {doc.storage_id ? <FileText className="h-4 w-4" /> : <LinkIcon className="h-4 w-4" />}
                 </div>
                 <div>
-                  <a href={doc.file_url} target="_blank" rel="noreferrer" className="text-sm font-medium hover:underline text-primary">
-                    {doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
-                  </a>
+                  {toSafeExternalUrl(doc.file_url) ? (
+                    <a href={toSafeExternalUrl(doc.file_url)} target="_blank" rel="noopener noreferrer" className="text-sm font-medium hover:underline text-primary">
+                      {doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
+                    </a>
+                  ) : (
+                    <span className="text-sm font-medium text-muted-foreground">
+                      {doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
+                    </span>
+                  )}
                   {doc.diff_summary && (
                     <p className="text-xs text-muted-foreground mt-0.5">{doc.diff_summary}</p>
                   )}

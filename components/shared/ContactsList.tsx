@@ -3,7 +3,7 @@
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Mail, Linkedin, User, Building, Edit2, Search, Filter, ExternalLink, Star, Trash2, UserMinus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, toSafeExternalUrl } from "@/lib/utils";
 import { EditContactDialog } from "./EditContactDialog";
 import { useState, useMemo } from "react";
 import { Input } from "@/components/ui/input";
@@ -49,7 +49,7 @@ export function ContactsList() {
     });
 
     return filtered;
-  }, [persons, searchQuery, instituteFilter]);
+  }, [persons, searchQuery, instituteFilter, showStarredOnly]);
 
   if (persons === undefined) {
     return <div className="text-sm text-muted-foreground p-4">Loading contacts...</div>;
@@ -164,13 +164,13 @@ export function ContactsList() {
                   <Mail className="h-4 w-4" />
                 </a>
               )}
-              {person.linkedin_url && (
-                <a href={person.linkedin_url} onClick={e => e.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-[#0a66c2] transition-colors p-1">
+              {toSafeExternalUrl(person.linkedin_url) && (
+                <a href={toSafeExternalUrl(person.linkedin_url)} onClick={e => e.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-[#0a66c2] transition-colors p-1">
                   <Linkedin className="h-4 w-4" />
                 </a>
               )}
-              {person.profile_url && (
-                <a href={person.profile_url} onClick={e => e.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors p-1" title="Profile">
+              {toSafeExternalUrl(person.profile_url) && (
+                <a href={toSafeExternalUrl(person.profile_url)} onClick={e => e.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors p-1" title="Profile">
                   <ExternalLink className="h-4 w-4" />
                 </a>
               )}

@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 
 const PRESET_TESTS = ["GRE", "TOEFL", "IELTS", "GMAT", "GATE"];
 
@@ -504,16 +504,16 @@ export default function TestsHub() {
       title: test.title || "",
       category: test.category || "",
       status: test.status || "planned",
-      target_date: test.target_date ? new Date(test.target_date).toISOString().slice(0, 10) : "",
+      target_date: toDateInputValue(test.target_date),
       score_target: test.score_target || "",
-      registration_date: test.registration_date ? new Date(test.registration_date).toISOString().slice(0, 10) : "",
-      registration_deadline: test.registration_deadline ? new Date(test.registration_deadline).toISOString().slice(0, 10) : "",
+      registration_date: toDateInputValue(test.registration_date),
+      registration_deadline: toDateInputValue(test.registration_deadline),
       registration_number: test.registration_number || "",
       test_center: test.test_center || "",
       portal_url: test.portal_url || "",
       actual_score: test.actual_score || "",
       score_breakdown: test.score_breakdown || "",
-      score_valid_until: test.score_valid_until ? new Date(test.score_valid_until).toISOString().slice(0, 10) : "",
+      score_valid_until: toDateInputValue(test.score_valid_until),
       notes: test.notes || "",
     });
     setIsTestDialogOpen(true);
@@ -533,16 +533,16 @@ export default function TestsHub() {
       title: testForm.title || undefined,
       category: (testForm.category || undefined) as any,
       status: (testForm.status || "planned") as any,
-      target_date: testForm.target_date ? new Date(testForm.target_date).getTime() : Date.now(),
+      target_date: fromDateInputValue(testForm.target_date) ?? Date.now(),
       score_target: testForm.score_target,
-      registration_date: testForm.registration_date ? new Date(testForm.registration_date).getTime() : undefined,
-      registration_deadline: testForm.registration_deadline ? new Date(testForm.registration_deadline).getTime() : undefined,
+      registration_date: fromDateInputValue(testForm.registration_date) ?? undefined,
+      registration_deadline: fromDateInputValue(testForm.registration_deadline) ?? undefined,
       registration_number: testForm.registration_number || undefined,
       test_center: testForm.test_center || undefined,
       portal_url: testForm.portal_url || undefined,
       actual_score: testForm.actual_score || undefined,
       score_breakdown: testForm.score_breakdown || undefined,
-      score_valid_until: testForm.score_valid_until ? new Date(testForm.score_valid_until).getTime() : undefined,
+      score_valid_until: fromDateInputValue(testForm.score_valid_until) ?? undefined,
       notes: testForm.notes || undefined,
     };
 
@@ -572,7 +572,7 @@ export default function TestsHub() {
     setActiveTestForPractice(testId);
     setSectionalHelper({ s1: "", s2: "", s3: "", s4: "" });
     setPracticeForm({
-      date: new Date().toISOString().slice(0, 10),
+      date: toDateInputValue(Date.now()),
       score: "",
       verbal: "",
       quant: "",
@@ -664,7 +664,7 @@ export default function TestsHub() {
     
     await addPracticeEntry({
       testPrepId: activeTestForPractice,
-      date: new Date(practiceForm.date).getTime(),
+      date: fromDateInputValue(practiceForm.date) ?? Date.now(),
       score: practiceForm.score,
       verbal: practiceForm.verbal || undefined,
       quant: practiceForm.quant || undefined,
@@ -948,8 +948,8 @@ export default function TestsHub() {
                     </div>
                   )}
 
-                  {test.portal_url && (
-                    <a href={test.portal_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-blue-500 hover:underline">
+                  {toSafeExternalUrl(test.portal_url) && (
+                    <a href={toSafeExternalUrl(test.portal_url)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-blue-500 hover:underline">
                       <ExternalLink className="w-3.5 h-3.5" /> Portal Link
                     </a>
                   )}
@@ -2082,13 +2082,13 @@ function CompleteTestDialog({
     setNotes(test.notes || "");
 
     if (test.score_valid_until) {
-      setValidUntil(new Date(test.score_valid_until).toISOString().slice(0, 10));
+      setValidUntil(toDateInputValue(test.score_valid_until));
     } else {
       const base = test.target_date ? new Date(test.target_date) : new Date();
       const validityYears = norm === "GMAT" ? 5 : norm === "GATE" ? 3 : 2;
       const validDate = new Date(base);
       validDate.setFullYear(validDate.getFullYear() + validityYears);
-      setValidUntil(validDate.toISOString().slice(0, 10));
+      setValidUntil(toDateInputValue(validDate));
     }
 
     const text = `${test.actual_score || ""} ${test.score_breakdown || ""}`;
@@ -2180,7 +2180,7 @@ function CompleteTestDialog({
       await onComplete({
         actual_score: finalScore.trim(),
         score_breakdown: breakdown.trim() || undefined,
-        score_valid_until: validUntil ? new Date(validUntil).getTime() : undefined,
+        score_valid_until: fromDateInputValue(validUntil) ?? undefined,
         notes: notes.trim() || undefined,
       });
       onClose();

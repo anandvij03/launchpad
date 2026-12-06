@@ -177,9 +177,11 @@ export function SalientExportTool() {
       }
 
       const writingBits: string[] = [];
-      writingBits.push(`SOP: ${p.requirements.writing_sample_required ? "Yes" : "Optional/Standard"}`);
+      const hasSop = p.requirements.sop_required ?? p.requirements.writing_sample_required;
+      const hasWritingSample = p.requirements.sop_required !== undefined ? p.requirements.writing_sample_required : false;
+      writingBits.push(`SOP: ${hasSop ? "Yes" : "Optional/Standard"}`);
       writingBits.push(`Personal Statement: ${p.requirements.personal_statement_required ? "Yes" : "No"}`);
-      if (p.requirements.writing_sample_required) writingBits.push("Writing Sample: Yes");
+      if (hasWritingSample) writingBits.push("Writing Sample: Yes");
       if (p.requirements.foreign_language_required) writingBits.push("Foreign Language: Yes");
       lines.push(`- **Writing & Language**: ${writingBits.join(" | ")}`);
 
@@ -338,9 +340,9 @@ export function SalientExportTool() {
         escapeCsv(p.requirements.gate_required ?? "no"),
         escapeCsv(p.requirements.min_gate_score ?? ""),
         escapeCsv((p.requirements.additional_exams || []).map((e: any) => `${e.name} (${e.required}${e.min_score ? `, min: ${e.min_score}` : ""})`).join("; ")),
-        escapeCsv(p.requirements.writing_sample_required ? "Yes" : "Optional/Standard"),
+        escapeCsv((p.requirements.sop_required ?? p.requirements.writing_sample_required) ? "Yes" : "Optional/Standard"),
         escapeCsv(p.requirements.personal_statement_required ? "Yes" : "No"),
-        escapeCsv(p.requirements.writing_sample_required ? "Yes" : "No"),
+        escapeCsv((p.requirements.sop_required !== undefined ? p.requirements.writing_sample_required : false) ? "Yes" : "No"),
         escapeCsv(p.requirements.foreign_language_required ? "Yes" : "No"),
         escapeCsv(checklistStr),
         escapeCsv(promptsStr),
@@ -398,9 +400,9 @@ export function SalientExportTool() {
           gate_required: p.requirements.gate_required,
           min_gate_score: p.requirements.min_gate_score,
           additional_exams: p.requirements.additional_exams,
-          sop_required: p.requirements.writing_sample_required,
+          sop_required: p.requirements.sop_required ?? p.requirements.writing_sample_required,
           personal_statement_required: p.requirements.personal_statement_required,
-          writing_sample_required: p.requirements.writing_sample_required,
+          writing_sample_required: p.requirements.sop_required !== undefined ? p.requirements.writing_sample_required : false,
           foreign_language_required: p.requirements.foreign_language_required,
         },
         official_links: {

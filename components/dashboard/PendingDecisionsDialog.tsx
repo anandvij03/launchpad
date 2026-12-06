@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
 import { PendingDecisionItem } from "@/convex/systemMap";
 
 interface PendingDecisionsDialogProps {
@@ -204,9 +204,9 @@ export function PendingDecisionsDialog({
                     </div>
 
                     <div className="flex items-center gap-2 justify-end">
-                      {item.portalUrl && (
+                      {toSafeExternalUrl(item.portalUrl) && (
                         <a
-                          href={item.portalUrl}
+                          href={toSafeExternalUrl(item.portalUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-[11px] font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 bg-secondary/60 hover:bg-secondary px-2.5 py-1 rounded-md transition-colors"
@@ -237,9 +237,18 @@ export function PendingDecisionsDialog({
             </span>
           </div>
 
-          <Button variant="ghost" size="sm" onClick={onClose} className="text-xs">
-            Close
-          </Button>
+          <div className="flex items-center gap-2">
+            {items.length > 0 && (
+              <Link href="/status" onClick={onClose}>
+                <Button variant="outline" size="sm" className="text-xs h-8">
+                  Open Full Status Page <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                </Button>
+              </Link>
+            )}
+            <Button variant="ghost" size="sm" onClick={onClose} className="text-xs">
+              Close
+            </Button>
+          </div>
         </div>
       </div>
     </Dialog>

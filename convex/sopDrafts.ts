@@ -71,10 +71,26 @@ export const getDraft = query({
     let faculty = [];
     if (draft.program_id) {
       program = await ctx.db.get(draft.program_id);
-      if (program && program.advisor_ids) {
-        for (const advisorId of program.advisor_ids) {
+      if (program) {
+        const seenIds = new Set<string>();
+        for (const advisorId of program.advisor_ids || []) {
           const person = await ctx.db.get(advisorId);
-          if (person) faculty.push(person);
+          if (person && !seenIds.has(String(person._id))) {
+            seenIds.add(String(person._id));
+            faculty.push(person);
+          }
+        }
+        // Also include professors linked via persons.linked_program_ids even if advisor_ids wasn't synced yet
+        const allPersons = await ctx.db.query("persons").collect();
+        for (const person of allPersons) {
+          if (
+            person.role === "professor_pi" &&
+            person.linked_program_ids?.includes(draft.program_id) &&
+            !seenIds.has(String(person._id))
+          ) {
+            seenIds.add(String(person._id));
+            faculty.push(person);
+          }
         }
       }
     }

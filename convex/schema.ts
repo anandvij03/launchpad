@@ -277,6 +277,7 @@ export default defineSchema({
     follow_up_notes: v.optional(v.string()),   // Notes for follow-up
     oa_date: v.optional(v.number()),           // Scheduled online assessment (OA) date
     portal_url: v.optional(v.string()),        // Candidate portal login URL
+    status_portal_url: v.optional(v.string()), // Post-submission applicant status portal URL
   })
     .index("by_opportunity", ["opportunity_id"])
     .index("by_status", ["status"]),
@@ -317,6 +318,7 @@ export default defineSchema({
     ),
     website: v.string(),
     portal_url: v.optional(v.string()),         // per doc 05: portal URL on Program
+    status_portal_url: v.optional(v.string()),  // Post-submission applicant status portal URL
     portal_username: v.optional(v.string()),    // per doc 05: username only, never password
     tier: v.union(
       v.literal("reach"),
@@ -348,6 +350,7 @@ export default defineSchema({
       min_toefl_score: v.optional(v.string()),
       min_ielts_score: v.optional(v.string()),
       lor_count: v.number(),
+      sop_required: v.optional(v.boolean()),
       personal_statement_required: v.boolean(),
       writing_sample_required: v.boolean(),
       foreign_language_required: v.optional(v.boolean()),
@@ -427,6 +430,7 @@ export default defineSchema({
       ),
     ),
     funding_offer_notes: v.optional(v.string()),
+    status_portal_url: v.optional(v.string()),
   })
     .index("by_program", ["program_id"])
     .index("by_status", ["status"]),
@@ -560,6 +564,7 @@ export default defineSchema({
     deadline: v.optional(v.number()),
     link: v.optional(v.string()),
     application_portal: v.optional(v.string()), // Added for portal link
+    status_portal_url: v.optional(v.string()),  // Post-submission applicant status portal URL
     status: v.union(v.literal("exploring"), v.literal("applied"), v.literal("awarded"), v.literal("rejected")),
     applied_at: v.optional(v.number()),
     decision_date: v.optional(v.number()),
@@ -618,4 +623,33 @@ export default defineSchema({
   })
     .index("by_program", ["program_id"])
     .index("by_status", ["status"]),
+
+  // -------------------------------------------------------------------------
+  // Workspaces & Whitelist Access (Multi-Tenant Isolation)
+  // -------------------------------------------------------------------------
+  workspaces: defineTable({
+    name: v.string(),
+    owner_user_id: v.string(),
+    owner_email: v.string(),
+    owner_username: v.optional(v.string()),
+    created_at: v.number(),
+  })
+    .index("by_owner_user", ["owner_user_id"])
+    .index("by_owner_email", ["owner_email"]),
+
+  workspace_members: defineTable({
+    workspace_id: v.id("workspaces"),
+    email: v.string(),
+    user_id: v.optional(v.string()),
+    display_name: v.optional(v.string()),
+    role: v.union(v.literal("owner"), v.literal("editor"), v.literal("viewer")),
+    status: v.union(v.literal("active"), v.literal("revoked")),
+    invited_by: v.string(),
+    invited_at: v.number(),
+    updated_at: v.number(),
+  })
+    .index("by_workspace", ["workspace_id"])
+    .index("by_email", ["email"])
+    .index("by_user", ["user_id"])
+    .index("by_workspace_email", ["workspace_id", "email"]),
 });

@@ -25,7 +25,7 @@ import {
   Lock,
   Unlock
 } from "lucide-react";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 
 interface RecommenderPortalModalProps {
   open: boolean;
@@ -546,9 +546,9 @@ Anand Vij`;
                       <div className="bg-secondary/20 p-2.5 rounded-lg border border-border/50 space-y-1.5">
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
                           <span>University Submission Portal URL</span>
-                          {portalUrlsMap[app.program_id] && (
+                          {toSafeExternalUrl(portalUrlsMap[app.program_id]) && (
                             <a
-                              href={portalUrlsMap[app.program_id]}
+                              href={toSafeExternalUrl(portalUrlsMap[app.program_id])}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-academia hover:underline flex items-center gap-0.5 normal-case"
@@ -602,12 +602,11 @@ Anand Vij`;
                             <div className="flex items-center gap-1">
                               <input
                                 type="date"
-                                value={new Date(addedDatesMap[app.program_id]!).toISOString().split("T")[0]}
+                                value={toDateInputValue(addedDatesMap[app.program_id])}
                                 onChange={(e) => {
                                   if (e.target.value) {
-                                    const [y, m, d] = e.target.value.split("-").map(Number);
-                                    const ts = Date.UTC(y, m - 1, d);
-                                    handleUpdateAddedDate(app.program_id, ts);
+                                    const ts = fromDateInputValue(e.target.value);
+                                    if (ts !== null) handleUpdateAddedDate(app.program_id, ts);
                                   }
                                 }}
                                 className="text-[11px] h-7 rounded border border-border bg-background px-1.5 font-medium"

@@ -160,9 +160,14 @@ export const deleteDocument = mutation({
   handler: async (ctx, args) => {
     const doc = await ctx.db.get(args.id);
     if (!doc) return;
-    if (doc.storage_id) {
-      await ctx.storage.delete(doc.storage_id);
-    }
     await ctx.db.delete(args.id);
+    if (doc.storage_id) {
+      // Cloned templates share storage_id with the master document; only delete the blob when unreferenced.
+      const remaining = await ctx.db.query("documents").collect();
+      const stillReferenced = remaining.some((d) => d.storage_id === doc.storage_id);
+      if (!stillReferenced) {
+        await ctx.storage.delete(doc.storage_id);
+      }
+    }
   },
 });

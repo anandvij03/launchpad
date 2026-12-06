@@ -358,3 +358,141 @@ export const getTestRequirementsMatrix = query({
     };
   },
 });
+
+export const seedFromRequirements = mutation({
+  args: {
+    extraTestTypes: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    const [programs, gradApps, existingTests] = await Promise.all([
+      ctx.db.query("programs").collect(),
+      ctx.db.query("grad_applications").collect(),
+      ctx.db.query("test_preps").collect(),
+    ]);
+
+    const existingTypes = new Set(
+      existingTests.map((t) => t.test_type.trim().toUpperCase())
+    );
+
+    const discovered = new Map<
+      string,
+      {
+        test_type: string;
+        category:
+          | "general"
+          | "language"
+          | "business_management"
+          | "engineering_technical"
+          | "subject_specific"
+          | "entrance_test";
+        score_target: string;
+      }
+    >();
+
+    for (const p of programs) {
+      if (p.status === "dropped") continue;
+      const req = p.requirements;
+      if (!req) continue;
+
+      if (req.gre_required === "yes" || req.gre_required === true) {
+        discovered.set("GRE", {
+          test_type: "GRE",
+          category: "general",
+          score_target: req.min_gre_quant && req.min_gre_verbal
+            ? `${parseInt(req.min_gre_quant, 10) + parseInt(req.min_gre_verbal, 10) || 320}+`
+            : "320+",
+        });
+      }
+      if (req.toefl_required === "yes" || req.toefl_required === true) {
+        if (req.min_ielts_score && !req.min_toefl_score) {
+          discovered.set("IELTS", {
+            test_type: "IELTS",
+            category: "language",
+            score_target: `${req.min_ielts_score}+`,
+          });
+        } else {
+          discovered.set("TOEFL", {
+            test_type: "TOEFL",
+            category: "language",
+            score_target: req.min_toefl_score ? `${req.min_toefl_score}+` : "100+",
+          });
+        }
+      }
+      if (req.gmat_required === "yes" || req.gmat_required === true) {
+        discovered.set("GMAT", {
+          test_type: "GMAT",
+          category: "business_management",
+          score_target: req.min_gmat_score ? `${req.min_gmat_score}+` : "700+",
+        });
+      }
+      if (req.gate_required === "yes" || req.gate_required === true) {
+        discovered.set("GATE", {
+          test_type: "GATE",
+          category: "engineering_technical",
+          score_target: req.min_gate_score ? `${req.min_gate_score}+` : "700+",
+        });
+      }
+      if (req.additional_exams && Array.isArray(req.additional_exams)) {
+        for (const ae of req.additional_exams) {
+          if (ae.required !== "no" && ae.name?.trim()) {
+            const key = ae.name.trim().toUpperCase();
+            if (!discovered.has(key)) {
+              discovered.set(key, {
+                test_type: ae.name.trim(),
+                category: "subject_specific",
+                score_target: ae.min_score || "Target",
+              });
+            }
+          }
+        }
+      }
+    }
+
+    for (const ga of gradApps) {
+      for (const t of ga.test_scores_required || []) {
+        if (t !== "none") {
+          const key = t.toUpperCase();
+          if (!discovered.has(key)) {
+            discovered.set(key, {
+              test_type: t,
+              category: key === "TOEFL" || key === "IELTS" ? "language" : "general",
+              score_target: key === "GRE" ? "320+" : key === "TOEFL" ? "100+" : "7.5+",
+            });
+          }
+        }
+      }
+    }
+
+    for (const extra of args.extraTestTypes || []) {
+      const key = extra.trim().toUpperCase();
+      if (key && !discovered.has(key)) {
+        discovered.set(key, {
+          test_type: extra.trim(),
+          category: "general",
+          score_target: "TBD",
+        });
+      }
+    }
+
+    let created = 0;
+    const defaultTargetDate = Date.now() + 1000 * 60 * 60 * 24 * 60;
+    for (const [key, item] of discovered.entries()) {
+      if (!existingTypes.has(key)) {
+        await ctx.db.insert("test_preps", {
+          test_type: item.test_type,
+          category: item.category,
+          status: "planned",
+          target_date: defaultTargetDate,
+          score_target: item.score_target,
+          score_sent_programs: [],
+          cleared_programs: [],
+          practice_log: [],
+        });
+        existingTypes.add(key);
+        created++;
+      }
+    }
+
+    return { created };
+  },
+});
