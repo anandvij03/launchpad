@@ -2,45 +2,62 @@ name: Promote Dev to Production
 
 on:
   workflow_dispatch:
+    inputs:
+      auto_merge:
+        description: "Immediately merge the PR after verification passes"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   promote:
-    name: Verify & Merge dev into main
+    name: Verify dev & Open Production PR
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout main
+      - name: Checkout dev
         uses: actions/checkout@v5
         with:
-          ref: main
+          ref: dev
           fetch-depth: 0
 
-      - name: Fetch dev branch and merge into main
+      - name: Check if dev is ahead of main
+        id: diff
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin dev
-          git merge --no-edit origin/dev
+          git fetch origin main
+          AHEAD=$(git rev-list --count origin/main..origin/dev)
+          echo "ahead=$AHEAD" >> "$GITHUB_OUTPUT"
+          echo "Commits ahead of main: $AHEAD"
+
+      - name: Exit if main is already up to date
+        if: steps.diff.outputs.ahead == '0'
+        run: echo "main is already up to date with dev. Nothing to promote."
 
       - name: Setup Node.js
+        if: steps.diff.outputs.ahead != '0'
         uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
+        if: steps.diff.outputs.ahead != '0'
         run: npm ci
 
       - name: TypeScript typecheck
+        if: steps.diff.outputs.ahead != '0'
         run: npx tsc --noEmit
 
       - name: ESLint
+        if: steps.diff.outputs.ahead != '0'
         run: npm run lint
 
       - name: Production build check
+        if: steps.diff.outputs.ahead != '0'
         env:
           NEXT_PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
           WORKOS_CLIENT_ID: client_placeholder
@@ -49,5 +66,23 @@ jobs:
           NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://localhost:3000/callback
         run: npm run build
 
-      - name: Push main to trigger Vercel + Convex Production deploy
-        run: git push origin main
+      - name: Create or reuse dev -> main Pull Request
+        if: steps.diff.outputs.ahead != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_URL=$(gh pr list --base main --head dev --state open --json url -q '.[0].url')
+          if [ -z "$PR_URL" ]; then
+            PR_URL=$(gh pr create \
+              --base main \
+              --head dev \
+              --title "Release: promote dev to main" \
+              --body "Automated promotion PR from \`dev\` to \`main\` after passing TypeScript, ESLint, and Next.js production build checks.")
+            echo "Created PR: $PR_URL"
+          else
+            echo "Existing open PR found: $PR_URL"
+          fi
+
+          if [ "${{ inputs.auto_merge }}" = "true" ]; then
+            gh pr merge "$PR_URL" --merge
+          fi

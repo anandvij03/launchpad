@@ -64,7 +64,7 @@ launchpad/
 ├── lib/                          # Utilities (`lib/utils.ts`), WorkOS redirect helper, hooks
 ├── .github/workflows/
 │   ├── ci.yml                    # Runs tsc, ESLint, and Next.js build on `dev` & `main`
-│   └── promote.yml               # One-click `dev` -> `main` promotion workflow
+│   └── promote.yml               # Opens (and optionally merges) a verified `dev` -> `main` PR
 ├── .env.example                  # Template of required environment variables
 └── middleware.ts                 # Route protection via WorkOS AuthKit
 ```
@@ -147,17 +147,14 @@ Launchpad uses a **two-branch, one-codebase** setup:
 | **`main`** | Vercel **Production** | WorkOS **Production** | Convex **Production** |
 
 ### One-Time Cloud Setup
-1. **WorkOS Production:** Enable your chosen auth methods, configure the JWT template (`email`, `name`), set your Production redirect URI (`https://<your-prod-url>/callback`), and claim a free `*.authkit.app` domain if not using a custom domain.
-2. **Convex Dashboard:**
-   - **Production deployment env vars:** Set `WORKOS_CLIENT_ID` (WorkOS Production ID) and `OPENROUTER_API_KEY`.
-   - **Project Preview Default env vars:** Set `WORKOS_CLIENT_ID` (WorkOS Staging ID) and `OPENROUTER_API_KEY`.
-   - **Deploy Keys:** Generate a **Production** key (`prod:...`) and a **Preview** key (`preview:...`).
-3. **Vercel Project Settings:**
-   - **Build Command (Override):** `npx convex deploy --cmd "npm run build"`
-   - **Environment Variables:**
-     - **Preview scope:** `CONVEX_DEPLOY_KEY` (`preview:...`), Staging `WORKOS_CLIENT_ID` & `WORKOS_API_KEY`, `WORKOS_COOKIE_PASSWORD`.
-     - **Production scope:** `CONVEX_DEPLOY_KEY` (`prod:...`), Production `WORKOS_CLIENT_ID` & `WORKOS_API_KEY`, `WORKOS_COOKIE_PASSWORD`, `NEXT_PUBLIC_WORKOS_REDIRECT_URI=https://<your-prod-url>/callback`.
+1. **WorkOS Production:** Claim your free `*.authkit.app` domain, enable your auth methods, configure the JWT template (`email`, `name`), and set your Production Redirect URI (`https://<your-prod-url>/callback`) + Sign-out URI (`https://<your-prod-url>/`).
+2. **Convex Dashboard & CLI:**
+   - **Production deployment (`calm-hound-626`):** Set `WORKOS_CLIENT_ID` (WorkOS Production ID) and `OPENROUTER_API_KEY` (if used), and push schema/functions via `npx convex deploy`.
+   - **Dev deployment:** Set `WORKOS_CLIENT_ID` (WorkOS Staging ID) and `OPENROUTER_API_KEY` (if used), and push via `npx convex dev --once`.
+3. **Vercel Project Settings (default `npm run build`):**
+   - **Preview scope (`dev` branch):** `NEXT_PUBLIC_CONVEX_URL` (Convex Dev URL), Staging `WORKOS_CLIENT_ID` & `WORKOS_API_KEY`, `WORKOS_COOKIE_PASSWORD`.
+   - **Production scope (`main` branch):** `NEXT_PUBLIC_CONVEX_URL` (Convex Production URL), Production `WORKOS_CLIENT_ID` & `WORKOS_API_KEY`, `WORKOS_COOKIE_PASSWORD`, `NEXT_PUBLIC_WORKOS_REDIRECT_URI=https://<your-prod-url>/callback`.
 
 ### Day-to-Day Shipping
 1. Develop and commit on **`dev`**. Pushing `dev` triggers GitHub Actions CI + a live Vercel Preview deployment.
-2. When ready to release, open **GitHub → Actions → Promote Dev to Production → Run workflow** (or merge a `dev → main` PR). This verifies TypeScript, ESLint, and Next.js build, merges `dev` into `main`, and triggers Vercel + Convex to deploy Production atomically.
+2. When ready to release, open **GitHub → Actions → Promote Dev to Production → Run workflow** (or open a `dev → main` PR). This verifies TypeScript, ESLint, and Next.js build, opens a `dev → main` Pull Request (or merges immediately if `auto_merge` is checked), and triggers Vercel to deploy Production.
