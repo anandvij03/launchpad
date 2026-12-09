@@ -150,7 +150,7 @@ export function Sidebar() {
         </div>
         <button
           type="button"
-          onClick={() => void signOut()}
+          onClick={() => void signOut({ returnTo: `${window.location.origin}/` })}
           className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0"
           title="Sign out"
         >
