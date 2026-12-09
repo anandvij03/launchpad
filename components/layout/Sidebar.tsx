@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { UserButton } from "@clerk/nextjs";
+import { useAuth } from "@workos-inc/authkit-nextjs/components";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -19,13 +19,23 @@ import {
   Database,
   Layers,
   Eye,
-  Pencil
+  Pencil,
+  LogOut
 } from "lucide-react";
 
 export function Sidebar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, signOut } = useAuth();
   const { workspaces, activeWorkspace, activeWorkspaceId, setActiveWorkspaceId, role } = useWorkspace();
+
+  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim();
+  const displayName = fullName || user?.email?.split("@")[0] || "Account";
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "U";
 
   const nav = [
     { name: "Today", href: "/", icon: Calendar, color: "text-primary" },
@@ -117,8 +127,35 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <div className="p-4 border-t border-border/50 flex items-center justify-between mt-auto">
-        <UserButton showName />
+      <div className="p-4 border-t border-border/50 flex items-center justify-between gap-2 mt-auto">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {user?.profilePictureUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.profilePictureUrl}
+              alt={displayName}
+              className="h-8 w-8 rounded-full object-cover border border-border/60 shrink-0"
+            />
+          ) : (
+            <div className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center text-xs font-semibold text-foreground border border-border/60 shrink-0">
+              {initials}
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-foreground truncate">{displayName}</div>
+            {user?.email && (
+              <div className="text-[10px] text-muted-foreground truncate">{user.email}</div>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0"
+          title="Sign out"
+        >
+          <LogOut className="h-4 w-4" />
+        </button>
       </div>
     </>
   );

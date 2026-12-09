@@ -1,21 +1,52 @@
 "use client";
 
-import { ConvexReactClient } from "convex/react";
-import { ConvexProviderWithClerk } from "convex/react-clerk";
-import { useAuth } from "@clerk/nextjs";
+import { ReactNode, useCallback, useState } from "react";
+import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
+import {
+  AuthKitProvider,
+  useAccessToken,
+  useAuth,
+} from "@workos-inc/authkit-nextjs/components";
 
-const convex = new ConvexReactClient(
-  process.env.NEXT_PUBLIC_CONVEX_URL as string,
-);
+function useAuthFromAuthKit() {
+  const { user, loading: isLoading } = useAuth();
+  const { getAccessToken, refresh } = useAccessToken();
 
-export function ConvexClientProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+  const fetchAccessToken = useCallback(
+    async ({ forceRefreshToken }: { forceRefreshToken?: boolean } = {}): Promise<string | null> => {
+      if (!user) {
+        return null;
+      }
+      try {
+        if (forceRefreshToken) {
+          return (await refresh()) ?? null;
+        }
+        return (await getAccessToken()) ?? null;
+      } catch (error) {
+        console.error("Failed to fetch WorkOS access token:", error);
+        return null;
+      }
+    },
+    [user, refresh, getAccessToken]
+  );
+
+  return {
+    isLoading,
+    isAuthenticated: Boolean(user),
+    fetchAccessToken,
+  };
+}
+
+export function ConvexClientProvider({ children }: { children: ReactNode }) {
+  const [convex] = useState(
+    () => new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL as string)
+  );
+
   return (
-    <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
-      {children}
-    </ConvexProviderWithClerk>
+    <AuthKitProvider>
+      <ConvexProviderWithAuth client={convex} useAuth={useAuthFromAuthKit}>
+        {children}
+      </ConvexProviderWithAuth>
+    </AuthKitProvider>
   );
 }
