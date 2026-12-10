@@ -266,8 +266,14 @@ export function AuthWelcomePage({ mode, redirectUrl }: AuthWelcomePageProps) {
         </div>
       </main>
 
-      <footer className="border-t border-border/40 py-4 px-6 text-center text-[11px] text-muted-foreground">
-        LAUNCHPAD · Multi-tenant Grad School & Career CRM
+      <footer className="border-t border-border/40 py-4 px-6 text-center text-[11px] text-muted-foreground flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <span>LAUNCHPAD · Multi-tenant Grad School & Career CRM</span>
+        <Link href="/privacy" className="hover:text-foreground underline-offset-4 hover:underline">
+          Privacy Policy
+        </Link>
+        <Link href="/terms" className="hover:text-foreground underline-offset-4 hover:underline">
+          Terms of Service
+        </Link>
       </footer>
     </div>
   );
