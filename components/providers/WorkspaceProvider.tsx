@@ -141,7 +141,7 @@ type OptionalRestArgsIfEmpty<A> = Record<string, never> extends A ? [args?: A] :
 
 /**
  * Queries Convex scoped to the active workspace, automatically skipping until
- * Clerk authentication and workspace resolution finish.
+ * WorkOS AuthKit authentication and workspace resolution finish.
  */
 export function useWorkspaceQuery<Q extends FunctionReference<"query">>(
   queryRef: Q,

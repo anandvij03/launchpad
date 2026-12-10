@@ -1,23 +1,38 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { authkit, handleAuthkitHeaders } from "@workos-inc/authkit-nextjs";
+import type { NextRequest } from "next/server";
+import { resolveWorkosRedirectUri } from "@/lib/workosRedirect";
 
-const isPublicRoute = createRouteMatcher([
-  "/sign-in(.*)",
-  "/sign-up(.*)",
-  "/portal(.*)",
-  "/error(.*)",
-]);
+const PUBLIC_PREFIXES = ["/sign-in", "/sign-up", "/api/auth/login", "/callback", "/portal", "/error"];
 
-export default clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req)) {
-    await auth.protect();
+function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
+export default async function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const { session, headers } = await authkit(request, {
+    redirectUri: resolveWorkosRedirectUri(request),
+  });
+
+  if (session.user && (pathname === "/sign-in" || pathname === "/sign-up")) {
+    return handleAuthkitHeaders(request, headers, { redirect: "/" });
   }
-});
+
+  if (!session.user && !isPublicPath(pathname)) {
+    const target = pathname === "/" && !search ? "/sign-in" : `/sign-in?redirect_url=${encodeURIComponent(`${pathname}${search}`)}`;
+    return handleAuthkitHeaders(request, headers, { redirect: target });
+  }
+
+  return handleAuthkitHeaders(request, headers);
+}
 
 export const config = {
   matcher: [
     // Skip Next.js internals and all static files, unless found in search params
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
     // Always run for API routes
-    '/(api|trpc)(.*)',
+    "/(api|trpc)(.*)",
   ],
 };

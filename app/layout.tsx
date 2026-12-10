@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ConvexClientProvider } from "@/components/providers/ConvexClientProvider";
-import { ClerkProvider } from '@clerk/nextjs'
-import { dark } from '@clerk/themes'
 
 export const metadata: Metadata = {
   title: "LAUNCHPAD — Application & Grad School Tracker",
@@ -41,11 +39,9 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <ClerkProvider appearance={{ baseTheme: dark }}>
-          <ConvexClientProvider>
-            {children}
-          </ConvexClientProvider>
-        </ClerkProvider>
+        <ConvexClientProvider>
+          {children}
+        </ConvexClientProvider>
       </body>
     </html>
   );

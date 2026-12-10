@@ -16,16 +16,21 @@ function buildDefaultWorkspaceName(name?: string, username?: string, email?: str
 }
 
 /**
- * Ensures the signed-in user has a personal workspace and binds their Clerk subject
+ * Ensures the signed-in user has a personal workspace and binds their auth subject
  * to any pending email whitelist invites addressed to them.
  */
 export const ensurePersonalWorkspace = mutation({
   args: {},
   handler: async (ctx) => {
     const user = await requireAuthenticatedIdentity(ctx);
+    if (!user.email) {
+      throw new Error(
+        'Auth token is missing an email claim. In WorkOS Dashboard → Authentication → Sessions → JWT Template, include "email": "{{ user.email }}".'
+      );
+    }
     const now = Date.now();
 
-    // 1. Find existing personal workspace by Clerk user_id, falling back to email claim
+    // 1. Find existing personal workspace by user_id, falling back to email claim
     let personalWorkspace = await ctx.db
       .query("workspaces")
       .withIndex("by_owner_user", (q) => q.eq("owner_user_id", user.subject))
@@ -71,7 +76,7 @@ export const ensurePersonalWorkspace = mutation({
       personalWorkspace = await ctx.db.get(workspaceId);
     }
 
-    // 2. Bind Clerk user_id & profile metadata onto any active email whitelist rows for this user
+    // 2. Bind auth user_id & profile metadata onto any active email whitelist rows for this user
     if (user.email) {
       const emailInvites = await ctx.db
         .query("workspace_members")

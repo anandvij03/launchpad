@@ -21,7 +21,7 @@ export function normalizeEmail(raw?: string | null): string {
 }
 
 /**
- * Verifies the caller has a valid Clerk JWT and returns their normalized identity.
+ * Verifies the caller has a valid WorkOS AuthKit JWT and returns their normalized identity.
  */
 export async function requireAuthenticatedIdentity(
   ctx: QueryCtx | MutationCtx | ActionCtx
@@ -31,12 +31,31 @@ export async function requireAuthenticatedIdentity(
     throw new Error("Unauthenticated: please sign in to continue.");
   }
 
-  const email = normalizeEmail(identity.email);
+  const customClaims = identity as Record<string, unknown>;
+  const rawEmail =
+    typeof identity.email === "string"
+      ? identity.email
+      : typeof customClaims["urn:launchpad:email"] === "string"
+        ? customClaims["urn:launchpad:email"]
+        : typeof customClaims["urn:myapp:email"] === "string"
+          ? customClaims["urn:myapp:email"]
+          : undefined;
+  const rawNameSource =
+    typeof identity.name === "string"
+      ? identity.name
+      : typeof customClaims["urn:launchpad:name"] === "string"
+        ? customClaims["urn:launchpad:name"]
+        : typeof customClaims["urn:myapp:full_name"] === "string"
+          ? customClaims["urn:myapp:full_name"]
+          : "";
+  const email = normalizeEmail(rawEmail);
+  const rawName = rawNameSource.trim();
+  const rawUsername = typeof identity.nickname === "string" ? identity.nickname.trim() : "";
   return {
     subject: identity.subject,
     email,
-    name: typeof identity.name === "string" ? identity.name : undefined,
-    username: typeof identity.nickname === "string" ? identity.nickname : undefined,
+    name: rawName || undefined,
+    username: rawUsername || undefined,
   };
 }
 
