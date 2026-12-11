@@ -211,6 +211,8 @@ export const listAccessibleWorkspaces = query({
         role: WorkspaceRole;
         isPersonal: boolean;
         created_at: number;
+        terms_accepted_at?: number;
+        policy_version?: string;
       }
     >();
 
@@ -229,6 +231,8 @@ export const listAccessibleWorkspaces = query({
         role: "owner",
         isPersonal: true,
         created_at: ws.created_at,
+        terms_accepted_at: ws.terms_accepted_at,
+        policy_version: ws.policy_version,
       });
     }
 
@@ -266,6 +270,8 @@ export const listAccessibleWorkspaces = query({
           role: effectiveRole,
           isPersonal: Boolean(isOwner),
           created_at: ws.created_at,
+          terms_accepted_at: ws.terms_accepted_at,
+          policy_version: ws.policy_version,
         });
       }
     }
@@ -274,6 +280,23 @@ export const listAccessibleWorkspaces = query({
       if (a.isPersonal !== b.isPersonal) return a.isPersonal ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
+  },
+});
+
+export const acceptWorkspacePolicies = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    policyVersion: v.optional(v.string()),
+  },
+  handler: async (ctx, { workspaceId, policyVersion }) => {
+    await requireWorkspaceRole(ctx, workspaceId, "owner");
+    const now = Date.now();
+    await ctx.db.patch(workspaceId, {
+      terms_accepted_at: now,
+      privacy_accepted_at: now,
+      policy_version: policyVersion?.trim() || CURRENT_POLICY_VERSION,
+    });
+    return { ok: true };
   },
 });
 

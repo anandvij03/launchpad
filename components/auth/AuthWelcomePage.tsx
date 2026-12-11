@@ -87,6 +87,7 @@ export function AuthWelcomePage({
   const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState("");
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+  const [acceptedAiAndSafety, setAcceptedAiAndSafety] = useState(false);
 
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [radarChallengeId, setRadarChallengeId] = useState<string | null>(null);
@@ -112,8 +113,8 @@ export function AuthWelcomePage({
 
   const ensureSignUpConsent = () => {
     if (!isSignUp) return true;
-    if (!acceptedPolicies) {
-      setError("Please agree to the Terms of Service and Privacy Policy before creating an account.");
+    if (!acceptedPolicies || !acceptedAiAndSafety) {
+      setError("Please check both required acknowledgments before creating your account.");
       return false;
     }
     recordPendingConsent();
@@ -390,6 +391,7 @@ export function AuthWelcomePage({
   };
 
   const busy = isSubmitting || oauthLoading !== null;
+  const signUpConsentsReady = !isSignUp || (acceptedPolicies && acceptedAiAndSafety);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
@@ -557,41 +559,63 @@ export function AuthWelcomePage({
               {step === "form" && (
                 <>
                   {isSignUp && (
-                    <label
-                      htmlFor="signup-policy-consent"
-                      className="flex items-start gap-2.5 p-3 rounded-lg border border-border/60 bg-background/50 text-[11px] text-muted-foreground leading-relaxed cursor-pointer select-none hover:border-border transition-colors"
-                    >
-                      <input
-                        id="signup-policy-consent"
-                        type="checkbox"
-                        checked={acceptedPolicies}
-                        onChange={(e) => {
-                          setAcceptedPolicies(e.target.checked);
-                          if (e.target.checked) setError(null);
-                        }}
-                        disabled={busy}
-                        className="mt-0.5 h-3.5 w-3.5 rounded border-border accent-primary shrink-0 cursor-pointer"
-                      />
-                      <span>
-                        I am at least 16 years old and agree to the{" "}
-                        <Link
-                          href="/terms"
-                          target="_blank"
-                          className="text-foreground font-medium underline underline-offset-4 hover:text-primary"
-                        >
-                          Terms of Service
-                        </Link>{" "}
-                        and{" "}
-                        <Link
-                          href="/privacy"
-                          target="_blank"
-                          className="text-foreground font-medium underline underline-offset-4 hover:text-primary"
-                        >
-                          Privacy Policy
-                        </Link>
-                        .
-                      </span>
-                    </label>
+                    <div className="space-y-2 rounded-lg border border-border/60 bg-background/50 p-3">
+                      <label
+                        htmlFor="signup-policy-consent"
+                        className="flex items-start gap-2.5 text-[11px] text-muted-foreground leading-relaxed cursor-pointer select-none"
+                      >
+                        <input
+                          id="signup-policy-consent"
+                          type="checkbox"
+                          checked={acceptedPolicies}
+                          onChange={(e) => {
+                            setAcceptedPolicies(e.target.checked);
+                            if (e.target.checked && acceptedAiAndSafety) setError(null);
+                          }}
+                          disabled={busy}
+                          className="mt-0.5 h-3.5 w-3.5 rounded border-border accent-primary shrink-0 cursor-pointer"
+                        />
+                        <span>
+                          I am at least 18 years old and agree to the{" "}
+                          <Link
+                            href="/terms"
+                            target="_blank"
+                            className="text-foreground font-medium underline underline-offset-4 hover:text-primary"
+                          >
+                            Terms of Service
+                          </Link>{" "}
+                          and{" "}
+                          <Link
+                            href="/privacy"
+                            target="_blank"
+                            className="text-foreground font-medium underline underline-offset-4 hover:text-primary"
+                          >
+                            Privacy Policy
+                          </Link>
+                          .
+                        </span>
+                      </label>
+
+                      <label
+                        htmlFor="signup-ai-safety-consent"
+                        className="flex items-start gap-2.5 text-[11px] text-muted-foreground leading-relaxed cursor-pointer select-none pt-1.5 border-t border-border/40"
+                      >
+                        <input
+                          id="signup-ai-safety-consent"
+                          type="checkbox"
+                          checked={acceptedAiAndSafety}
+                          onChange={(e) => {
+                            setAcceptedAiAndSafety(e.target.checked);
+                            if (e.target.checked && acceptedPolicies) setError(null);
+                          }}
+                          disabled={busy}
+                          className="mt-0.5 h-3.5 w-3.5 rounded border-border accent-primary shrink-0 cursor-pointer"
+                        />
+                        <span>
+                          I understand AI tools are advisory only (prompts sent via OpenRouter when clicked), deadlines must be verified independently, and I will not store portal passwords or government IDs.
+                        </span>
+                      </label>
+                    </div>
                   )}
 
                   {/* Direct OAuth buttons */}
@@ -599,8 +623,13 @@ export function AuthWelcomePage({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={busy}
+                      disabled={busy || !signUpConsentsReady}
                       onClick={() => handleOAuthClick("GoogleOAuth")}
+                      title={
+                        !signUpConsentsReady
+                          ? "Check both boxes above to continue"
+                          : undefined
+                      }
                       className="h-10 text-xs font-medium border-border/70 bg-background/60 hover:bg-secondary/70 gap-2"
                     >
                       {oauthLoading === "GoogleOAuth" ? (
@@ -613,8 +642,13 @@ export function AuthWelcomePage({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={busy}
+                      disabled={busy || !signUpConsentsReady}
                       onClick={() => handleOAuthClick("GitHubOAuth")}
+                      title={
+                        !signUpConsentsReady
+                          ? "Check both boxes above to continue"
+                          : undefined
+                      }
                       className="h-10 text-xs font-medium border-border/70 bg-background/60 hover:bg-secondary/70 gap-2"
                     >
                       {oauthLoading === "GitHubOAuth" ? (
@@ -786,7 +820,7 @@ export function AuthWelcomePage({
 
                     <Button
                       type="submit"
-                      disabled={busy}
+                      disabled={busy || !signUpConsentsReady}
                       className="w-full h-10 bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm gap-2"
                     >
                       {isSubmitting ? (

@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
+import dns from "node:dns";
 import type { NextRequest } from "next/server";
+
+// Prefer IPv4 first on Windows/dual-stack networks where broken IPv6 causes fetch timeouts.
+dns.setDefaultResultOrder("ipv4first");
 
 export const OAUTH_PKCE_COOKIE_NAME = "launchpad_oauth_pkce";
 
@@ -198,6 +202,45 @@ export function parseWorkosAuthError(error: unknown): ParsedWorkosAuthError {
   const rawValidationMsg =
     extractFirstValidationMessage(errObj.errors) ??
     extractFirstValidationMessage(errObj.rawData?.errors);
+
+  // Surface underlying Node fetch/TLS cause (e.g. UNABLE_TO_VERIFY_LEAF_SIGNATURE or ETIMEDOUT)
+  let causeCode: string | undefined;
+  let causeMsg: string | undefined;
+  let cursor: unknown = (error as { cause?: unknown }).cause;
+  for (let depth = 0; depth < 3 && cursor && typeof cursor === "object"; depth++) {
+    const c = cursor as { code?: string; message?: string; cause?: unknown };
+    if (c.code) causeCode = c.code;
+    if (c.message) causeMsg = c.message;
+    cursor = c.cause;
+  }
+
+  if (
+    causeCode &&
+    [
+      "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+      "SELF_SIGNED_CERT_IN_CHAIN",
+      "CERT_HAS_EXPIRED",
+      "DEPTH_ZERO_SELF_SIGNED_CERT",
+    ].includes(causeCode)
+  ) {
+    return {
+      status: 502,
+      code: causeCode,
+      message: `TLS certificate check failed reaching WorkOS (${causeCode}). On Windows, start dev server with $env:NODE_OPTIONS="--use-system-ca".`,
+    };
+  }
+
+  if (errObj.message?.includes("fetch failed")) {
+    console.error("[WorkOS Auth Network Error]", error);
+    const detail = [causeCode, causeMsg].filter(Boolean).join(": ");
+    return {
+      status: 502,
+      code: causeCode || "network_error",
+      message: detail
+        ? `Could not reach authentication server (${detail}). If on Windows, ensure NODE_OPTIONS="--use-system-ca" is set and your network allows api.workos.com.`
+        : "Could not reach authentication server (fetch failed). If on Windows, ensure NODE_OPTIONS=\"--use-system-ca\" is set.",
+    };
+  }
 
   const message =
     errObj.errorDescription ||

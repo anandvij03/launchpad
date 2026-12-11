@@ -17,6 +17,8 @@ export interface AccessibleWorkspace {
   role: WorkspaceRole;
   isPersonal: boolean;
   created_at: number;
+  terms_accepted_at?: number;
+  policy_version?: string;
 }
 
 interface WorkspaceContextValue {

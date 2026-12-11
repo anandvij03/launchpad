@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL =
-  process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "anandvij03@gmail.com";
+  process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "contact@launchpad.app";
 const GOVERNING_JURISDICTION =
   process.env.NEXT_PUBLIC_LEGAL_JURISDICTION?.trim() || "India";
 
@@ -17,70 +17,74 @@ export default function TermsOfServicePage() {
   return (
     <LegalPageShell
       title="Terms of Service"
-      lastUpdated="December 11, 2026 (Policy v2026-12-11)"
+      lastUpdated="December 11, 2026 (Version 2026-12-11)"
       activePage="terms"
     >
       <section>
         <h2>1. Acceptance &amp; Eligibility</h2>
         <p>
-          By creating an account, clicking to agree, or accessing Launchpad
-          (&ldquo;the Service&rdquo;), you agree to be bound by these Terms of
-          Service and our{" "}
+          By creating an account, clicking to accept, or otherwise accessing
+          Launchpad (&ldquo;the Service&rdquo;), you agree to be legally bound
+          by these Terms of Service and our{" "}
           <Link
             href="/privacy"
             className="text-primary hover:underline underline-offset-4"
           >
             Privacy Policy
           </Link>
-          . You represent that you are at least <strong>16 years old</strong>{" "}
-          (or the minimum legal age to consent to online services in your
-          jurisdiction). If you do not agree, do not use the Service.
+          . You represent and warrant that you are at least{" "}
+          <strong>18 years old</strong> (or the minimum legal age required to
+          enter into a binding agreement in your jurisdiction). If you do not
+          agree to these Terms, you must not use the Service.
         </p>
       </section>
 
       <section>
         <h2>2. Description of the Service</h2>
         <p>
-          Launchpad is a productivity CRM operated independently by Anand Vijay
-          to help applicants organize graduate school applications, industry job
-          and internship pipelines, Statements of Purpose (SOPs), recommender
-          tracking, notes, test-prep records, and contacts inside isolated
-          workspaces.
+          Launchpad is a two-track graduate admissions and career application
+          CRM designed to help applicants organize graduate school shortlists,
+          industry job and internship pipelines, Statements of Purpose and essay
+          drafts, recommender tracking, notes, test-preparation records, and
+          professional contacts within isolated workspaces.
         </p>
       </section>
 
       <section>
-        <h2>3. Accounts, Collaborators &amp; Recommender Links</h2>
+        <h2>3. Accounts, Collaborators &amp; Recommendation Links</h2>
         <ul>
           <li>
-            You are responsible for safeguarding your login credentials and any
-            linked OAuth account.
+            You are responsible for maintaining the confidentiality and security
+            of your login credentials and any linked third-party authentication
+            account.
           </li>
           <li>
             As a workspace owner, you are solely responsible for managing your
-            collaborator allowlist (granting or revoking <code>viewer</code> or{" "}
-            <code>editor</code> roles) and any private recommender portal links
-            (<code>/portal/recommender/[token]</code>) you generate and share.
+            collaborator access list (including read-only viewer and editor
+            permissions) and any private recommendation portal links you
+            generate and distribute to third parties.
           </li>
           <li>
-            <strong>No Sensitive Credentials:</strong> Launchpad is not a
-            password manager or vault. Do not store university/employer portal
-            passwords, payment details, or sensitive government identification
-            documents in Launchpad.
+            <strong>Prohibition on Sensitive Credentials:</strong> Launchpad is
+            not a password vault or secure document depository for identity
+            cards. You agree not to store university or employer portal
+            passwords, payment credentials, or government identification numbers
+            within the Service.
           </li>
         </ul>
       </section>
 
       <section>
-        <h2>4. Ownership of Inputs &amp; AI-Assisted Outputs</h2>
+        <h2>4. Ownership of User Content &amp; AI Outputs</h2>
         <p>
-          You retain full ownership of all essays, SOP drafts, application
-          records, notes, and files you create or upload in Launchpad. You grant
-          us only the limited technical right to host, process, and display that
-          content as necessary to operate the Service for you and your invited
-          collaborators or recommenders. To the extent permitted by applicable
-          law, we assign to you any rights we may hold in AI-generated outlines,
-          critiques, or suggestions produced for your workspace inputs.
+          You retain full ownership of all essays, drafts, application records,
+          notes, and files you submit or upload to Launchpad. You grant us only
+          the limited, non-exclusive license necessary to host, transmit,
+          process, and display that content in order to operate the Service for
+          you and your authorized collaborators or recommenders. To the extent
+          permitted by applicable law, Launchpad assigns to you any rights it
+          may hold in AI-assisted outlines, critiques, or suggestions generated
+          from your inputs.
         </p>
       </section>
 
@@ -89,21 +93,23 @@ export default function TermsOfServicePage() {
         <p>You agree not to:</p>
         <ul>
           <li>
-            Attempt to bypass authentication, probe system vulnerabilities, or
-            access another user&apos;s workspace or recommender link without
-            authorization.
+            Attempt to circumvent authentication, probe or exploit system
+            vulnerabilities, or access another user&apos;s workspace or
+            recommendation portal without authorization.
           </li>
           <li>
-            Use automated scraping, flooding, or denial-of-service traffic
-            against Launchpad or upstream infrastructure.
+            Conduct automated scraping, excessive automated traffic, or
+            denial-of-service activity against Launchpad or its infrastructure
+            providers.
           </li>
           <li>
-            Upload unlawful, infringing, defamatory, or malicious content, or
-            upload personal data of third parties without a lawful basis.
+            Upload unlawful, defamatory, infringing, or malicious material, or
+            submit personal information of third parties without a valid legal
+            basis.
           </li>
           <li>
-            Abuse optional AI endpoints (such as prompt-injection attacks or
-            generating harmful or illegal material).
+            Misuse AI-assisted features for prompt-injection attacks, automated
+            abuse, or the generation of unlawful content.
           </li>
         </ul>
       </section>
@@ -112,39 +118,38 @@ export default function TermsOfServicePage() {
         <h2>6. AI Disclaimers, Deadlines &amp; No Professional Advice</h2>
         <ul>
           <li>
-            <strong>AI Accuracy &amp; Hallucinations:</strong> Optional AI
-            features (Fit Scoring, SOP Outliner, Draft Critique, Faculty
-            Alignment) rely on probabilistic third-party models and may produce
-            inaccurate, incomplete, or biased outputs. They are provided solely as
+            <strong>Probabilistic Outputs:</strong> Optional AI features rely
+            on automated language models that may generate inaccurate,
+            incomplete, or biased results. AI outputs are provided strictly as
             informational drafting and sorting aids.
           </li>
           <li>
-            <strong>Academic Integrity &amp; Verification:</strong> You are
-            solely responsible for reviewing all outputs, verifying official
-            admissions/employer deadlines, requirements, and recommender
-            submissions directly with each target institution or employer, and
-            complying with any applicable university or employer AI-disclosure
-            rules.
+            <strong>Independent Verification &amp; Academic Integrity:</strong>{" "}
+            You are solely responsible for verifying all application deadlines,
+            program requirements, and official recommender submissions directly
+            with each target institution or employer, and for complying with all
+            applicable institutional or employer policies regarding AI
+            assistance.
           </li>
           <li>
-            <strong>No Professional Advice:</strong> Launchpad does not provide
-            legal, immigration, admissions-guarantee, financial, or career
-            counseling advice, and fit scores do not represent admission or
-            hiring probabilities.
+            <strong>No Professional or Admissions Advice:</strong> Launchpad
+            does not render legal, immigration, financial, or career counsel,
+            and fit scores or critiques do not predict or guarantee admission or
+            employment outcomes.
           </li>
         </ul>
       </section>
 
       <section>
-        <h2>7. Service Availability &amp; &ldquo;As-Is&rdquo; Disclaimer</h2>
+        <h2>7. Service Availability &amp; Disclaimer of Warranties</h2>
         <p>
-          Launchpad is provided <strong>&ldquo;AS IS&rdquo;</strong> and{" "}
-          <strong>&ldquo;AS AVAILABLE&rdquo;</strong> without warranties of any
-          kind, whether express, implied, or statutory (including implied
+          The Service is provided on an <strong>&ldquo;AS IS&rdquo;</strong> and{" "}
+          <strong>&ldquo;AS AVAILABLE&rdquo;</strong> basis without warranties
+          of any kind, whether express, implied, or statutory, including implied
           warranties of merchantability, fitness for a particular purpose,
-          accuracy, or non-infringement). We do not warrant uninterrupted
-          availability, particularly where features depend on third-party hosting,
-          authentication, or AI API providers.
+          accuracy, or non-infringement. We do not guarantee uninterrupted
+          operation, including where functionality depends on third-party
+          hosting, authentication, or AI API providers.
         </p>
       </section>
 
@@ -153,43 +158,45 @@ export default function TermsOfServicePage() {
         <p>
           To the maximum extent permitted by applicable law, Launchpad and its
           operator shall not be liable for any indirect, incidental, special,
-          consequential, or punitive damages, or for loss of data, missed
-          deadlines, or lost admission/employment opportunities arising from your
-          use of or inability to use the Service. In no event shall aggregate
-          liability exceed the greater of the amounts you paid to use Launchpad
-          in the 12 months preceding the claim or USD &#36;50.
+          consequential, or punitive damages, or for any loss of data, missed
+          application deadlines, or lost academic or employment opportunities
+          arising out of or relating to your use of the Service. In no event
+          shall total aggregate liability exceed the greater of the fees paid by
+          you for the Service in the preceding twelve (12) months or USD &#36;50.
         </p>
         <p className="mt-2">
           You agree to indemnify and hold harmless Launchpad and its operator
-          from any third-party claims, damages, or expenses arising out of your
-          uploaded content, violation of these Terms, or misuse of collaborator
-          or recommender sharing features.
+          from any third-party claims, liabilities, damages, or costs arising
+          from your uploaded content, breach of these Terms, or unauthorized
+          sharing of workspace or recommender access links.
         </p>
       </section>
 
       <section>
         <h2>9. Termination &amp; Account Deletion</h2>
         <p>
-          You may stop using Launchpad and permanently delete your workspace and
-          account at any time via{" "}
+          You may cease using the Service and permanently delete your workspace
+          and account at any time through{" "}
           <strong>Settings → Data Ownership &amp; Privacy</strong>. We reserve
           the right to suspend or terminate accounts that violate these Terms,
-          threaten platform security, or abuse third-party APIs.
+          compromise platform security, or abuse underlying infrastructure.
         </p>
       </section>
 
       <section>
         <h2>10. Governing Law, Severability &amp; Contact</h2>
         <p>
-          These Terms are governed by the laws of{" "}
-          <strong>{GOVERNING_JURISDICTION}</strong>, without regard to conflict
-          of law principles. If any provision of these Terms is held invalid or
-          unenforceable, the remaining provisions will remain in full force.
+          These Terms are governed by and construed in accordance with the laws
+          of <strong>{GOVERNING_JURISDICTION}</strong>, without regard to
+          conflict-of-law principles. If any provision of these Terms is deemed
+          invalid or unenforceable, the remaining provisions shall continue in
+          full force and effect.
         </p>
         <p className="mt-2">
           We may update these Terms from time to time; continued use after the
-          effective date above constitutes acceptance of the revised Terms. For
-          questions, legal notices, or copyright/takedown requests, contact{" "}
+          effective date above constitutes acceptance of the updated Terms. For
+          legal notices, copyright/takedown inquiries, or general questions,
+          contact{" "}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
             className="text-primary hover:underline underline-offset-4"
