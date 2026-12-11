@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useAuth } from "@workos-inc/authkit-nextjs/components";
 import { 
   Dialog 
 } from "@/components/ui/dialog";
@@ -60,10 +61,16 @@ export function RecommenderPortalModal({
   const updateFocusPoints = useWorkspaceMutation(api.recommenderPortal.updateLetterFocusPoints);
   const updateProgram = useWorkspaceMutation(api.programs.update);
 
+  const { user } = useAuth();
+  const userSettings = useWorkspaceQuery(api.ai.getUserSettings);
   const messages = useWorkspaceQuery(
     api.recommenderPortal.getRecommenderMessages,
     recommender?._id ? { recommender_id: recommender._id } : "skip"
   );
+  const applicantName =
+    userSettings?.full_name?.trim() ||
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() ||
+    "";
 
   const [notes, setNotes] = useState(recommender?.recommender_packet_notes || "");
   const [isSavingNotes, setIsSavingNotes] = useState(false);
@@ -229,7 +236,9 @@ export function RecommenderPortalModal({
   };
 
   // Pre-generate professional email draft
-  const emailSubject = `Graduate Application Recommendation Schedule & Materials — Anand Vij`;
+  const emailSubject = applicantName
+    ? `Graduate Application Recommendation Schedule & Materials — ${applicantName}`
+    : "Graduate Application Recommendation Schedule & Materials";
   const schoolsList = assignedApps
     .map((app) => {
       const deadline = app.program?.scholarship_deadline || app.program?.application_deadline;
@@ -257,7 +266,7 @@ ${schoolsList || "• (No programs assigned yet)"}
 Please let me know if you would like any additional materials or details. Thank you again for your time, mentorship, and support!
 
 Warm regards,
-Anand Vij`;
+${applicantName || "[Your Name]"}`;
 
   const handleCopyEmail = () => {
     navigator.clipboard.writeText(`Subject: ${emailSubject}\n\n${emailBody}`);

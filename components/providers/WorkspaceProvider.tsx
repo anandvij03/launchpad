@@ -29,6 +29,7 @@ interface WorkspaceContextValue {
   isLoading: boolean;
   authError: string | null;
   setActiveWorkspaceId: (id: Id<"workspaces">) => void;
+  retryWorkspaceInit: () => void;
 }
 
 const ACTIVE_WORKSPACE_KEY = "launchpad_active_workspace_id";
@@ -43,6 +44,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   isLoading: true,
   authError: null,
   setActiveWorkspaceId: () => {},
+  retryWorkspaceInit: () => {},
 });
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
@@ -55,6 +57,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const ensuredOnceRef = useRef(false);
 
   // Hydrate previously selected workspace ID from localStorage
@@ -67,17 +70,58 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Surface a clear error if WorkOS signed in but Convex refuses/never receives a valid JWT
+  useEffect(() => {
+    if (isAuthenticated) {
+      setAuthError((prev) =>
+        prev?.startsWith("Convex authentication did not complete") ? null : prev
+      );
+      return;
+    }
+    if (isAuthLoading) return;
+
+    const timer = setTimeout(() => {
+      setAuthError((prev) =>
+        prev ||
+        "Convex authentication did not complete. Verify WORKOS_CLIENT_ID in Convex matches this Vercel environment, and NEXT_PUBLIC_CONVEX_URL points to the matching Convex deployment."
+      );
+    }, 4500);
+
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, isAuthLoading, retryTick]);
+
   // Ensure the signed-in user has their personal workspace and claim any email invites
   useEffect(() => {
     if (!isAuthenticated || ensuredOnceRef.current) return;
     ensuredOnceRef.current = true;
-    ensurePersonalWorkspace({})
-      .then(() => setAuthError(null))
+    let acceptedPolicyVersion: string | undefined;
+    try {
+      acceptedPolicyVersion = localStorage.getItem("launchpad_pending_consent_v") || undefined;
+    } catch {
+      // ignore storage errors
+    }
+    ensurePersonalWorkspace(acceptedPolicyVersion ? { acceptedPolicyVersion } : {})
+      .then(() => {
+        setAuthError(null);
+        if (acceptedPolicyVersion) {
+          try {
+            localStorage.removeItem("launchpad_pending_consent_v");
+          } catch {
+            // ignore
+          }
+        }
+      })
       .catch((err) => {
         ensuredOnceRef.current = false;
         setAuthError(err?.message || "Failed to initialize workspace.");
       });
-  }, [isAuthenticated, ensurePersonalWorkspace]);
+  }, [isAuthenticated, ensurePersonalWorkspace, retryTick]);
+
+  const retryWorkspaceInit = useCallback(() => {
+    ensuredOnceRef.current = false;
+    setAuthError(null);
+    setRetryTick((t) => t + 1);
+  }, []);
 
   const activeWorkspace = useMemo<AccessibleWorkspace | null>(() => {
     if (!workspaces || workspaces.length === 0) return null;
@@ -123,6 +167,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     isLoading: isAuthLoading || (isAuthenticated && workspaces === undefined),
     authError,
     setActiveWorkspaceId,
+    retryWorkspaceInit,
   };
 
   return (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Layers } from "lucide-react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 
 interface LegalPageShellProps {
   title: string;
@@ -18,18 +18,12 @@ export function LegalPageShell({
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
       <header className="border-b border-border/50 bg-card/40 backdrop-blur-sm">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="h-8 w-8 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center">
-              <Layers className="h-4 w-4 text-primary" />
-            </div>
-            <div>
-              <span className="text-base font-bold tracking-tight block leading-none group-hover:text-primary transition-colors">
-                LAUNCHPAD
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                Two-track career CRM
-              </span>
-            </div>
+          <Link href="/" className="group">
+            <BrandLogo
+              size="md"
+              subtitle="Two-track career CRM"
+              wordmarkClassName="group-hover:text-primary transition-colors"
+            />
           </Link>
 
           <nav className="flex items-center gap-2 text-xs">

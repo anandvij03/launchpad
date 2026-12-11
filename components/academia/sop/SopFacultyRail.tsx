@@ -78,8 +78,11 @@ export function SopFacultyRail({
         </span>
       </div>
 
-      <div className="p-3 text-xs text-muted-foreground bg-secondary/5 border-b border-border/30 leading-relaxed">
-        Weave shortlisted faculty into your SOP to demonstrate authentic research alignment. Click to insert details or generate synergy sentences.
+      <div className="p-3 text-xs text-muted-foreground bg-secondary/5 border-b border-border/30 leading-relaxed space-y-1">
+        <p>Weave shortlisted faculty into your SOP to demonstrate authentic research alignment. Click to insert details or generate synergy sentences.</p>
+        <p className="text-[10px] text-muted-foreground/80">
+          AI alignment sentences are advisory drafts via OpenRouter; verify faculty details before submitting.
+        </p>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">

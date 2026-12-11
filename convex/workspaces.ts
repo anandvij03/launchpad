@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, query, MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import {
@@ -9,6 +9,82 @@ import {
 } from "./authHelpers";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const CURRENT_POLICY_VERSION = "2026-12-11";
+
+const WORKSPACE_SCOPED_TABLES = [
+  "organizations",
+  "persons",
+  "opportunities",
+  "applications",
+  "programs",
+  "grad_applications",
+  "documents",
+  "deadline_events",
+  "test_preps",
+  "notes",
+  "userSettings",
+  "scholarships",
+  "recommender_messages",
+  "essay_drafts",
+] as const;
+
+async function purgeWorkspaceAndData(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
+  const docStorageIds = new Set<Id<"_storage">>();
+
+  const docs = await ctx.db
+    .query("documents")
+    .withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId))
+    .collect();
+  for (const doc of docs) {
+    if (doc.storage_id) {
+      docStorageIds.add(doc.storage_id);
+    }
+  }
+
+  let deletedRecords = 0;
+  for (const table of WORKSPACE_SCOPED_TABLES) {
+    const rows = await ctx.db
+      .query(table)
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId))
+      .collect();
+    for (const row of rows) {
+      await ctx.db.delete(row._id);
+      deletedRecords++;
+    }
+  }
+
+  // Delete unreferenced storage blobs after document rows are removed
+  if (docStorageIds.size > 0) {
+    const remainingDocs = await ctx.db.query("documents").collect();
+    const stillReferenced = new Set(
+      remainingDocs
+        .map((d) => d.storage_id)
+        .filter((id): id is Id<"_storage"> => Boolean(id))
+    );
+    for (const storageId of docStorageIds) {
+      if (!stillReferenced.has(storageId)) {
+        await ctx.storage.delete(storageId);
+      }
+    }
+  }
+
+  const members = await ctx.db
+    .query("workspace_members")
+    .withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId))
+    .collect();
+  for (const member of members) {
+    await ctx.db.delete(member._id);
+    deletedRecords++;
+  }
+
+  const ws = await ctx.db.get(workspaceId);
+  if (ws) {
+    await ctx.db.delete(workspaceId);
+    deletedRecords++;
+  }
+
+  return deletedRecords;
+}
 
 function buildDefaultWorkspaceName(name?: string, username?: string, email?: string): string {
   const label = (name || username || email?.split("@")[0] || "Personal").trim();
@@ -20,8 +96,10 @@ function buildDefaultWorkspaceName(name?: string, username?: string, email?: str
  * to any pending email whitelist invites addressed to them.
  */
 export const ensurePersonalWorkspace = mutation({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    acceptedPolicyVersion: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
     const user = await requireAuthenticatedIdentity(ctx);
     if (!user.email) {
       throw new Error(
@@ -51,12 +129,20 @@ export const ensurePersonalWorkspace = mutation({
     }
 
     if (!personalWorkspace) {
+      const policyVer = args.acceptedPolicyVersion?.trim() || CURRENT_POLICY_VERSION;
       const workspaceId = await ctx.db.insert("workspaces", {
         name: buildDefaultWorkspaceName(user.name, user.username, user.email),
         owner_user_id: user.subject,
         owner_email: user.email,
         owner_username: user.username,
         created_at: now,
+        ...(args.acceptedPolicyVersion
+          ? {
+              terms_accepted_at: now,
+              privacy_accepted_at: now,
+              policy_version: policyVer,
+            }
+          : {}),
       });
 
       if (user.email) {
@@ -74,6 +160,12 @@ export const ensurePersonalWorkspace = mutation({
       }
 
       personalWorkspace = await ctx.db.get(workspaceId);
+    } else if (args.acceptedPolicyVersion && !personalWorkspace.terms_accepted_at) {
+      await ctx.db.patch(personalWorkspace._id, {
+        terms_accepted_at: now,
+        privacy_accepted_at: now,
+        policy_version: args.acceptedPolicyVersion.trim(),
+      });
     }
 
     // 2. Bind auth user_id & profile metadata onto any active email whitelist rows for this user
@@ -313,5 +405,137 @@ export const removeWhitelistMember = mutation({
       throw new Error("Cannot remove the workspace owner.");
     }
     await ctx.db.delete(memberId);
+  },
+});
+
+/**
+ * Exports all records belonging to an owned workspace for data portability (GDPR Art. 20).
+ */
+export const exportWorkspaceData = query({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, { workspaceId }) => {
+    const { workspace } = await requireWorkspaceRole(ctx, workspaceId, "owner");
+
+    const [
+      organizations,
+      persons,
+      opportunities,
+      applications,
+      programs,
+      grad_applications,
+      documents,
+      deadline_events,
+      test_preps,
+      notes,
+      userSettings,
+      scholarships,
+      recommender_messages,
+      essay_drafts,
+      workspace_members,
+    ] = await Promise.all([
+      ctx.db.query("organizations").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("persons").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("opportunities").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("applications").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("programs").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("grad_applications").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("documents").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("deadline_events").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("test_preps").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("notes").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("userSettings").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("scholarships").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("recommender_messages").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("essay_drafts").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("workspace_members").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+    ]);
+
+    return {
+      exported_at: new Date().toISOString(),
+      policy_version: CURRENT_POLICY_VERSION,
+      workspace,
+      userSettings,
+      organizations,
+      persons,
+      programs,
+      grad_applications,
+      opportunities,
+      applications,
+      documents,
+      deadline_events,
+      test_preps,
+      notes,
+      scholarships,
+      recommender_messages,
+      essay_drafts,
+      workspace_members,
+    };
+  },
+});
+
+/**
+ * Permanently deletes an owned workspace (and optionally all owned workspaces +
+ * shared memberships when deleting the entire user account).
+ */
+export const deleteOwnedWorkspace = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    deleteAccount: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { workspaceId, deleteAccount }) => {
+    const { user } = await requireWorkspaceRole(ctx, workspaceId, "owner");
+
+    let deletedRecords = 0;
+
+    if (deleteAccount) {
+      const ownedBySubject = await ctx.db
+        .query("workspaces")
+        .withIndex("by_owner_user", (q) => q.eq("owner_user_id", user.subject))
+        .collect();
+      const ownedByEmail = user.email
+        ? await ctx.db
+            .query("workspaces")
+            .withIndex("by_owner_email", (q) => q.eq("owner_email", user.email))
+            .collect()
+        : [];
+
+      const ownedMap = new Map<string, Id<"workspaces">>();
+      ownedMap.set(String(workspaceId), workspaceId);
+      for (const ws of [...ownedBySubject, ...ownedByEmail]) {
+        ownedMap.set(String(ws._id), ws._id);
+      }
+
+      for (const wsId of ownedMap.values()) {
+        deletedRecords += await purgeWorkspaceAndData(ctx, wsId);
+      }
+
+      // Remove caller's memberships in any other shared workspaces
+      const byUserMemberships = await ctx.db
+        .query("workspace_members")
+        .withIndex("by_user", (q) => q.eq("user_id", user.subject))
+        .collect();
+      const byEmailMemberships = user.email
+        ? await ctx.db
+            .query("workspace_members")
+            .withIndex("by_email", (q) => q.eq("email", user.email))
+            .collect()
+        : [];
+
+      const memberIds = new Set<Id<"workspace_members">>();
+      for (const m of [...byUserMemberships, ...byEmailMemberships]) {
+        memberIds.add(m._id);
+      }
+      for (const memberId of memberIds) {
+        const existing = await ctx.db.get(memberId);
+        if (existing) {
+          await ctx.db.delete(memberId);
+          deletedRecords++;
+        }
+      }
+    } else {
+      deletedRecords = await purgeWorkspaceAndData(ctx, workspaceId);
+    }
+
+    return { ok: true, deletedRecords };
   },
 });

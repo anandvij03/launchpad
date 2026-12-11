@@ -416,6 +416,9 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
                           "{contact.fit_rationale}"
                         </p>
                       )}
+                      <p className="text-[11px] text-muted-foreground/80 mt-1">
+                        AI evaluations are advisory sorting aids processed via OpenRouter.
+                      </p>
                     </div>
                   </div>
                   

@@ -662,6 +662,9 @@ export default defineSchema({
     owner_email: v.string(),
     owner_username: v.optional(v.string()),
     created_at: v.number(),
+    terms_accepted_at: v.optional(v.number()),
+    privacy_accepted_at: v.optional(v.number()),
+    policy_version: v.optional(v.string()),
   })
     .index("by_owner_user", ["owner_user_id"])
     .index("by_owner_email", ["owner_email"]),

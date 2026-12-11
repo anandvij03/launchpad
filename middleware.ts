@@ -5,7 +5,7 @@ import { resolveWorkosRedirectUri } from "@/lib/workosRedirect";
 const PUBLIC_PREFIXES = [
   "/sign-in",
   "/sign-up",
-  "/api/auth/login",
+  "/api/auth",
   "/callback",
   "/portal",
   "/error",

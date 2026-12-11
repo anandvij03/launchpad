@@ -2099,7 +2099,7 @@ export function StatusDashboard({
                     Portal Username (no passwords)
                   </label>
                   <Input
-                    placeholder="e.g. anand@..."
+                    placeholder="e.g. applicant@university.edu"
                     value={modalForm.portalUsername}
                     onChange={(e) =>
                       setModalForm((prev) => ({

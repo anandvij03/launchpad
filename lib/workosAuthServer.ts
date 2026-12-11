@@ -1,0 +1,215 @@
+import crypto from "node:crypto";
+import type { NextRequest } from "next/server";
+
+export const OAUTH_PKCE_COOKIE_NAME = "launchpad_oauth_pkce";
+
+export interface OAuthPkcePayload {
+  state: string;
+  codeVerifier: string;
+  returnTo: string;
+  exp: number;
+}
+
+export interface ParsedWorkosAuthError {
+  status: number;
+  message: string;
+  code?: string;
+  pendingAuthenticationToken?: string;
+  radarChallengeId?: string;
+  userId?: string;
+}
+
+export function getWorkosClientId(): string {
+  const clientId = process.env.WORKOS_CLIENT_ID?.trim();
+  if (!clientId) {
+    throw new Error("WORKOS_CLIENT_ID is not configured on the server.");
+  }
+  return clientId;
+}
+
+function getCookieCipherKey(): Buffer {
+  const secret = process.env.WORKOS_COOKIE_PASSWORD?.trim();
+  if (!secret || secret.length < 32) {
+    throw new Error("WORKOS_COOKIE_PASSWORD must be configured (32+ characters).");
+  }
+  return crypto.createHash("sha256").update(secret, "utf8").digest();
+}
+
+export function sealOAuthPkcePayload(payload: OAuthPkcePayload): string {
+  const key = getCookieCipherKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8");
+  const encrypted = Buffer.concat([cipher.update(encoded), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, tag, encrypted]).toString("base64url");
+}
+
+export function unsealOAuthPkcePayload(token: string): OAuthPkcePayload | null {
+  try {
+    const raw = Buffer.from(token, "base64url");
+    if (raw.length < 29) {
+      return null;
+    }
+    const iv = raw.subarray(0, 12);
+    const tag = raw.subarray(12, 28);
+    const ciphertext = raw.subarray(28);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", getCookieCipherKey(), iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+    const parsed = JSON.parse(decrypted) as Partial<OAuthPkcePayload>;
+    if (
+      typeof parsed.state !== "string" ||
+      typeof parsed.codeVerifier !== "string" ||
+      typeof parsed.returnTo !== "string" ||
+      typeof parsed.exp !== "number" ||
+      parsed.exp < Date.now()
+    ) {
+      return null;
+    }
+    return parsed as OAuthPkcePayload;
+  } catch {
+    return null;
+  }
+}
+
+export function getRequestClientInfo(request: NextRequest): {
+  ipAddress?: string;
+  userAgent?: string;
+} {
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  const ipAddress =
+    forwardedFor?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    undefined;
+  const userAgent = request.headers.get("user-agent")?.trim() || undefined;
+  return { ipAddress, userAgent };
+}
+
+function extractFirstValidationMessage(errors: unknown): string | undefined {
+  if (!Array.isArray(errors) || errors.length === 0) {
+    return undefined;
+  }
+  const first = errors[0];
+  if (first && typeof first === "object" && "message" in first && typeof first.message === "string") {
+    return first.message;
+  }
+  return undefined;
+}
+
+export function parseWorkosAuthError(error: unknown): ParsedWorkosAuthError {
+  if (!error || typeof error !== "object") {
+    return { status: 500, message: "Authentication failed. Please try again." };
+  }
+
+  const errObj = error as {
+    name?: string;
+    status?: number;
+    code?: string;
+    error?: string;
+    errorDescription?: string;
+    message?: string;
+    pendingAuthenticationToken?: string;
+    radarChallengeId?: string;
+    errors?: unknown[];
+    rawData?: {
+      code?: string;
+      message?: string;
+      error_description?: string;
+      pending_authentication_token?: string;
+      radar_challenge_id?: string;
+      user?: { id?: string };
+      errors?: unknown[];
+    };
+  };
+
+  const code = errObj.code ?? errObj.rawData?.code ?? errObj.error;
+  const pendingAuthenticationToken =
+    errObj.pendingAuthenticationToken ?? errObj.rawData?.pending_authentication_token;
+  const radarChallengeId = errObj.radarChallengeId ?? errObj.rawData?.radar_challenge_id;
+  const userId = errObj.rawData?.user?.id;
+
+  if (code === "email_verification_required" && pendingAuthenticationToken) {
+    return {
+      status: 403,
+      code,
+      pendingAuthenticationToken,
+      userId,
+      message: "Please enter the verification code sent to your email address.",
+    };
+  }
+
+  if (code === "radar_email_challenge" && pendingAuthenticationToken && radarChallengeId) {
+    return {
+      status: 403,
+      code,
+      pendingAuthenticationToken,
+      radarChallengeId,
+      message: "For security, enter the verification code sent to your email.",
+    };
+  }
+
+  if (
+    code === "organization_selection_required" ||
+    code === "mfa_enrollment" ||
+    code === "mfa_challenge" ||
+    code === "mfa_verification" ||
+    code === "sso_required"
+  ) {
+    return {
+      status: 403,
+      code,
+      message: "Additional verification is required. Please use Hosted AuthKit SSO below.",
+    };
+  }
+
+  if (code === "email_not_available") {
+    return {
+      status: 409,
+      code,
+      message: "An account with this email already exists. Sign in with Password, Email Code, or OAuth instead.",
+    };
+  }
+
+  if (code === "invalid_credentials") {
+    return {
+      status: 401,
+      code,
+      message: "Incorrect email or password.",
+    };
+  }
+
+  if (errObj.name === "RateLimitExceededException" || errObj.status === 429) {
+    return {
+      status: 429,
+      code,
+      message: "Too many attempts. Please wait a moment and try again.",
+    };
+  }
+
+  if (errObj.name === "NoApiKeyProvidedException") {
+    return {
+      status: 500,
+      code,
+      message: "WORKOS_API_KEY is not configured on the server.",
+    };
+  }
+
+  const rawValidationMsg =
+    extractFirstValidationMessage(errObj.errors) ??
+    extractFirstValidationMessage(errObj.rawData?.errors);
+
+  const message =
+    errObj.errorDescription ||
+    errObj.rawData?.error_description ||
+    rawValidationMsg ||
+    errObj.rawData?.message ||
+    errObj.message ||
+    "Authentication failed. Please try again.";
+
+  const status = typeof errObj.status === "number" && errObj.status >= 400 && errObj.status < 600
+    ? errObj.status
+    : 400;
+
+  return { status, code, message };
+}

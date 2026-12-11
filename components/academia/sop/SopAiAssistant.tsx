@@ -372,6 +372,10 @@ export function SopAiAssistant({
           )}
         </div>
       )}
+      {/* AI Transparency Notice (EU AI Act Art. 50 & Advisory Disclaimer) */}
+      <div className="px-4 py-2 border-t border-border/40 bg-secondary/10 text-[10px] text-muted-foreground leading-snug shrink-0">
+        AI-assisted suggestions are sent to OpenRouter (zero-retention routing requested) and are advisory only—verify all prompt requirements independently.
+      </div>
     </aside>
   );
 }
