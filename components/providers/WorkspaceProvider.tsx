@@ -2,9 +2,24 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useAccessToken } from "@workos-inc/authkit-nextjs/components";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+
+function decodeJwtRoutingClaims(token?: string | null): { iss?: string; aud?: string | string[] } | null {
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
+    const parsed = JSON.parse(json) as { iss?: string; aud?: string | string[] };
+    return { iss: parsed.iss, aud: parsed.aud };
+  } catch {
+    return null;
+  }
+}
 
 export type WorkspaceRole = "owner" | "editor" | "viewer";
 
@@ -51,6 +66,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
+  const { getAccessToken } = useAccessToken();
   const ensurePersonalWorkspace = useMutation(api.workspaces.ensurePersonalWorkspace);
   const workspaces = useQuery(
     api.workspaces.listAccessibleWorkspaces,
@@ -82,15 +98,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
     if (isAuthLoading) return;
 
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
+      let diagnostic = "";
+      try {
+        const token = await getAccessToken();
+        const claims = decodeJwtRoutingClaims(token);
+        if (claims?.iss || claims?.aud) {
+          diagnostic = ` [Token iss: ${claims.iss || "none"}${claims.aud ? `, aud: ${JSON.stringify(claims.aud)}` : ""}; Convex: ${process.env.NEXT_PUBLIC_CONVEX_URL || "unset"}]`;
+        }
+      } catch {
+        // ignore diagnostic decode errors
+      }
       setAuthError((prev) =>
         prev ||
-        "Convex authentication did not complete. Verify WORKOS_CLIENT_ID in Convex matches this Vercel environment, and NEXT_PUBLIC_CONVEX_URL points to the matching Convex deployment."
+        `Convex authentication did not complete. Verify WORKOS_CLIENT_ID in Convex matches this environment and that convex/auth.config.ts is deployed (npx convex deploy for prod).${diagnostic}`
       );
     }, 4500);
 
     return () => clearTimeout(timer);
-  }, [isAuthenticated, isAuthLoading, retryTick]);
+  }, [isAuthenticated, isAuthLoading, getAccessToken, retryTick]);
 
   // Ensure the signed-in user has their personal workspace and claim any email invites
   useEffect(() => {

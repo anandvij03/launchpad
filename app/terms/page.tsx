@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL =
-  process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "contact@launchpad.app";
+  process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "technespark@gmail.com";
 const GOVERNING_JURISDICTION =
   process.env.NEXT_PUBLIC_LEGAL_JURISDICTION?.trim() || "India";
 

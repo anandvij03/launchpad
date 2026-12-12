@@ -3,11 +3,34 @@ const nextConfig = {
   experimental: {
     // needed for Convex file uploads in RSC context
   },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+        ],
+      },
+      {
+        source: "/portal/:path*",
+        headers: [
+          // Prevent secret recommender tokens in URL paths from leaking in Referer headers
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       {
-        source: '/error',
-        destination: '/academia',
+        source: "/error",
+        destination: "/academia",
         permanent: false,
       },
     ];

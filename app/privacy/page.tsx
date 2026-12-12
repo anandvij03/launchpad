@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL =
-  process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "contact@launchpad.app";
+  process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "technespark@gmail.com";
 
 export default function PrivacyPolicyPage() {
   return (
