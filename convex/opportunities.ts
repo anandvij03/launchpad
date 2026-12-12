@@ -17,12 +17,20 @@ export const list = query({
   },
   handler: async (ctx, { workspace_id, status }) => {
     const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
-    const opps = await ctx.db
+    if (status) {
+      return await ctx.db
+        .query("opportunities")
+        .withIndex("by_workspace_status", (q) =>
+          q.eq("workspace_id", workspace._id).eq("status", status)
+        )
+        .order("desc")
+        .collect();
+    }
+    return await ctx.db
       .query("opportunities")
       .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .order("desc")
       .collect();
-    return status ? opps.filter((o) => o.status === status) : opps;
   },
 });
 
@@ -112,19 +120,30 @@ export const listWithOrg = query({
   },
   handler: async (ctx, { workspace_id, status }) => {
     const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
-    const allOpps = await ctx.db
-      .query("opportunities")
-      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
-      .order("desc")
-      .collect();
-    const opps = status ? allOpps.filter((o) => o.status === status) : allOpps;
+    const opps = status
+      ? await ctx.db
+          .query("opportunities")
+          .withIndex("by_workspace_status", (q) =>
+            q.eq("workspace_id", workspace._id).eq("status", status)
+          )
+          .order("desc")
+          .collect()
+      : await ctx.db
+          .query("opportunities")
+          .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+          .order("desc")
+          .collect();
 
-    return await Promise.all(
-      opps.map(async (opp) => {
-        const org = await ctx.db.get(opp.organization_id);
-        return { ...opp, organization: org };
-      }),
+    const uniqueOrgIds = Array.from(new Set(opps.map((o) => o.organization_id)));
+    const orgEntries = await Promise.all(
+      uniqueOrgIds.map(async (orgId) => [orgId, await ctx.db.get(orgId)] as const)
     );
+    const orgMap = new Map(orgEntries);
+
+    return opps.map((opp) => ({
+      ...opp,
+      organization: orgMap.get(opp.organization_id) ?? null,
+    }));
   },
 });
 

@@ -103,7 +103,7 @@ export default function ApplicationDetailPage() {
   const handleDelete = async () => {
     if (confirm("Are you sure you want to delete this opportunity and its associated application? This action cannot be undone.")) {
       await deleteOpp({ id: oppId });
-      router.push('/8thsemapplications');
+      router.push('/industry');
     }
   };
 
@@ -116,7 +116,7 @@ export default function ApplicationDetailPage() {
     if (!appDetails?.opportunity) return;
     if (confirm("Are you sure you want to discard this draft?")) {
       await discardDraft({ id: appDetails.opportunity._id });
-      router.push('/8thsemapplications');
+      router.push('/industry');
     }
   };
 
@@ -164,7 +164,7 @@ export default function ApplicationDetailPage() {
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => router.push('/8thsemapplications')}>
+          <Button variant="ghost" size="icon" onClick={() => router.push('/industry')}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>

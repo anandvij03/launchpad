@@ -1,16 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { api } from "@/convex/_generated/api";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
-import Papa from "papaparse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { X, Plus, Save, Upload, Database, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
-import { SalientExportTool } from "@/components/settings/SalientExportTool";
 import { WorkspaceAccessSection } from "@/components/settings/WorkspaceAccessSection";
 import { DataPrivacySection } from "@/components/settings/DataPrivacySection";
+
+const SalientExportTool = dynamic(
+  () => import("@/components/settings/SalientExportTool").then((m) => m.SalientExportTool),
+  { ssr: false, loading: () => <div className="bg-card border border-border rounded-xl p-6 text-sm text-muted-foreground">Loading salient exporter...</div> }
+);
 
 export default function SettingsPage() {
   const settings = useWorkspaceQuery(api.ai.getUserSettings);
@@ -34,14 +38,16 @@ export default function SettingsPage() {
   const upsertProgram = useWorkspaceMutation(api.data_import.upsertProgram);
 
   // Load existing settings once available
-  if (settings !== undefined && !isLoaded) {
-    setFullName(settings?.full_name || "");
-    setEmail(settings?.email || "");
-    setPhone(settings?.phone || "");
-    setKeywords(settings?.profile_keywords || []);
-    setInterests(settings?.research_interests || "");
-    setIsLoaded(true);
-  }
+  useEffect(() => {
+    if (settings !== undefined && !isLoaded) {
+      setFullName(settings?.full_name || "");
+      setEmail(settings?.email || "");
+      setPhone(settings?.phone || "");
+      setKeywords(settings?.profile_keywords || []);
+      setInterests(settings?.research_interests || "");
+      setIsLoaded(true);
+    }
+  }, [settings, isLoaded]);
 
   const handleAddKeyword = () => {
     if (newKeyword.trim() && !keywords.includes(newKeyword.trim())) {
@@ -99,6 +105,7 @@ export default function SettingsPage() {
     setIsProcessing(true);
     setResults([]);
 
+    const Papa = (await import("papaparse")).default;
     Papa.parse(csvText, {
       header: true,
       skipEmptyLines: true,

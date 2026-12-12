@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { api } from "@/convex/_generated/api";
 import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { 
@@ -16,11 +17,21 @@ import {
 } from "lucide-react";
 import { SystemMapHeader } from "./SystemMapHeader";
 import { UpcomingTimelineView } from "./UpcomingTimelineView";
-import { DecisionMapView } from "./DecisionMapView";
-import { PendingDecisionsDialog } from "./PendingDecisionsDialog";
-import { SystemReadinessDialog } from "./SystemReadinessDialog";
 import { PendingDecisionItem } from "@/convex/systemMap";
 import { cn } from "@/lib/utils";
+
+const DecisionMapView = dynamic(
+  () => import("./DecisionMapView").then((m) => m.DecisionMapView),
+  { ssr: false, loading: () => <div className="p-8 text-sm text-muted-foreground">Loading decision map...</div> }
+);
+const PendingDecisionsDialog = dynamic(
+  () => import("./PendingDecisionsDialog").then((m) => m.PendingDecisionsDialog),
+  { ssr: false }
+);
+const SystemReadinessDialog = dynamic(
+  () => import("./SystemReadinessDialog").then((m) => m.SystemReadinessDialog),
+  { ssr: false }
+);
 
 export function TodayDashboard() {
   const data = useWorkspaceQuery(api.systemMap.getSystemMapData);
@@ -192,7 +203,7 @@ export function TodayDashboard() {
           list.push({
             id: `dec_app_${app._id}`,
             title: companyName,
-            subtitle: (app as any).opportunity?.title || "8th Sem Internship",
+            subtitle: (app as any).opportunity?.title || "Industry Application",
             track: "industry",
             type: "job",
             status: app.status,
@@ -200,7 +211,7 @@ export function TodayDashboard() {
             decisionDate: app.decision_date,
             appliedAt: app.applied_at || app.submitted_at,
             portalUrl: app.portal_url || (app as any).opportunity?.website,
-            linkUrl: (app as any).opportunity ? `/8thsemapplications/${(app as any).opportunity._id}` : `/8thsemapplications`,
+            linkUrl: (app as any).opportunity ? `/industry/${(app as any).opportunity._id}` : `/industry`,
           });
         }
       }
@@ -515,18 +526,22 @@ export function TodayDashboard() {
       )}
 
       {/* ─── 4. MODALS FOR INTERACTIVE HUD ACTIONS ────────────────────────── */}
-      <PendingDecisionsDialog
-        open={pendingDecisionsOpen}
-        onClose={() => setPendingDecisionsOpen(false)}
-        items={effectivePendingDecisions}
-      />
+      {pendingDecisionsOpen && (
+        <PendingDecisionsDialog
+          open={pendingDecisionsOpen}
+          onClose={() => setPendingDecisionsOpen(false)}
+          items={effectivePendingDecisions}
+        />
+      )}
 
-      <SystemReadinessDialog
-        open={readinessOpen}
-        onClose={() => setReadinessOpen(false)}
-        alertsCount={effectiveStats.alertsCount}
-        onReviewBottlenecks={handleJumpToBottlenecks}
-      />
+      {readinessOpen && (
+        <SystemReadinessDialog
+          open={readinessOpen}
+          onClose={() => setReadinessOpen(false)}
+          alertsCount={effectiveStats.alertsCount}
+          onReviewBottlenecks={handleJumpToBottlenecks}
+        />
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   normalizeEmail,
   requireAuthenticatedIdentity,
   requireWorkspaceRole,
+  resolveTargetWorkspace,
   WorkspaceRole,
 } from "./authHelpers";
 
@@ -55,14 +56,12 @@ async function purgeWorkspaceAndData(ctx: MutationCtx, workspaceId: Id<"workspac
 
   // Delete unreferenced storage blobs after document rows are removed
   if (docStorageIds.size > 0) {
-    const remainingDocs = await ctx.db.query("documents").collect();
-    const stillReferenced = new Set(
-      remainingDocs
-        .map((d) => d.storage_id)
-        .filter((id): id is Id<"_storage"> => Boolean(id))
-    );
     for (const storageId of docStorageIds) {
-      if (!stillReferenced.has(storageId)) {
+      const stillReferenced = await ctx.db
+        .query("documents")
+        .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
+        .first();
+      if (!stillReferenced) {
         await ctx.storage.delete(storageId);
       }
     }
@@ -678,13 +677,16 @@ export const importWorkspaceData = mutation({
         continue;
       }
 
-      // Avoid portal_token collision with existing Prod tokens
+      // Avoid portal_token collision or low-entropy tokens in Prod
       let portalToken = p.portal_token;
       if (portalToken) {
-        const tokenCollision = await ctx.db
-          .query("persons")
-          .withIndex("by_portal_token", (q) => q.eq("portal_token", portalToken))
-          .first();
+        const isWeakToken = typeof portalToken !== "string" || portalToken.length < 16;
+        const tokenCollision = isWeakToken
+          ? true
+          : await ctx.db
+              .query("persons")
+              .withIndex("by_portal_token", (q) => q.eq("portal_token", portalToken))
+              .first();
         if (tokenCollision) {
           const randomBytes = new Uint8Array(16);
           crypto.getRandomValues(randomBytes);
@@ -1368,5 +1370,77 @@ export const deleteOwnedWorkspace = mutation({
     }
 
     return { ok: true, deletedRecords };
+  },
+});
+
+const ACADEMIA_SUBMITTED_STATUSES = new Set([
+  "submitted",
+  "interview_additional_requested",
+  "decision_received",
+]);
+
+const SCHOLARSHIP_SUBMITTED_STATUSES = new Set(["applied", "awarded", "rejected"]);
+
+const INDUSTRY_DRAFT_STATUSES = new Set(["preparing_materials", "identified", "researching"]);
+
+/**
+ * Lightweight badge counter query for nav/status headers, avoiding expensive
+ * joined org/opportunity payloads.
+ */
+export const getSubmittedCounts = query({
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const [gradApps, programs, scholarships, applications] = await Promise.all([
+      ctx.db
+        .query("grad_applications")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+      ctx.db
+        .query("programs")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+      ctx.db
+        .query("scholarships")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+      ctx.db
+        .query("applications")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+    ]);
+
+    const submittedProgramIds = new Set<string>();
+    for (const g of gradApps) {
+      if (ACADEMIA_SUBMITTED_STATUSES.has(g.status)) {
+        submittedProgramIds.add(String(g.program_id));
+      }
+    }
+    for (const p of programs) {
+      if (p.status !== "dropped" && ACADEMIA_SUBMITTED_STATUSES.has(p.status)) {
+        submittedProgramIds.add(String(p._id));
+      }
+    }
+
+    const academiaCount = submittedProgramIds.size;
+    let scholarshipCount = 0;
+    for (const s of scholarships) {
+      if (SCHOLARSHIP_SUBMITTED_STATUSES.has(s.status)) {
+        scholarshipCount++;
+      }
+    }
+    let industryCount = 0;
+    for (const a of applications) {
+      if (!INDUSTRY_DRAFT_STATUSES.has(a.status)) {
+        industryCount++;
+      }
+    }
+
+    return {
+      academiaCount,
+      scholarshipCount,
+      industryCount,
+      totalCount: academiaCount + scholarshipCount + industryCount,
+    };
   },
 });

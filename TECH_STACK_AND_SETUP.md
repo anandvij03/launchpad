@@ -11,7 +11,7 @@ A two-track personal & collaborative CRM for managing **graduate school applicat
 | **Frontend Framework** | **Next.js 15** (`next ^15.5.29`, App Router) + **React 19** (`^19.3.1`) | File-based routing, route middleware, server/client boundaries, and fast production builds on Vercel. |
 | **Language** | **TypeScript** (`^5`) | End-to-end static typing from Convex database schemas up through React UI components. |
 | **Styling & UI** | **Tailwind CSS** (`^3.4.1`), **Radix UI Select** (`^2.3.1`), **Lucide Icons** (`^0.511.0`), **class-variance-authority** | Custom dark theme (`dark` class in `app/layout.tsx`) with dedicated Academia and Industry track accents. |
-| **Drag & Drop** | **@dnd-kit** (`core ^6.3.1`, `sortable ^10.0.0`) | Interactive Kanban boards for Industry (`8th Sem Track`) and Academia pipelines. |
+| **Drag & Drop** | **@dnd-kit** (`core ^6.3.1`, `sortable ^10.0.0`) | Interactive Kanban boards for **Industry Track** (`Jobs & Internships`) and **Academia** pipelines. |
 | **Backend & Database** | **Convex** (`^1.24.5`) | Real-time reactive database, serverless queries/mutations/actions, scheduled cron jobs (`convex/crons.ts`), and file storage (`documents`). |
 | **Authentication** | **WorkOS AuthKit** (`@workos-inc/authkit-nextjs ^4.6.4`) | Handles Email + Password, Magic Link / email codes, password resets, and OAuth (Google/GitHub) without requiring a custom domain. |
 | **AI Features** | **OpenRouter API** (`openai/gpt-4o-mini` in `convex/ai.ts`) | Candidate-opportunity fit scoring, SOP outline generation, essay critique, and faculty alignment suggestions. |
@@ -47,7 +47,7 @@ launchpad/
 ├── app/
 │   ├── (main)/                   # Authenticated app shell (Sidebar + WorkspaceProvider)
 │   │   ├── page.tsx              # Today dashboard & timeline
-│   │   ├── 8thsemapplications/   # Industry / internship shortlist, pipeline & details
+│   │   ├── industry/             # Industry applications shortlist, Kanban pipeline, Sankey & details
 │   │   ├── academia/             # Grad programs, comparison, tests, LORs, scholarships, SOP studio
 │   │   ├── contacts/             # Network & faculty/recruiter contacts
 │   │   ├── documents/            # Uploaded PDFs, CVs, and master SOP drafts

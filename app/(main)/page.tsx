@@ -39,9 +39,9 @@ export default function Home() {
               <GraduationCap className="w-3.5 h-3.5 text-academia" /> Academia Track
             </Button>
           </Link>
-          <Link href="/8thsemapplications">
+          <Link href="/industry">
             <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 shrink-0">
-              <Briefcase className="w-3.5 h-3.5 text-industry" /> 8th Sem Track
+              <Briefcase className="w-3.5 h-3.5 text-industry" /> Industry Track
             </Button>
           </Link>
           <Link href="/academia/tests">

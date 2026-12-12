@@ -2,7 +2,7 @@
 
 import { api } from "@/convex/_generated/api";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { ArrowLeft, Banknote, Calendar, Link as LinkIcon, Plus, Pencil, Trash2, CheckCircle2, Circle, XCircle, ExternalLink, Clock, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -155,9 +155,9 @@ export default function ScholarshipsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => window.location.href = '/academia/tests'}>
+          <Link href="/academia/tests" className={buttonClassName({ variant: "outline", size: "sm" })}>
             Tests & Exams
-          </Button>
+          </Link>
           <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" onClick={handleOpenNew}>
             <Plus className="h-4 w-4 mr-2" /> Add Scholarship
           </Button>

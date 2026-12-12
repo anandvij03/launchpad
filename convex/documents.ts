@@ -33,36 +33,39 @@ export const saveDocument = mutation({
   handler: async (ctx, args) => {
     const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
 
-    const wsDocs = await ctx.db
+    const targetIdForIndex =
+      args.target_type === "master_template" ? undefined : args.target_id;
+    const targetDocs = await ctx.db
       .query("documents")
-      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .withIndex("by_workspace_target", (q) =>
+        q
+          .eq("workspace_id", workspace._id)
+          .eq("target_type", args.target_type)
+          .eq("target_id", targetIdForIndex)
+      )
       .collect();
 
-    // Determine the next version number within this workspace
-    let nextVersion = 1;
-    if (args.target_id) {
-      const existingDocs = wsDocs.filter(
-        (d) =>
-          d.target_type === args.target_type &&
-          d.target_id === args.target_id &&
-          d.type === args.type
-      );
-      if (existingDocs.length > 0) {
-        nextVersion = Math.max(...existingDocs.map((d) => d.version)) + 1;
-      }
-    } else {
-      // master_template logic
-      const existingDocs = wsDocs.filter(
-        (d) => d.target_type === "master_template" && d.type === args.type
-      );
-      if (existingDocs.length > 0) {
-        nextVersion = Math.max(...existingDocs.map((d) => d.version)) + 1;
-      }
-    }
+    const sameTypeDocs = targetDocs.filter((d) => d.type === args.type);
+    const nextVersion =
+      sameTypeDocs.length > 0
+        ? Math.max(...sameTypeDocs.map((d) => d.version)) + 1
+        : 1;
 
-    let file_url = args.external_url || "";
+    let file_url = "";
     if (args.storage_id) {
       file_url = (await ctx.storage.getUrl(args.storage_id)) || "";
+    } else if (args.external_url) {
+      const trimmedUrl = args.external_url.trim();
+      try {
+        const parsed = new URL(trimmedUrl);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          throw new Error("External document URL must use http:// or https://.");
+        }
+        file_url = parsed.toString();
+      } catch (err) {
+        if (err instanceof Error && err.message.includes("http://")) throw err;
+        throw new Error("Invalid external document URL.");
+      }
     }
 
     if (!file_url) {
@@ -102,21 +105,21 @@ export const cloneMasterTemplate = mutation({
       "editor"
     );
 
-    let nextVersion = 1;
     const existingDocs = (
       await ctx.db
         .query("documents")
-        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .withIndex("by_workspace_target", (q) =>
+          q
+            .eq("workspace_id", workspace._id)
+            .eq("target_type", args.target_type)
+            .eq("target_id", args.target_id)
+        )
         .collect()
-    ).filter(
-      (d) =>
-        d.target_type === args.target_type &&
-        d.target_id === args.target_id &&
-        d.type === masterDoc.type
-    );
-    if (existingDocs.length > 0) {
-      nextVersion = Math.max(...existingDocs.map((d) => d.version)) + 1;
-    }
+    ).filter((d) => d.type === masterDoc.type);
+    const nextVersion =
+      existingDocs.length > 0
+        ? Math.max(...existingDocs.map((d) => d.version)) + 1
+        : 1;
 
     return await ctx.db.insert("documents", {
       workspace_id: workspace._id,
@@ -144,19 +147,21 @@ export const listByTarget = query({
   },
   handler: async (ctx, args) => {
     const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "viewer");
-    const docs = await ctx.db
+    if (args.target_type !== "master_template" && !args.target_id) {
+      return [];
+    }
+    const targetIdForIndex =
+      args.target_type === "master_template" ? undefined : args.target_id;
+    return await ctx.db
       .query("documents")
-      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .withIndex("by_workspace_target", (q) =>
+        q
+          .eq("workspace_id", workspace._id)
+          .eq("target_type", args.target_type)
+          .eq("target_id", targetIdForIndex)
+      )
       .order("desc")
       .collect();
-
-    if (args.target_type === "master_template") {
-      return docs.filter((d) => d.target_type === "master_template");
-    }
-    if (!args.target_id) return [];
-    return docs.filter(
-      (d) => d.target_type === args.target_type && d.target_id === args.target_id
-    );
   },
 });
 
@@ -164,12 +169,16 @@ export const listMasterTemplates = query({
   args: { workspace_id: v.optional(v.id("workspaces")) },
   handler: async (ctx, { workspace_id }) => {
     const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
-    const docs = await ctx.db
+    return await ctx.db
       .query("documents")
-      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .withIndex("by_workspace_target", (q) =>
+        q
+          .eq("workspace_id", workspace._id)
+          .eq("target_type", "master_template")
+          .eq("target_id", undefined)
+      )
       .order("desc")
       .collect();
-    return docs.filter((d) => d.target_type === "master_template");
   },
 });
 
@@ -182,8 +191,10 @@ export const deleteDocument = mutation({
     await ctx.db.delete(args.id);
     if (doc.storage_id) {
       // Cloned templates share storage_id with the master document; only delete the blob when unreferenced.
-      const remaining = await ctx.db.query("documents").collect();
-      const stillReferenced = remaining.some((d) => d.storage_id === doc.storage_id);
+      const stillReferenced = await ctx.db
+        .query("documents")
+        .withIndex("by_storage_id", (q) => q.eq("storage_id", doc.storage_id))
+        .first();
       if (!stillReferenced) {
         await ctx.storage.delete(doc.storage_id);
       }

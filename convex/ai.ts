@@ -1,11 +1,18 @@
-import { action, mutation, query } from "./_generated/server";
-import { api } from "./_generated/api";
+import { action, internalQuery, mutation, query } from "./_generated/server";
+import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
 import {
-  requireAuthenticatedIdentity,
   resolveDocumentWorkspace,
   resolveTargetWorkspace,
 } from "./authHelpers";
+
+export const verifyWorkspaceEditor = internalQuery({
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    return workspace._id;
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Settings Queries and Mutations
@@ -162,7 +169,9 @@ export const scoreFit = action({
     personId: v.optional(v.id("persons")),
   },
   handler: async (ctx, args): Promise<{ score: number; rationale: string }> => {
-    await requireAuthenticatedIdentity(ctx);
+    await ctx.runQuery(internal.ai.verifyWorkspaceEditor, {
+      workspace_id: args.workspace_id,
+    });
     // 1. Fetch User Settings
     const settings = await ctx.runQuery(api.ai.getUserSettings, {
       workspace_id: args.workspace_id,
@@ -243,7 +252,9 @@ export const generateSopOutline = action({
     ),
   },
   handler: async (ctx, args): Promise<any> => {
-    await requireAuthenticatedIdentity(ctx);
+    await ctx.runQuery(internal.ai.verifyWorkspaceEditor, {
+      workspace_id: args.workspace_id,
+    });
     const settings = await ctx.runQuery(api.ai.getUserSettings, {
       workspace_id: args.workspace_id,
     });
@@ -311,7 +322,9 @@ export const critiqueSopDraft = action({
     department: v.string(),
   },
   handler: async (ctx, args): Promise<any> => {
-    await requireAuthenticatedIdentity(ctx);
+    await ctx.runQuery(internal.ai.verifyWorkspaceEditor, {
+      workspace_id: args.workspace_id,
+    });
     const wordCount = args.draftText.trim().split(/\s+/).filter(Boolean).length;
 
     const systemPrompt = `You are a senior faculty member on an admissions committee evaluating a graduate application essay.
@@ -357,7 +370,9 @@ export const suggestFacultyAlignment = action({
     currentSectionDraft: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<any> => {
-    await requireAuthenticatedIdentity(ctx);
+    await ctx.runQuery(internal.ai.verifyWorkspaceEditor, {
+      workspace_id: args.workspace_id,
+    });
 
     const systemPrompt = `You are an academic writing coach helping a student write the "Why Professor / Lab Fit" paragraph of their SOP.
 Given a professor's research areas and the student's background, generate 2 high-level sentence options demonstrating genuine scholarly synergy.

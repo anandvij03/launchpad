@@ -123,7 +123,7 @@ export function PendingDecisionsDialog({
             <GitFork className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
             <h4 className="text-sm font-semibold text-foreground">No Pending Decisions in this View</h4>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-              Once you mark academic programs, scholarships, or 8th sem internships as submitted, they will appear here awaiting admission or hiring results.
+              Once you mark academic programs, scholarships, or industry roles as submitted, they will appear here awaiting admission or hiring results.
             </p>
           </div>
         ) : (

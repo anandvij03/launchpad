@@ -3,7 +3,7 @@
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
@@ -263,9 +263,9 @@ export default function RecommendersPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => window.location.href = '/academia/tests'}>
+          <Link href="/academia/tests" className={buttonClassName({ variant: "outline", size: "sm" })}>
             Tests & Exams
-          </Button>
+          </Link>
           <Button
             size="sm"
             onClick={() => handleOpenAssignModal()}

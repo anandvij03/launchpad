@@ -88,7 +88,7 @@ export function AuthWelcomePage({
               <div className="rounded-xl border border-border/60 bg-card/70 p-4 space-y-2">
                 <div className="flex items-center gap-2 text-sm font-semibold text-industry">
                   <Briefcase className="h-4 w-4" />
-                  <span>8th Sem / Industry Track</span>
+                  <span>Industry Applications Track</span>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   Organize referrals, Kanban pipelines, OA/interview timelines, and AI-scored

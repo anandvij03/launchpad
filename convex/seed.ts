@@ -1,4 +1,4 @@
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { resolveTargetWorkspace } from "./authHelpers";
 
@@ -7,7 +7,7 @@ import { resolveTargetWorkspace } from "./authHelpers";
  * Run this via the Convex CLI once the data is formatted:
  * `npx convex run seed:importData -d '{"entries": [...]}'`
  */
-export const importData = mutation({
+export const importData = internalMutation({
   args: {
     workspace_id: v.optional(v.id("workspaces")),
     entries: v.array(

@@ -25,6 +25,9 @@ export const getPortalData = query({
     }
 
     const portalWorkspaceId = person.workspace_id;
+    if (!portalWorkspaceId) {
+      return { valid: false as const, error: "Invalid or expired recommendation portal link." };
+    }
 
     // Fetch recommender's organization name
     const org = person.organization_id ? await ctx.db.get(person.organization_id) : null;
@@ -101,7 +104,13 @@ export const getPortalData = query({
       .withIndex("by_workspace", (q) => q.eq("workspace_id", portalWorkspaceId))
       .collect();
     const sharedDocs = allDocs
-      .filter((d) => d.shared_with_recommenders || (d.target_type === "master_template" && (d.type === "cv" || d.type === "sop")))
+      .filter(
+        (d) =>
+          d.shared_with_recommenders === true ||
+          (d.shared_with_recommenders !== false &&
+            d.target_type === "master_template" &&
+            (d.type === "cv" || d.type === "sop"))
+      )
       .map((d) => ({
         _id: d._id,
         type: d.type,
@@ -182,6 +191,10 @@ export const updateLorStatusByToken = mutation({
 
     if (!app || app.workspace_id !== person.workspace_id) {
       throw new Error("Application not found.");
+    }
+
+    if (recommender_note !== undefined && recommender_note.length > 2000) {
+      throw new Error("Note is too long (maximum 2000 characters).");
     }
 
     let foundAssignment = false;

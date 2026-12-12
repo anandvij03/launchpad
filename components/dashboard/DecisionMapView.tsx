@@ -592,7 +592,7 @@ export function DecisionMapView({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-bold text-base text-foreground">
-                    Industry & 8th Sem Stage Funnel
+                    Industry Stage Funnel
                   </h3>
                   <span className="bg-industry/10 text-industry text-[11px] font-bold px-2 py-0.5 rounded-full border border-industry/20">
                     {industry.total} Tracked Opportunities
@@ -605,14 +605,14 @@ export function DecisionMapView({
             </div>
 
             <div className="flex items-center gap-2">
-              <Link href="/8thsemapplications/shortlist">
+              <Link href="/industry/shortlist">
                 <Button variant="outline" size="sm" className="h-8 text-xs">
                   Shortlist
                 </Button>
               </Link>
-              <Link href="/8thsemapplications">
+              <Link href="/industry">
                 <Button variant="outline" size="sm" className="h-8 text-xs">
-                  8th Sem Pipeline <ChevronRight className="w-3 h-3 ml-1" />
+                  Industry Pipeline <ChevronRight className="w-3 h-3 ml-1" />
                 </Button>
               </Link>
             </div>

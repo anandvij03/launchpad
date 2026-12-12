@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
@@ -14,6 +14,19 @@ import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
 
 type SortField = "program" | "degree" | "deadline" | "tier" | "funding" | "preference";
 
+function ProgramSortIcon({
+  field,
+  sortField,
+  sortDir,
+}: {
+  field: SortField;
+  sortField: SortField;
+  sortDir: "asc" | "desc";
+}) {
+  if (sortField !== field) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-20 inline" />;
+  return sortDir === "asc" ? <ArrowUp className="w-3 h-3 ml-1 inline" /> : <ArrowDown className="w-3 h-3 ml-1 inline" />;
+}
+
 export function ProgramList() {
   const router = useRouter();
   const programs = useWorkspaceQuery(api.programs.listWithOrg);
@@ -25,6 +38,49 @@ export function ProgramList() {
 
   const [prefModalProg, setPrefModalProg] = useState<any>(null);
   const [tempPrefRank, setTempPrefRank] = useState<string>("");
+
+  const sortedPrograms = useMemo(() => {
+    if (!programs || programs.length === 0) return [];
+    const normalizedSearch = searchTerm.toLowerCase();
+    const filtered = normalizedSearch
+      ? programs.filter(
+          (prog) =>
+            prog.university.toLowerCase().includes(normalizedSearch) ||
+            prog.department.toLowerCase().includes(normalizedSearch) ||
+            (prog.program_name && prog.program_name.toLowerCase().includes(normalizedSearch)) ||
+            (prog.organization?.location && prog.organization.location.toLowerCase().includes(normalizedSearch))
+        )
+      : programs;
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortField === "preference") {
+        const aRank = a.preference_rank ?? 999999;
+        const bRank = b.preference_rank ?? 999999;
+        cmp = aRank - bRank;
+      } else if (sortField === "program") {
+        cmp = a.university.localeCompare(b.university);
+      } else if (sortField === "degree") {
+        cmp = a.degree_type.localeCompare(b.degree_type);
+      } else if (sortField === "deadline") {
+        const aDeadline =
+          a.has_biyearly_intake && a.target_intake === "secondary" && a.secondary_intake_deadline
+            ? a.secondary_intake_deadline
+            : a.application_deadline;
+        const bDeadline =
+          b.has_biyearly_intake && b.target_intake === "secondary" && b.secondary_intake_deadline
+            ? b.secondary_intake_deadline
+            : b.application_deadline;
+        cmp = aDeadline - bDeadline;
+      } else if (sortField === "tier") {
+        const tierRank = { reach: 1, match: 2, safety: 3 };
+        cmp = tierRank[a.tier as keyof typeof tierRank] - tierRank[b.tier as keyof typeof tierRank];
+      } else if (sortField === "funding") {
+        cmp = a.funding_type.localeCompare(b.funding_type);
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [programs, searchTerm, sortField, sortDir]);
 
   if (programs === undefined) {
     return <div className="text-sm text-muted-foreground p-4">Loading programs...</div>;
@@ -38,40 +94,6 @@ export function ProgramList() {
     );
   }
 
-  const filteredPrograms = programs.filter(prog => 
-    prog.university.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    prog.department.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (prog.program_name && prog.program_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (prog.organization?.location && prog.organization.location.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
-
-  const sortedPrograms = [...filteredPrograms].sort((a, b) => {
-    let cmp = 0;
-    if (sortField === "preference") {
-      const aRank = a.preference_rank ?? 999999;
-      const bRank = b.preference_rank ?? 999999;
-      cmp = aRank - bRank;
-    } else if (sortField === "program") {
-      cmp = a.university.localeCompare(b.university);
-    } else if (sortField === "degree") {
-      cmp = a.degree_type.localeCompare(b.degree_type);
-    } else if (sortField === "deadline") {
-      const aDeadline = (a.has_biyearly_intake && a.target_intake === "secondary" && a.secondary_intake_deadline) 
-        ? a.secondary_intake_deadline 
-        : a.application_deadline;
-      const bDeadline = (b.has_biyearly_intake && b.target_intake === "secondary" && b.secondary_intake_deadline) 
-        ? b.secondary_intake_deadline 
-        : b.application_deadline;
-      cmp = aDeadline - bDeadline;
-    } else if (sortField === "tier") {
-      const tierRank = { "reach": 1, "match": 2, "safety": 3 };
-      cmp = tierRank[a.tier as keyof typeof tierRank] - tierRank[b.tier as keyof typeof tierRank];
-    } else if (sortField === "funding") {
-      cmp = a.funding_type.localeCompare(b.funding_type);
-    }
-    return sortDir === "asc" ? cmp : -cmp;
-  });
-
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDir(sortDir === "asc" ? "desc" : "asc");
@@ -79,11 +101,6 @@ export function ProgramList() {
       setSortField(field);
       setSortDir("asc");
     }
-  };
-
-  const SortIcon = ({ field }: { field: SortField }) => {
-    if (sortField !== field) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-20 inline" />;
-    return sortDir === "asc" ? <ArrowUp className="w-3 h-3 ml-1 inline" /> : <ArrowDown className="w-3 h-3 ml-1 inline" />;
   };
 
   return (
@@ -103,22 +120,22 @@ export function ProgramList() {
           <thead className="text-xs text-muted-foreground uppercase bg-secondary/50 border-b border-border/50 select-none">
             <tr>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("program")}>
-                <div className="flex items-center">Program <SortIcon field="program" /></div>
+                <div className="flex items-center">Program <ProgramSortIcon field="program" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("degree")}>
-                <div className="flex items-center">Degree <SortIcon field="degree" /></div>
+                <div className="flex items-center">Degree <ProgramSortIcon field="degree" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("deadline")}>
-                <div className="flex items-center">Deadline <SortIcon field="deadline" /></div>
+                <div className="flex items-center">Deadline <ProgramSortIcon field="deadline" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("tier")}>
-                <div className="flex items-center">Tier <SortIcon field="tier" /></div>
+                <div className="flex items-center">Tier <ProgramSortIcon field="tier" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("funding")}>
-                <div className="flex items-center">Funding <SortIcon field="funding" /></div>
+                <div className="flex items-center">Funding <ProgramSortIcon field="funding" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors w-28" onClick={() => handleSort("preference")}>
-                <div className="flex items-center">Preference <SortIcon field="preference" /></div>
+                <div className="flex items-center">Preference <ProgramSortIcon field="preference" sortField={sortField} sortDir={sortDir} /></div>
               </th>
             </tr>
           </thead>

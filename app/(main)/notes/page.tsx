@@ -51,7 +51,7 @@ export default function NotesPage() {
           <EighthSemNoteModal>
             <Button variant="outline" className="text-industry border-industry/50 hover:bg-industry/10 h-8">
               <Briefcase className="h-4 w-4 mr-2" />
-              Log 8th Sem Note
+              Log Industry Note
             </Button>
           </EighthSemNoteModal>
           <MastersNoteModal>
@@ -75,7 +75,7 @@ export default function NotesPage() {
             onClick={() => setActiveTab("8th_sem")}
             className={cn("px-4 py-1.5 text-sm font-medium rounded-t-md transition-colors", activeTab === "8th_sem" ? "bg-industry/20 text-industry" : "text-muted-foreground hover:text-foreground")}
           >
-            8th Sem
+            Industry Track
           </button>
           <button 
             onClick={() => setActiveTab("masters")}
@@ -171,7 +171,7 @@ export default function NotesPage() {
                         <div className="mt-3 pt-3 border-t border-border/50 flex flex-wrap gap-2 items-center">
                           <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border", getTrackColor(note.track))}>
                             {getTrackIcon(note.track)}
-                            {note.track === "8th_sem" ? "8th Sem" : "Master's Track"}
+                            {note.track === "8th_sem" ? "Industry Track" : "Academia Track"}
                           </span>
                           {note.entityName && (
                             <span className="text-xs text-muted-foreground font-medium bg-secondary px-2 py-0.5 rounded-md">

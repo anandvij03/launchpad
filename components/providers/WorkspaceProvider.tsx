@@ -174,7 +174,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeWorkspace, selectedId]);
 
-  const setActiveWorkspaceId = (id: Id<"workspaces">) => {
+  const setActiveWorkspaceId = useCallback((id: Id<"workspaces">) => {
     const idStr = String(id);
     setSelectedId(idStr);
     try {
@@ -182,21 +182,33 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-  };
+  }, []);
 
   const role: WorkspaceRole = activeWorkspace?.role || "owner";
-  const value: WorkspaceContextValue = {
-    workspaces: workspaces || [],
-    activeWorkspace,
-    activeWorkspaceId: activeWorkspace?._id || null,
-    role,
-    isOwner: role === "owner",
-    canEdit: role === "owner" || role === "editor",
-    isLoading: isAuthLoading || (isAuthenticated && workspaces === undefined),
-    authError,
-    setActiveWorkspaceId,
-    retryWorkspaceInit,
-  };
+  const value = useMemo<WorkspaceContextValue>(
+    () => ({
+      workspaces: workspaces || [],
+      activeWorkspace,
+      activeWorkspaceId: activeWorkspace?._id || null,
+      role,
+      isOwner: role === "owner",
+      canEdit: role === "owner" || role === "editor",
+      isLoading: isAuthLoading || (isAuthenticated && workspaces === undefined),
+      authError,
+      setActiveWorkspaceId,
+      retryWorkspaceInit,
+    }),
+    [
+      workspaces,
+      activeWorkspace,
+      role,
+      isAuthLoading,
+      isAuthenticated,
+      authError,
+      setActiveWorkspaceId,
+      retryWorkspaceInit,
+    ]
+  );
 
   return (
     <WorkspaceContext.Provider value={value}>

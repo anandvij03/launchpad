@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@workos-inc/authkit-nextjs/components";
-import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { AccessibleWorkspace, useWorkspace, WorkspaceRole } from "@/components/providers/WorkspaceProvider";
 import { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand/BrandLogo";
@@ -17,42 +17,55 @@ import {
   Settings,
   Menu,
   X,
-  Database,
   Layers,
   Eye,
   Pencil,
   LogOut
 } from "lucide-react";
 
-export function Sidebar() {
-  const pathname = usePathname();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { user, signOut } = useAuth();
-  const { workspaces, activeWorkspace, activeWorkspaceId, setActiveWorkspaceId, role } = useWorkspace();
+const NAV_ITEMS = [
+  { name: "Today", href: "/", icon: Calendar, color: "text-primary" },
+  { name: "Industry Track", href: "/industry", icon: Briefcase, color: "text-industry" },
+  { name: "Academia Track", href: "/academia", icon: GraduationCap, color: "text-academia" },
+  { name: "Notes & Log", href: "/notes", icon: FileText, color: "text-blue-500" },
+  { name: "Contacts", href: "/contacts", icon: Users, color: "text-foreground" },
+  { name: "Documents", href: "/documents", icon: FileText, color: "text-foreground" },
+  { name: "Settings", href: "/settings", icon: Settings, color: "text-foreground" },
+] as const;
 
-  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim();
-  const displayName = fullName || user?.email?.split("@")[0] || "Account";
-  const initials = displayName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || "")
-    .join("") || "U";
+interface SidebarContentProps {
+  pathname: string;
+  workspaces: AccessibleWorkspace[];
+  activeWorkspace: AccessibleWorkspace | null;
+  activeWorkspaceId: Id<"workspaces"> | null;
+  setActiveWorkspaceId: (id: Id<"workspaces">) => void;
+  role: WorkspaceRole;
+  displayName: string;
+  initials: string;
+  userEmail?: string | null;
+  profilePictureUrl?: string | null;
+  onCloseMobile: () => void;
+  onSignOut: () => void;
+}
 
-  const nav = [
-    { name: "Today", href: "/", icon: Calendar, color: "text-primary" },
-    { name: "8th Sem Track", href: "/8thsemapplications", icon: Briefcase, color: "text-industry" },
-    { name: "Academia Track", href: "/academia", icon: GraduationCap, color: "text-academia" },
-    { name: "Notes & Log", href: "/notes", icon: FileText, color: "text-blue-500" },
-
-    { name: "Contacts", href: "/contacts", icon: Users, color: "text-foreground" },
-    { name: "Documents", href: "/documents", icon: FileText, color: "text-foreground" },
-    { name: "Settings", href: "/settings", icon: Settings, color: "text-foreground" },
-  ];
-
-  const SidebarContent = () => (
+function SidebarContent({
+  pathname,
+  workspaces,
+  activeWorkspace,
+  activeWorkspaceId,
+  setActiveWorkspaceId,
+  role,
+  displayName,
+  initials,
+  userEmail,
+  profilePictureUrl,
+  onCloseMobile,
+  onSignOut,
+}: SidebarContentProps) {
+  return (
     <>
       <div className="px-5 py-4 border-b border-border/50 flex justify-between items-center">
-        <Link href="/" onClick={() => setMobileMenuOpen(false)} className="group">
+        <Link href="/" onClick={onCloseMobile} className="group">
           <BrandLogo
             size="md"
             subtitle="Two-track career CRM"
@@ -60,9 +73,9 @@ export function Sidebar() {
           />
         </Link>
         {/* Close button for mobile only */}
-        <button 
+        <button
           className="md:hidden p-2 -mr-2 text-muted-foreground hover:text-foreground"
-          onClick={() => setMobileMenuOpen(false)}
+          onClick={onCloseMobile}
           aria-label="Close navigation menu"
         >
           <X className="h-5 w-5" />
@@ -111,18 +124,18 @@ export function Sidebar() {
         </div>
       )}
       <nav className="p-4 flex-1 flex flex-col gap-2 overflow-y-auto">
-        {nav.map((item) => {
+        {NAV_ITEMS.map((item) => {
           const isActive = pathname.startsWith(item.href) && (item.href !== "/" || pathname === "/");
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={onCloseMobile}
               className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                isActive 
-                  ? "bg-secondary text-foreground" 
+                isActive
+                  ? "bg-secondary text-foreground"
                   : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
               )}
             >
@@ -134,11 +147,13 @@ export function Sidebar() {
       </nav>
       <div className="p-4 border-t border-border/50 flex items-center justify-between gap-2 mt-auto">
         <div className="flex items-center gap-2.5 min-w-0">
-          {user?.profilePictureUrl ? (
+          {profilePictureUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={user.profilePictureUrl}
+              src={profilePictureUrl}
               alt={displayName}
+              width={32}
+              height={32}
               className="h-8 w-8 rounded-full object-cover border border-border/60 shrink-0"
             />
           ) : (
@@ -148,14 +163,14 @@ export function Sidebar() {
           )}
           <div className="min-w-0">
             <div className="text-xs font-medium text-foreground truncate">{displayName}</div>
-            {user?.email && (
-              <div className="text-[10px] text-muted-foreground truncate">{user.email}</div>
+            {userEmail && (
+              <div className="text-[10px] text-muted-foreground truncate">{userEmail}</div>
             )}
           </div>
         </div>
         <button
           type="button"
-          onClick={() => void signOut({ returnTo: `${window.location.origin}/` })}
+          onClick={onSignOut}
           className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors shrink-0"
           title="Sign out"
         >
@@ -176,13 +191,29 @@ export function Sidebar() {
       </div>
     </>
   );
+}
+
+export function Sidebar() {
+  const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, signOut } = useAuth();
+  const { workspaces, activeWorkspace, activeWorkspaceId, setActiveWorkspaceId, role } = useWorkspace();
+
+  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim();
+  const displayName = fullName || user?.email?.split("@")[0] || "Account";
+  const initials =
+    displayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("") || "U";
 
   return (
     <>
       {/* Mobile Top Bar */}
       <div className="md:hidden flex items-center justify-between px-4 py-3.5 border-b border-border/50 bg-card">
         <div className="flex items-center gap-3">
-          <button 
+          <button
             className="p-1 -ml-1 text-foreground"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open navigation menu"
@@ -197,18 +228,33 @@ export function Sidebar() {
 
       {/* Mobile Drawer Overlay */}
       {mobileMenuOpen && (
-        <div 
-          className="fixed inset-0 bg-background/80 backdrop-blur-sm z-40 md:hidden"
+        <div
+          className="fixed inset-0 bg-background/90 z-40 md:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Sidebar (Desktop fixed, Mobile sliding drawer) */}
-      <div className={cn(
-        "fixed inset-y-0 left-0 z-50 w-64 bg-card border-r border-border/50 flex flex-col transition-transform duration-200 ease-in-out md:static md:translate-x-0",
-        mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
-      )}>
-        <SidebarContent />
+      <div
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 w-64 bg-card border-r border-border/50 flex flex-col transition-transform duration-200 ease-in-out md:static md:translate-x-0",
+          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+        )}
+      >
+        <SidebarContent
+          pathname={pathname}
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          activeWorkspaceId={activeWorkspaceId}
+          setActiveWorkspaceId={setActiveWorkspaceId}
+          role={role}
+          displayName={displayName}
+          initials={initials}
+          userEmail={user?.email}
+          profilePictureUrl={user?.profilePictureUrl}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          onSignOut={() => void signOut({ returnTo: `${window.location.origin}/` })}
+        />
       </div>
     </>
   );
