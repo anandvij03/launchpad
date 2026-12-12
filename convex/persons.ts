@@ -93,7 +93,10 @@ export const triggerFollowUpReminders = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const persons = await ctx.db.query("persons").collect();
+    const persons = await ctx.db
+      .query("persons")
+      .withIndex("by_follow_up_at", (q) => q.gte("follow_up_at", 0).lte("follow_up_at", now))
+      .collect();
 
     for (const person of persons) {
       if (person.follow_up_at && person.follow_up_at <= now) {

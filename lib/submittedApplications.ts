@@ -511,7 +511,7 @@ export function buildSubmittedApplications(params: {
     });
   }
 
-  // 3. 8th Sem Industry Track
+  // 3. Industry Applications Track
   for (const app of applications) {
     if (!isIndustrySubmittedStatus(app.status)) continue;
     const itemId = `ind_${app._id}`;
@@ -520,7 +520,7 @@ export function buildSubmittedApplications(params: {
       indOverride?.status_portal_url ?? app.status_portal_url;
 
     const orgName = app.organization?.name || app.opportunity?.title || "Company";
-    const roleTitle = app.opportunity?.title || "Internship Role";
+    const roleTitle = app.opportunity?.title || "Industry Role";
 
     let stage: NormalizedPostStage = "submitted";
     let statusLabel = "Submitted & Under Review";
@@ -588,7 +588,7 @@ export function buildSubmittedApplications(params: {
 
       portalUrl: app.portal_url || app.opportunity?.website,
       statusPortalUrl: resolvedStatusPortalUrl,
-      detailUrl: app.opportunity ? `/8thsemapplications/${app.opportunity._id}` : "/8thsemapplications",
+      detailUrl: app.opportunity ? `/industry/${app.opportunity._id}` : "/industry",
 
       tests: [],
       looseEnds,

@@ -18,7 +18,7 @@ export default function IndustryShortlistPage() {
           <Button 
             variant="ghost" 
             size="icon" 
-            onClick={() => router.push('/8thsemapplications')} 
+            onClick={() => router.push('/industry')} 
             className="h-8 w-8 shrink-0"
             title="Back to Pipeline"
           >
@@ -26,13 +26,13 @@ export default function IndustryShortlistPage() {
           </Button>
           <div>
             <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>
-            <p className="text-sm text-muted-foreground">8th Sem Track Shortlist</p>
+            <p className="text-sm text-muted-foreground">Industry Applications Shortlist</p>
           </div>
         </div>
         <div className="flex items-center gap-3 flex-wrap self-start sm:self-auto">
           <Button 
             variant="outline" 
-            onClick={() => router.push('/8thsemapplications')}
+            onClick={() => router.push('/industry')}
             className="flex items-center gap-1.5"
           >
             <Kanban className="h-4 w-4" />

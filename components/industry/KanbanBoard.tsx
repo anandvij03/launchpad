@@ -1022,7 +1022,7 @@ export function KanbanBoard() {
   const archivedApps = filteredApps.filter((a) => mapAppToColumnId(a.status) === "archived_outcomes");
 
   const handleAppClick = (app: any) => {
-    router.push(`/8thsemapplications/${app.opportunity_id}`);
+    router.push(`/industry/${app.opportunity_id}`);
   };
 
   return (

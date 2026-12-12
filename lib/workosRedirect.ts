@@ -1,4 +1,9 @@
 import type { NextRequest } from "next/server";
+import { resolveSafeReturnPath } from "@/lib/utils";
+
+export { resolveSafeReturnPath };
+
+const SAFE_HOST_PATTERN = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
 
 /**
  * Resolves the WorkOS AuthKit callback URI across localhost, Vercel Preview, and Production.
@@ -11,28 +16,15 @@ export function resolveWorkosRedirectUri(request: NextRequest): string {
     return process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI;
   }
 
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto");
-  if (forwardedHost) {
-    return `${forwardedProto || "https"}://${forwardedHost}/callback`;
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedProtoRaw = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const safeProto = forwardedProtoRaw === "http" ? "http" : "https";
+
+  if (forwardedHost && SAFE_HOST_PATTERN.test(forwardedHost)) {
+    return `${safeProto}://${forwardedHost}/callback`;
   }
 
   return `${request.nextUrl.origin}/callback`;
-}
-
-/**
- * Sanitizes an arbitrary relative return path so post-login redirects never leave the origin
- * or bounce back onto auth pages.
- */
-export function resolveSafeReturnPath(raw?: string | null): string {
-  const trimmed = raw?.trim();
-  if (!trimmed || !trimmed.startsWith("/") || trimmed.startsWith("//")) {
-    return "/";
-  }
-  if (trimmed === "/sign-in" || trimmed.startsWith("/sign-in?") || trimmed === "/sign-up" || trimmed.startsWith("/sign-up?")) {
-    return "/";
-  }
-  return trimmed;
 }
 
 /**

@@ -50,7 +50,7 @@ export function EighthSemNoteModal({ children }: { children: React.ReactNode }) 
       <Dialog 
         open={open} 
         onClose={() => setOpen(false)}
-        title="Log 8th Sem Note"
+        title="Log Industry Note"
         className="max-w-md"
       >
         <div className="space-y-4">

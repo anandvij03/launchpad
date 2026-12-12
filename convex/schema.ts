@@ -229,7 +229,8 @@ export default defineSchema({
     .index("by_organization", ["organization_id"])
     .index("by_deadline", ["application_deadline"])
     .index("by_fit_score", ["fit_score"])
-    .index("by_workspace", ["workspace_id"]),
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_status", ["workspace_id", "status"]),
 
   // -------------------------------------------------------------------------
   // Application — Industry track (doc 01, doc 03)
@@ -445,7 +446,8 @@ export default defineSchema({
   })
     .index("by_program", ["program_id"])
     .index("by_status", ["status"])
-    .index("by_workspace", ["workspace_id"]),
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_program", ["workspace_id", "program_id"]),
 
   // -------------------------------------------------------------------------
   // Document — shared (doc 01, doc 05, doc 06)
@@ -477,7 +479,9 @@ export default defineSchema({
   })
     .index("by_target", ["target_type", "target_id"])
     .index("by_type", ["type"])
-    .index("by_workspace", ["workspace_id"]),
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_target", ["workspace_id", "target_type", "target_id"])
+    .index("by_storage_id", ["storage_id"]),
 
   // -------------------------------------------------------------------------
   // DeadlineEvent — shared (doc 01, doc 06)
@@ -562,7 +566,8 @@ export default defineSchema({
     program_id: v.optional(v.id("programs")),
   })
     .index("by_track", ["track"])
-    .index("by_workspace", ["workspace_id"]),
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_track", ["workspace_id", "track"]),
 
   // -------------------------------------------------------------------------
   // User Settings (doc 04, Fit Scoring)
@@ -599,7 +604,8 @@ export default defineSchema({
   })
     .index("by_program", ["program_id"])
     .index("by_status", ["status"])
-    .index("by_workspace", ["workspace_id"]),
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_program", ["workspace_id", "program_id"]),
 
   // -------------------------------------------------------------------------
   // Recommender Messages (Feedback/Notes from Public Portal)
@@ -651,7 +657,8 @@ export default defineSchema({
   })
     .index("by_program", ["program_id"])
     .index("by_status", ["status"])
-    .index("by_workspace", ["workspace_id"]),
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_program", ["workspace_id", "program_id"]),
 
   // -------------------------------------------------------------------------
   // Workspaces & Whitelist Access (Multi-Tenant Isolation)

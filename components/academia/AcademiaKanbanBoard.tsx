@@ -3,10 +3,10 @@
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspaceMutation } from "@/components/providers/WorkspaceProvider";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, AlertCircle, ExternalLink, Plus } from "lucide-react";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
 
 const COLUMNS = [
   { id: "shortlisted", title: "Shortlisted", className: "col-span-1 md:col-span-2 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
@@ -56,23 +56,41 @@ export function AcademiaKanbanBoard({ applications }: { applications: any[] }) {
     }
   };
 
+  const appsByColumn = useMemo(() => {
+    const getAppTargetDeadline = (item: any) => {
+      const hasBiyearly = Boolean(item.program?.has_biyearly_intake);
+      const target = item.program?.target_intake || "primary";
+      if (hasBiyearly && target === "secondary" && item.program?.secondary_intake_deadline) {
+        return item.program.secondary_scholarship_deadline || item.program.secondary_intake_deadline;
+      }
+      return item.program?.scholarship_deadline || item.program?.application_deadline || 0;
+    };
+
+    const grouped: Record<Status, any[]> = {
+      shortlisted: [],
+      requirements_mapped: [],
+      application_started: [],
+      materials_complete: [],
+      submitted: [],
+      interview_additional_requested: [],
+      decision_received: [],
+    };
+    for (const app of applications) {
+      const mapped = getMappedStatus(app.status) as Status;
+      if (grouped[mapped]) {
+        grouped[mapped].push(app);
+      }
+    }
+    for (const col of COLUMNS) {
+      grouped[col.id].sort((a, b) => getAppTargetDeadline(a) - getAppTargetDeadline(b));
+    }
+    return grouped;
+  }, [applications]);
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 min-h-full pb-4 auto-rows-[400px]">
       {COLUMNS.map((col) => {
-        const columnApps = applications
-          .filter(a => getMappedStatus(a.status) === col.id)
-          .sort((a, b) => {
-            const getAppTargetDeadline = (item: any) => {
-              const hasBiyearly = Boolean(item.program?.has_biyearly_intake);
-              const target = item.program?.target_intake || "primary";
-              if (hasBiyearly && target === "secondary" && item.program?.secondary_intake_deadline) {
-                return item.program.secondary_scholarship_deadline || item.program.secondary_intake_deadline;
-              }
-              // If "both" or "primary", prioritize earlier (Fall/Primary)
-              return item.program?.scholarship_deadline || item.program?.application_deadline || 0;
-            };
-            return getAppTargetDeadline(a) - getAppTargetDeadline(b);
-          });
+        const columnApps = appsByColumn[col.id];
         
         return (
           <div 
@@ -266,11 +284,14 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
           </div>
         )}
         <div className="mt-1">
-          {app.program.portal_url ? (
+          {toSafeExternalUrl(app.program.portal_url) ? (
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                window.open(app.program.portal_url, '_blank', 'noopener,noreferrer');
+                const safePortalUrl = toSafeExternalUrl(app.program.portal_url);
+                if (safePortalUrl) {
+                  window.open(safePortalUrl, '_blank', 'noopener,noreferrer');
+                }
               }}
               className="w-full flex items-center justify-center gap-1 text-[10px] font-semibold bg-academia/10 text-academia hover:bg-academia/20 py-1.5 rounded transition-colors"
             >

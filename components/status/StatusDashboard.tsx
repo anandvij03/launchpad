@@ -622,7 +622,7 @@ export function StatusDashboard({
               </h2>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 This page automatically appears in your navigation once at least one
-                academic program, scholarship, or 8th Sem application has been marked as
+                academic program, scholarship, or industry application has been marked as
                 submitted.
               </p>
             </div>
@@ -639,11 +639,11 @@ export function StatusDashboard({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => router.push("/8thsemapplications")}
+                onClick={() => router.push("/industry")}
                 className="text-xs"
               >
                 <Briefcase className="w-3.5 h-3.5 mr-1.5 text-industry" />
-                8th Sem Track
+                Industry Track
               </Button>
             </div>
           </div>
@@ -685,11 +685,11 @@ export function StatusDashboard({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => router.push("/8thsemapplications")}
+                onClick={() => router.push("/industry")}
                 className="h-9 text-xs"
               >
                 <Briefcase className="w-3.5 h-3.5 mr-1.5 text-industry" />
-                8th Sem Track
+                Industry Track
               </Button>
             ) : undefined
           }
@@ -753,7 +753,7 @@ export function StatusDashboard({
                   )}
                 >
                   <Briefcase className="w-3.5 h-3.5" />
-                  <span>8th Sem Track</span>
+                  <span>Industry Track</span>
                   <span
                     className={cn(
                       "px-1.5 py-0.2 rounded-full text-[10px] font-bold",
@@ -790,7 +790,7 @@ export function StatusDashboard({
               Showing{" "}
               <strong className="text-foreground">
                 {trackFilter === "industry"
-                  ? "8th Sem Track"
+                  ? "Industry Track"
                   : trackFilter === "academia"
                   ? "Academia Programs"
                   : trackFilter === "scholarship"
@@ -820,7 +820,7 @@ export function StatusDashboard({
               <div className="text-2xl font-bold mt-1.5">{stats.total}</div>
               <div className="text-[11px] text-muted-foreground mt-1 truncate">
                 {trackFilter === "industry"
-                  ? `${counts.industryCount} Internship${counts.industryCount === 1 ? "" : "s"}`
+                  ? `${counts.industryCount} Role${counts.industryCount === 1 ? "" : "s"}`
                   : trackFilter === "academia"
                   ? `${counts.academiaCount} Program${counts.academiaCount === 1 ? "" : "s"}`
                   : trackFilter === "scholarship"
@@ -834,7 +834,7 @@ export function StatusDashboard({
                       .join(" • ")
                   : [
                       academiaGroupCount > 0 ? `${academiaGroupCount} Academia` : null,
-                      counts.industryCount > 0 ? `${counts.industryCount} 8th Sem` : null,
+                      counts.industryCount > 0 ? `${counts.industryCount} Industry` : null,
                     ]
                       .filter(Boolean)
                       .join(" • ")}
@@ -1200,7 +1200,7 @@ export function StatusDashboard({
                 ) : trackFilter === "industry" ? (
                   <div className="px-3 py-1.5 rounded-md font-semibold bg-industry text-white flex items-center gap-1.5 shrink-0">
                     <Briefcase className="w-3.5 h-3.5" />
-                    8th Sem Internships ({counts.industryCount})
+                    Industry Applications ({counts.industryCount})
                   </div>
                 ) : (
                   <>
@@ -1248,7 +1248,7 @@ export function StatusDashboard({
                         )}
                       >
                         <Briefcase className="w-3.5 h-3.5" />
-                        8th Sem ({counts.industryCount})
+                        Industry ({counts.industryCount})
                       </button>
                     )}
                   </>
@@ -1400,7 +1400,7 @@ export function StatusDashboard({
                                 ? "Program"
                                 : item.track === "scholarship"
                                 ? "Scholarship"
-                                : "8th Sem"}
+                                : "Industry"}
                             </span>
                             {item.tier && (
                               <span

@@ -302,12 +302,12 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
   }, [executeSave]);
 
   // Manual Save handler
-  const handleManualSave = async () => {
+  const handleManualSave = useCallback(async () => {
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
     }
     await executeSave();
-  };
+  }, [executeSave]);
 
   // Keyboard shortcut Ctrl+S / Cmd+S for instant save
   useEffect(() => {

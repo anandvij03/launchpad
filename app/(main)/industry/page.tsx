@@ -2,13 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Activity, ArrowLeft, Plus, ListFilter, Kanban, GitFork } from "lucide-react";
 import { KanbanBoard } from "@/components/industry/KanbanBoard";
-import { IndustrySeasonSankey } from "@/components/industry/IndustrySeasonSankey";
-import { AddOpportunityDialog } from "@/components/industry/AddOpportunityDialog";
 import { useSubmittedCounts } from "@/lib/useSubmittedCounts";
 import { cn } from "@/lib/utils";
+
+const IndustrySeasonSankey = dynamic(
+  () => import("@/components/industry/IndustrySeasonSankey").then((m) => m.IndustrySeasonSankey),
+  { ssr: false, loading: () => <div className="p-8 text-sm text-muted-foreground">Loading season flow...</div> }
+);
+const AddOpportunityDialog = dynamic(
+  () => import("@/components/industry/AddOpportunityDialog").then((m) => m.AddOpportunityDialog),
+  { ssr: false }
+);
 
 export default function IndustryPipelinePage() {
   const router = useRouter();
@@ -31,9 +39,9 @@ export default function IndustryPipelinePage() {
           </Button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight">8th Sem Internship Pipeline</h1>
+              <h1 className="text-lg font-bold tracking-tight">Industry Applications</h1>
               <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-industry/15 text-industry border border-industry/30">
-                Industry Track
+                Jobs &amp; Internships
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -86,7 +94,7 @@ export default function IndustryPipelinePage() {
           <Button 
             variant="outline" 
             size="sm"
-            onClick={() => router.push('/8thsemapplications/shortlist')}
+            onClick={() => router.push('/industry/shortlist')}
             className="flex items-center gap-1.5 h-8 text-xs font-medium"
           >
             <ListFilter className="h-3.5 w-3.5" />
@@ -113,10 +121,12 @@ export default function IndustryPipelinePage() {
         </main>
       )}
 
-      <AddOpportunityDialog
-        open={addDialogOpen}
-        onClose={() => setAddDialogOpen(false)}
-      />
+      {addDialogOpen && (
+        <AddOpportunityDialog
+          open={addDialogOpen}
+          onClose={() => setAddDialogOpen(false)}
+        />
+      )}
     </div>
   );
 }

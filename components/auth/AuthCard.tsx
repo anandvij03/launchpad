@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { cn, resolveSafeReturnPath } from "@/lib/utils";
 
 export interface AuthCardProps {
   mode: "sign-in" | "sign-up";
@@ -102,10 +102,9 @@ export function AuthCard({
   );
   const [showAuthkitFallback, setShowAuthkitFallback] = useState(false);
 
-  const safeRedirectParam =
-    redirectUrl && redirectUrl.startsWith("/") && !redirectUrl.startsWith("//")
-      ? redirectUrl
-      : undefined;
+  const safeRedirectParam = redirectUrl
+    ? resolveSafeReturnPath(redirectUrl)
+    : undefined;
 
   const recordPendingConsent = () => {
     try {

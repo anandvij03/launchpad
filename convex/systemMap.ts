@@ -518,7 +518,7 @@ export const getSystemMapData = query({
             date: opp.application_deadline,
             daysLeft: days,
             status: appStatus || opp.status,
-            linkUrl: `/8thsemapplications/${opp._id}`,
+            linkUrl: `/industry/${opp._id}`,
             urgency: getUrgency(days),
             horizon: getHorizon(days),
             details: {
@@ -536,7 +536,7 @@ export const getSystemMapData = query({
               type: "danger",
               title: `Imminent Deadline: ${companyName}`,
               description: `${opp.title} deadline is in ${days} days, but application has not been submitted yet.`,
-              linkUrl: `/8thsemapplications/${opp._id}`,
+              linkUrl: `/industry/${opp._id}`,
               track: "industry",
             });
           }
@@ -561,7 +561,7 @@ export const getSystemMapData = query({
             date: app.oa_date,
             daysLeft: days,
             status: app.status,
-            linkUrl: `/8thsemapplications/${opp._id}`,
+            linkUrl: `/industry/${opp._id}`,
             urgency: getUrgency(days),
             horizon: getHorizon(days),
             details: {
@@ -578,7 +578,7 @@ export const getSystemMapData = query({
               type: "warning",
               title: `OA Deadline Approaching: ${companyName}`,
               description: `Online assessment for ${opp.title} is due in ${days} day(s).`,
-              linkUrl: `/8thsemapplications/${opp._id}`,
+              linkUrl: `/industry/${opp._id}`,
               track: "industry",
             });
           }
@@ -600,7 +600,7 @@ export const getSystemMapData = query({
             date: effectiveFollowUpDate,
             daysLeft: days,
             status: app.status,
-            linkUrl: `/8thsemapplications/${opp._id}`,
+            linkUrl: `/industry/${opp._id}`,
             urgency: getUrgency(days),
             horizon: getHorizon(days),
             details: {
@@ -619,7 +619,7 @@ export const getSystemMapData = query({
               type: "info",
               title: `Follow-up Due: ${companyName}`,
               description: `Scheduled check-in was due ${Math.abs(days)} day(s) ago. Check portal or follow up with recruiter.`,
-              linkUrl: `/8thsemapplications/${opp._id}`,
+              linkUrl: `/industry/${opp._id}`,
               track: "industry",
             });
           }
@@ -641,7 +641,7 @@ export const getSystemMapData = query({
                 date: intDate,
                 daysLeft: days,
                 status: app.status,
-                linkUrl: `/8thsemapplications/${opp._id}`,
+                linkUrl: `/industry/${opp._id}`,
                 urgency: getUrgency(days),
                 horizon: getHorizon(days),
                 details: {
@@ -667,7 +667,7 @@ export const getSystemMapData = query({
             date: app.decision_date,
             daysLeft: days,
             status: app.status,
-            linkUrl: `/8thsemapplications/${opp._id}`,
+            linkUrl: `/industry/${opp._id}`,
             urgency: days <= 7 ? "medium" : "low",
             horizon: getHorizon(days),
             details: {
@@ -692,7 +692,7 @@ export const getSystemMapData = query({
             date: app.applied_at || app.submitted_at || opp.application_deadline || now,
             daysLeft: 0,
             status: app.status,
-            linkUrl: `/8thsemapplications/${opp._id}`,
+            linkUrl: `/industry/${opp._id}`,
             urgency: "low",
             horizon: "active_30d",
             details: {
@@ -752,7 +752,7 @@ export const getSystemMapData = query({
         subtitle: `Custom milestone (${ev.linked_entity_type.replace(/_/g, ' ')})`,
         date: ev.date,
         daysLeft: days,
-        linkUrl: ev.track === "academia" ? "/academia" : "/8thsemapplications",
+        linkUrl: ev.track === "academia" ? "/academia" : "/industry",
         urgency: getUrgency(days),
         horizon: getHorizon(days),
       });
@@ -842,7 +842,7 @@ export const getSystemMapData = query({
             type: "industry_offer",
             title: org?.name || "Company Offer",
             subtitle: opp?.title || "Role Offer",
-            linkUrl: opp ? `/8thsemapplications/${opp._id}` : "/8thsemapplications",
+            linkUrl: opp ? `/industry/${opp._id}` : "/industry",
           };
         }),
         ...awardedScholarships.map(s => ({
@@ -948,7 +948,7 @@ export const getSystemMapData = query({
         pendingDecisionsList.push({
           id: `dec_app_${app._id}`,
           title: companyName,
-          subtitle: opp?.title || "8th Sem Internship",
+          subtitle: opp?.title || "Industry Application",
           track: "industry",
           type: "job",
           status: app.status,
@@ -956,7 +956,7 @@ export const getSystemMapData = query({
           decisionDate: app.decision_date,
           appliedAt: app.applied_at || app.submitted_at,
           portalUrl: app.portal_url || opp?.website,
-          linkUrl: opp ? `/8thsemapplications/${opp._id}` : `/8thsemapplications`,
+          linkUrl: opp ? `/industry/${opp._id}` : `/industry`,
         });
       }
     }

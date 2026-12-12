@@ -33,6 +33,22 @@ const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
   icon: "h-8 w-8",
 };
 
+export function buttonClassName({
+  variant = "default",
+  size = "default",
+  className,
+}: Pick<ButtonProps, "variant" | "size" | "className"> = {}) {
+  return cn(
+    "inline-flex items-center justify-center gap-1.5 rounded-md font-medium",
+    "ring-offset-background transition-colors focus-visible:outline-none",
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+    "disabled:pointer-events-none disabled:opacity-50",
+    variantClasses[variant],
+    sizeClasses[size],
+    className,
+  );
+}
+
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
     { className, variant = "default", size = "default", ...props },
@@ -41,15 +57,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
-        className={cn(
-          "inline-flex items-center justify-center gap-1.5 rounded-md font-medium",
-          "ring-offset-background transition-colors focus-visible:outline-none",
-          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-          "disabled:pointer-events-none disabled:opacity-50",
-          variantClasses[variant],
-          sizeClasses[size],
-          className,
-        )}
+        className={buttonClassName({ variant, size, className })}
         {...props}
       />
     );

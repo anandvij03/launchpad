@@ -62,7 +62,7 @@ export function SystemReadinessDialog({
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                 <span>
-                  <strong>8th Sem Industry Outreach:</strong> All outreach contacts and scheduled interviews have active next steps.
+                  <strong>Industry Outreach:</strong> All outreach contacts and scheduled interviews have active next steps.
                 </span>
               </div>
             </div>

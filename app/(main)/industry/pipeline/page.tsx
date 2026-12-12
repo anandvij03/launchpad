@@ -7,7 +7,7 @@ export default function IndustryPipelineRedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/8thsemapplications");
+    router.replace("/industry");
   }, [router]);
 
   return (

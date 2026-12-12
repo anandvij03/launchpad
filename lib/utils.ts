@@ -5,15 +5,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "2-digit",
+});
+
 export function formatDate(date: number | string | Date | null | undefined): string {
   if (date === null || date === undefined || date === "") return "—";
   const d = new Date(date);
   if (isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit'
-  }).format(d);
+  return DATE_FORMATTER.format(d);
 }
 
 /**
@@ -78,4 +80,40 @@ export function toSafeExternalUrl(raw?: string | null): string | undefined {
       return undefined;
     }
   }
+}
+
+/**
+ * Sanitizes a post-login return path so redirects stay strictly same-origin
+ * (rejecting `//`, `/\`, control characters, or auth page loops).
+ */
+export function resolveSafeReturnPath(raw?: string | null): string {
+  const trimmed = raw?.trim();
+  if (
+    !trimmed ||
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    /[\u0000-\u001f]/.test(trimmed)
+  ) {
+    return "/";
+  }
+
+  try {
+    const parsed = new URL(trimmed, "https://launchpad.local");
+    if (parsed.origin !== "https://launchpad.local") {
+      return "/";
+    }
+  } catch {
+    return "/";
+  }
+
+  if (
+    trimmed === "/sign-in" ||
+    trimmed.startsWith("/sign-in?") ||
+    trimmed === "/sign-up" ||
+    trimmed.startsWith("/sign-up?")
+  ) {
+    return "/";
+  }
+  return trimmed;
 }

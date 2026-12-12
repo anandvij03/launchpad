@@ -5,6 +5,18 @@ import { OAUTH_PKCE_COOKIE_NAME, parseWorkosAuthError } from "@/lib/workosAuthSe
 
 export async function POST(request: NextRequest) {
   try {
+    const originHeader = request.headers.get("origin");
+    const hostHeader = request.headers.get("x-forwarded-host") || request.headers.get("host");
+    if (originHeader && hostHeader) {
+      try {
+        if (new URL(originHeader).host !== hostHeader.split(",")[0].trim()) {
+          return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+        }
+      } catch {
+        return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+      }
+    }
+
     const auth = await withAuth();
     if (!auth.user) {
       return NextResponse.json({ error: "Not authenticated." }, { status: 401 });

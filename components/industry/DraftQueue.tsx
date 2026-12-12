@@ -13,6 +13,19 @@ import { Id } from "@/convex/_generated/dataModel";
 
 type SortField = "opportunity" | "organization" | "deadline" | "preference";
 
+function DraftSortIcon({
+  field,
+  sortField,
+  sortDir,
+}: {
+  field: SortField;
+  sortField: SortField;
+  sortDir: "asc" | "desc";
+}) {
+  if (sortField !== field) return <ArrowUpDown className="ml-1 h-3 w-3 opacity-20" />;
+  return sortDir === "asc" ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />;
+}
+
 export function DraftQueue() {
   const router = useRouter();
   const drafts = useWorkspaceQuery(api.opportunities.listWithOrg, { status: "draft" });
@@ -30,11 +43,6 @@ export function DraftQueue() {
       setSortField(field);
       setSortDir("asc");
     }
-  };
-
-  const SortIcon = ({ field }: { field: SortField }) => {
-    if (sortField !== field) return <ArrowUpDown className="ml-1 h-3 w-3 opacity-20" />;
-    return sortDir === "asc" ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />;
   };
 
   const sortedDrafts = useMemo(() => {
@@ -78,16 +86,16 @@ export function DraftQueue() {
           <thead className="text-xs text-muted-foreground uppercase bg-secondary/50 border-b border-border/50 select-none">
             <tr>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("opportunity")}>
-                <div className="flex items-center">Opportunity <SortIcon field="opportunity" /></div>
+                <div className="flex items-center">Opportunity <DraftSortIcon field="opportunity" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("organization")}>
-                <div className="flex items-center">Organization <SortIcon field="organization" /></div>
+                <div className="flex items-center">Organization <DraftSortIcon field="organization" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors" onClick={() => handleSort("deadline")}>
-                <div className="flex items-center">Deadline <SortIcon field="deadline" /></div>
+                <div className="flex items-center">Deadline <DraftSortIcon field="deadline" sortField={sortField} sortDir={sortDir} /></div>
               </th>
               <th className="px-4 py-3 font-medium cursor-pointer hover:bg-secondary/70 transition-colors w-28" onClick={() => handleSort("preference")}>
-                <div className="flex items-center">Preference <SortIcon field="preference" /></div>
+                <div className="flex items-center">Preference <DraftSortIcon field="preference" sortField={sortField} sortDir={sortDir} /></div>
               </th>
             </tr>
           </thead>
@@ -96,7 +104,7 @@ export function DraftQueue() {
               <tr 
                 key={draft._id} 
                 className="hover:bg-secondary/20 transition-colors group cursor-pointer" 
-                onClick={() => router.push(`/8thsemapplications/${draft._id}`)}
+                onClick={() => router.push(`/industry/${draft._id}`)}
               >
                 <td className="px-4 py-3">
                   <div className="font-medium text-foreground">{draft.title}</div>
