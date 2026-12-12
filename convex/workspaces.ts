@@ -506,7 +506,6 @@ export const exportWorkspaceData = query({
   },
 });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function stripSystemFields(doc: Record<string, any>): any {
   const { _id, _creationTime, workspace_id, ...rest } = doc;
   void _id;

@@ -1,5 +1,8 @@
+import { unstable_rethrow } from "next/navigation";
 import { withAuth } from "@workos-inc/authkit-nextjs";
 import { MainLayoutClient } from "@/components/layout/MainLayoutClient";
+
+export const dynamic = "force-dynamic";
 
 export default async function MainLayout({
   children,
@@ -10,7 +13,8 @@ export default async function MainLayout({
   try {
     const auth = await withAuth();
     initialAuthenticated = Boolean(auth.user);
-  } catch {
+  } catch (err) {
+    unstable_rethrow(err);
     initialAuthenticated = false;
   }
 

@@ -2,7 +2,7 @@
 const nextConfig = {
   experimental: {
     // needed for Convex file uploads in RSC context & optimal icon/utility tree-shaking
-    optimizePackageImports: ["lucide-react", "date-fns", "@dnd-kit/core", "@dnd-kit/sortable"],
+    optimizePackageImports: ["lucide-react", "@dnd-kit/core"],
   },
   async headers() {
     return [

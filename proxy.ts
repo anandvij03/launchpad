@@ -22,7 +22,7 @@ function isPublicPath(pathname: string): boolean {
   );
 }
 
-export default async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const { session, headers } = await authkit(request, {
     redirectUri: resolveWorkosRedirectUri(request),
@@ -33,7 +33,10 @@ export default async function middleware(request: NextRequest) {
   }
 
   if (!session.user && !isPublicPath(pathname)) {
-    const target = pathname === "/" && !search ? "/sign-in" : `/sign-in?redirect_url=${encodeURIComponent(`${pathname}${search}`)}`;
+    const target =
+      pathname === "/" && !search
+        ? "/sign-in"
+        : `/sign-in?redirect_url=${encodeURIComponent(`${pathname}${search}`)}`;
     return handleAuthkitHeaders(request, headers, { redirect: target });
   }
 

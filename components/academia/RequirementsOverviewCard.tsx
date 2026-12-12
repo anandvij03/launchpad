@@ -14,21 +14,21 @@ export function RequirementsOverviewCard() {
   return (
     <Card className="bg-card border-border/50 shadow-sm relative overflow-hidden shrink-0">
       <CardHeader className="pb-3 border-b border-border/50 bg-secondary/10">
-        <div className="flex items-start justify-between">
-          <div>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Settings className="h-5 w-5 text-academia" />
-              Application Requirements Hub
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle className="text-base sm:text-lg flex items-center gap-2">
+              <Settings className="h-5 w-5 text-academia shrink-0" />
+              <span>Application Requirements Hub</span>
             </CardTitle>
             <CardDescription className="mt-1">
               Centralized overview of Standardized Tests, Recommendations, and Transcripts.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button 
               variant="outline" 
               size="sm" 
-              className="border-academia/50 text-academia hover:bg-academia/10"
+              className="border-academia/50 text-academia hover:bg-academia/10 whitespace-nowrap shrink-0"
               onClick={() => router.push("/academia/tests")}
             >
               Tests & Exams
@@ -36,6 +36,7 @@ export function RequirementsOverviewCard() {
             <Button 
               variant="outline" 
               size="sm" 
+              className="whitespace-nowrap shrink-0"
               onClick={() => router.push("/academia/requirements")}
             >
               Requirements
@@ -44,7 +45,7 @@ export function RequirementsOverviewCard() {
         </div>
       </CardHeader>
       
-      <CardContent className="pt-4 flex flex-wrap items-center justify-start gap-6 md:gap-12">
+      <CardContent className="pt-4 flex flex-wrap items-center justify-start gap-x-6 gap-y-4 md:gap-12">
         {stats === undefined ? (
           <div className="text-sm text-muted-foreground animate-pulse py-2">Loading stats...</div>
         ) : (

@@ -38,7 +38,7 @@ export function Dialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 print:hidden">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/75 animate-fade-in"
+        className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
       />
       {/* Panel */}
