@@ -92,6 +92,9 @@ export function StatusDashboard({
     : resolveTrackParam(urlTrackParam);
 
   const [trackFilter, setTrackFilter] = useState<TrackViewFilter>(initialTrack);
+  const [stageFilter, setStageFilter] = useState<
+    "all" | NormalizedPostStage | "loose_ends"
+  >("all");
 
   useEffect(() => {
     if (!defaultTrack && urlTrackParam !== null) {
@@ -99,9 +102,6 @@ export function StatusDashboard({
       setStageFilter("all");
     }
   }, [urlTrackParam, defaultTrack]);
-  const [stageFilter, setStageFilter] = useState<
-    "all" | NormalizedPostStage | "loose_ends"
-  >("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<
     "attention" | "submitted_desc" | "decision_asc" | "alpha" | "preference"
