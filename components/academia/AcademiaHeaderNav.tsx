@@ -107,14 +107,14 @@ export function AcademiaHeaderNav({
     pathname === "/status" || pathname === "/academia/status";
 
   return (
-    <div className="flex items-center gap-2.5 flex-wrap" ref={containerRef}>
+    <div className="relative sm:static flex items-center gap-2.5 flex-wrap" ref={containerRef}>
       {/* Conditional Status Pill — pops up once at least 1 application is submitted */}
       {hasAcademiaSubmitted && !isOnStatus && (
         <Link href="/status?track=academia">
           <Button
             variant="outline"
             size="sm"
-            className="h-9 text-xs font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center gap-1.5"
+            className="h-9 text-xs font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center gap-1.5 whitespace-nowrap"
           >
             <Activity className="h-3.5 w-3.5" />
             <span>Status</span>
@@ -127,13 +127,13 @@ export function AcademiaHeaderNav({
 
       {/* Primary Quick Switcher (Pipeline <-> Shortlist) */}
       <Link href={isOnShortlist ? "/academia" : "/academia/shortlist"}>
-        <Button variant="outline" size="sm" className="h-9 text-xs font-medium">
+        <Button variant="outline" size="sm" className="h-9 text-xs font-medium whitespace-nowrap">
           {isOnShortlist ? "Pipeline Board" : "Program Shortlist"}
         </Button>
       </Link>
 
       {/* Grouped Hamburger Menu for Academia Tools */}
-      <div className="relative">
+      <div className="sm:relative">
         <Button
           type="button"
           variant="outline"
@@ -159,7 +159,7 @@ export function AcademiaHeaderNav({
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 mt-2 w-72 rounded-xl border border-border/70 bg-card shadow-lg z-50 p-1.5 space-y-0.5"
+            className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border/70 bg-card shadow-2xl shadow-black/50 z-50 p-1.5 space-y-0.5"
           >
             <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Academia Track
