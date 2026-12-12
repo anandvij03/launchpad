@@ -7,6 +7,7 @@ import { useAuth } from "@workos-inc/authkit-nextjs/components";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import {
   Calendar,
   Briefcase,
@@ -50,15 +51,19 @@ export function Sidebar() {
 
   const SidebarContent = () => (
     <>
-      <div className="p-6 border-b border-border/50 flex justify-between items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">LAUNCHPAD</h1>
-          <p className="text-xs text-muted-foreground mt-1">Two-track career CRM</p>
-        </div>
+      <div className="px-5 py-4 border-b border-border/50 flex justify-between items-center">
+        <Link href="/" onClick={() => setMobileMenuOpen(false)} className="group">
+          <BrandLogo
+            size="md"
+            subtitle="Two-track career CRM"
+            wordmarkClassName="group-hover:text-primary transition-colors"
+          />
+        </Link>
         {/* Close button for mobile only */}
         <button 
           className="md:hidden p-2 -mr-2 text-muted-foreground hover:text-foreground"
           onClick={() => setMobileMenuOpen(false)}
+          aria-label="Close navigation menu"
         >
           <X className="h-5 w-5" />
         </button>
@@ -157,21 +162,36 @@ export function Sidebar() {
           <LogOut className="h-4 w-4" />
         </button>
       </div>
+      <div className="px-4 pb-3 flex items-center justify-between text-[10px] text-muted-foreground/75">
+        <div className="flex items-center gap-2.5">
+          <Link href="/privacy" className="hover:text-foreground transition-colors">
+            Privacy
+          </Link>
+          <span>·</span>
+          <Link href="/terms" className="hover:text-foreground transition-colors">
+            Terms
+          </Link>
+        </div>
+        <span>v0.1</span>
+      </div>
     </>
   );
 
   return (
     <>
       {/* Mobile Top Bar */}
-      <div className="md:hidden flex items-center justify-between p-4 border-b border-border/50 bg-card">
+      <div className="md:hidden flex items-center justify-between px-4 py-3.5 border-b border-border/50 bg-card">
         <div className="flex items-center gap-3">
           <button 
             className="p-1 -ml-1 text-foreground"
             onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
           >
             <Menu className="h-6 w-6" />
           </button>
-          <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>
+          <Link href="/">
+            <BrandLogo size="sm" />
+          </Link>
         </div>
       </div>
 

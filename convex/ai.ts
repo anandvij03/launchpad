@@ -88,8 +88,72 @@ export const saveScoreToPerson = mutation({
 });
 
 // ---------------------------------------------------------------------------
-// OpenRouter AI Action
+// OpenRouter AI Helper (ZDR + Data-Collection Opt-Out)
 // ---------------------------------------------------------------------------
+async function callOpenRouterJson<T = any>({
+  title,
+  systemPrompt,
+  userPrompt,
+  modelId = "openai/gpt-4o-mini",
+}: {
+  title: string;
+  systemPrompt: string;
+  userPrompt: string;
+  modelId?: string;
+}): Promise<T> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    throw new Error("OPENROUTER_API_KEY environment variable not set.");
+  }
+
+  const referer =
+    process.env.OPENROUTER_SITE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    "https://launchpad.app";
+
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      "HTTP-Referer": referer,
+      "X-Title": title,
+    },
+    body: JSON.stringify({
+      model: modelId,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      response_format: { type: "json_object" },
+      provider: {
+        data_collection: "deny",
+        zdr: true,
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`OpenRouter API Error (${title}):`, errorText);
+    throw new Error("Failed to get response from OpenRouter.");
+  }
+
+  const data = await response.json();
+  const content = data?.choices?.[0]?.message?.content?.trim();
+  if (!content) {
+    throw new Error("LLM returned an empty response.");
+  }
+
+  try {
+    const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    return JSON.parse(cleaned) as T;
+  } catch {
+    console.error(`Failed to parse JSON from LLM (${title})`, content);
+    throw new Error("LLM did not return valid JSON.");
+  }
+}
+
 export const scoreFit = action({
   args: {
     workspace_id: v.optional(v.id("workspaces")),
@@ -97,7 +161,7 @@ export const scoreFit = action({
     opportunityId: v.optional(v.id("opportunities")),
     personId: v.optional(v.id("persons")),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ score: number; rationale: string }> => {
     await requireAuthenticatedIdentity(ctx);
     // 1. Fetch User Settings
     const settings = await ctx.runQuery(api.ai.getUserSettings, {
@@ -126,49 +190,11 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
     const userPrompt = `Text to evaluate:\n\n${args.textToScore}`;
 
     // 3. Call OpenRouter
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY environment variable not set.");
-    }
-
-    // Standard fallback model that reliably supports JSON format
-    const modelId = "openai/gpt-4o-mini"; 
-
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`,
-        "HTTP-Referer": "http://localhost:3000", // Required by OpenRouter
-        "X-Title": "Launchpad Agent", // Required by OpenRouter
-      },
-      body: JSON.stringify({
-        model: modelId,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt }
-        ],
-        response_format: { type: "json_object" }
-      }),
+    const result = await callOpenRouterJson<{ score: number; rationale: string }>({
+      title: "Launchpad Agent",
+      systemPrompt,
+      userPrompt,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("OpenRouter API Error:", errorText);
-      throw new Error("Failed to fetch score from OpenRouter.");
-    }
-
-    const data = await response.json();
-    let result;
-    try {
-      const content = data.choices[0].message.content.trim();
-      // Remove any trailing/leading markdown code blocks if the model ignored instructions
-      const cleaned = content.replace(/^```json/g, "").replace(/```$/g, "");
-      result = JSON.parse(cleaned);
-    } catch (e) {
-      console.error("Failed to parse JSON from LLM", data.choices[0].message.content);
-      throw new Error("LLM did not return valid JSON.");
-    }
 
     // 4. Save to Database
     if (args.opportunityId) {
@@ -224,11 +250,6 @@ export const generateSopOutline = action({
     const keywords = settings?.profile_keywords || [];
     const interests = settings?.research_interests || "";
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY environment variable not set.");
-    }
-
     const facultySummary =
       args.facultyProfiles && args.facultyProfiles.length > 0
         ? args.facultyProfiles
@@ -271,39 +292,11 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
 
     const userPrompt = `Essay Prompt:\n"${args.prompt}"`;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-        "HTTP-Referer": "http://localhost:3000",
-        "X-Title": "Launchpad SOP Studio",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        response_format: { type: "json_object" },
-      }),
+    return await callOpenRouterJson({
+      title: "Launchpad SOP Studio",
+      systemPrompt,
+      userPrompt,
     });
-
-    if (!response.ok) {
-      const err = await response.text();
-      console.error("OpenRouter SOP Outline Error:", err);
-      throw new Error("Failed to generate outline from OpenRouter.");
-    }
-
-    const data = await response.json();
-    try {
-      const content = data.choices[0].message.content.trim();
-      const cleaned = content.replace(/^```json/g, "").replace(/```$/g, "");
-      return JSON.parse(cleaned);
-    } catch (e) {
-      console.error("Failed to parse outline JSON", e);
-      throw new Error("LLM did not return valid JSON for outline.");
-    }
   },
 });
 
@@ -319,11 +312,6 @@ export const critiqueSopDraft = action({
   },
   handler: async (ctx, args): Promise<any> => {
     await requireAuthenticatedIdentity(ctx);
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY environment variable not set.");
-    }
-
     const wordCount = args.draftText.trim().split(/\s+/).filter(Boolean).length;
 
     const systemPrompt = `You are a senior faculty member on an admissions committee evaluating a graduate application essay.
@@ -351,36 +339,11 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
   "actionable_suggestions": ["<concrete edit advice 1>", "<concrete edit advice 2>", "<concrete edit advice 3>"]
 }`;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-        "HTTP-Referer": "http://localhost:3000",
-        "X-Title": "Launchpad SOP Studio",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: `Draft to evaluate:\n\n${args.draftText}` },
-        ],
-        response_format: { type: "json_object" },
-      }),
+    return await callOpenRouterJson({
+      title: "Launchpad SOP Studio",
+      systemPrompt,
+      userPrompt: `Draft to evaluate:\n\n${args.draftText}`,
     });
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch critique from OpenRouter.");
-    }
-
-    const data = await response.json();
-    try {
-      const content = data.choices[0].message.content.trim();
-      const cleaned = content.replace(/^```json/g, "").replace(/```$/g, "");
-      return JSON.parse(cleaned);
-    } catch (e) {
-      throw new Error("LLM did not return valid JSON for critique.");
-    }
   },
 });
 
@@ -395,10 +358,6 @@ export const suggestFacultyAlignment = action({
   },
   handler: async (ctx, args): Promise<any> => {
     await requireAuthenticatedIdentity(ctx);
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      throw new Error("OPENROUTER_API_KEY environment variable not set.");
-    }
 
     const systemPrompt = `You are an academic writing coach helping a student write the "Why Professor / Lab Fit" paragraph of their SOP.
 Given a professor's research areas and the student's background, generate 2 high-level sentence options demonstrating genuine scholarly synergy.
@@ -418,35 +377,10 @@ Research Areas: ${args.researchAreas || "N/A"}
 Student Background / Interests: ${args.studentInterests || "Engineering & Applied Research"}
 Current Section Context: ${args.currentSectionDraft || "None"}`;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-        "HTTP-Referer": "http://localhost:3000",
-        "X-Title": "Launchpad SOP Studio",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        response_format: { type: "json_object" },
-      }),
+    return await callOpenRouterJson({
+      title: "Launchpad SOP Studio",
+      systemPrompt,
+      userPrompt,
     });
-
-    if (!response.ok) {
-      throw new Error("Failed to get suggestions from OpenRouter.");
-    }
-
-    const data = await response.json();
-    try {
-      const content = data.choices[0].message.content.trim();
-      const cleaned = content.replace(/^```json/g, "").replace(/```$/g, "");
-      return JSON.parse(cleaned);
-    } catch (e) {
-      throw new Error("LLM did not return valid JSON for faculty alignment.");
-    }
   },
 });

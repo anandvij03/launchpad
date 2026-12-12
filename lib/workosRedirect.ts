@@ -21,12 +21,23 @@ export function resolveWorkosRedirectUri(request: NextRequest): string {
 }
 
 /**
+ * Sanitizes an arbitrary relative return path so post-login redirects never leave the origin
+ * or bounce back onto auth pages.
+ */
+export function resolveSafeReturnPath(raw?: string | null): string {
+  const trimmed = raw?.trim();
+  if (!trimmed || !trimmed.startsWith("/") || trimmed.startsWith("//")) {
+    return "/";
+  }
+  if (trimmed === "/sign-in" || trimmed.startsWith("/sign-in?") || trimmed === "/sign-up" || trimmed.startsWith("/sign-up?")) {
+    return "/";
+  }
+  return trimmed;
+}
+
+/**
  * Extracts a safe relative post-login return path from an optional `redirect_url` query param.
  */
 export function resolveSafeReturnTo(request: NextRequest): string {
-  const redirectUrl = request.nextUrl.searchParams.get("redirect_url");
-  if (redirectUrl && redirectUrl.startsWith("/") && !redirectUrl.startsWith("//")) {
-    return redirectUrl;
-  }
-  return "/";
+  return resolveSafeReturnPath(request.nextUrl.searchParams.get("redirect_url"));
 }

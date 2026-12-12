@@ -22,6 +22,19 @@ import { cn } from "@/lib/utils";
 
 type ExportFormat = "markdown" | "csv" | "json";
 
+function toTitle(raw?: string | null) {
+  if (!raw) return "";
+  return String(raw)
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatReqFlag(val: unknown) {
+  if (val === true || val === "yes") return "Required";
+  if (val === false || val === "no" || val === undefined || val === null) return "Not Required";
+  return toTitle(String(val));
+}
+
 export function SalientExportTool() {
   const exportData = useWorkspaceQuery(api.programs.getSalientExportData);
 
@@ -36,7 +49,7 @@ export function SalientExportTool() {
 
   // Format date helper
   const formatDate = (timestamp?: number | null) => {
-    if (!timestamp) return "TBD / Rolling";
+    if (!timestamp) return "TBD";
     return new Date(timestamp).toLocaleDateString("en-US", {
       year: "numeric",
       month: "short",
@@ -65,171 +78,197 @@ export function SalientExportTool() {
   const markdownContent = useMemo(() => {
     if (!filteredData.length) return "No programs match the current filter.";
 
+    const reachPrograms = filteredData.filter((p) => p.tier === "reach").length;
+    const matchPrograms = filteredData.filter((p) => p.tier === "match").length;
+    const safetyPrograms = filteredData.filter((p) => p.tier === "safety").length;
+
     const lines: string[] = [];
-    lines.push("# Graduate Admissions Shortlist & Public Context");
-    lines.push(`*Generated from Launchpad · Public-Facing Profile & Requirements Addenda*`);
+    lines.push("# Graduate Admissions Shortlist & Requirements Brief");
     lines.push(
-      `*Export Date: ${new Date().toLocaleDateString("en-US", {
+      `> **Sanitized Context Export** · Generated ${new Date().toLocaleDateString("en-US", {
         year: "numeric",
         month: "long",
         day: "numeric",
-      })} · Programs: ${filteredData.length}*\n`
+      })} · **${filteredData.length} Programs** (${reachPrograms} Reach · ${matchPrograms} Match · ${safetyPrograms} Safety)\n`
     );
 
-    // High-Level Summary Matrix
-    lines.push("## Summary Matrix\n");
+    // Quick Comparison Matrix
+    lines.push("## 1. Quick Comparison Matrix\n");
     lines.push(
-      "| # | University | Degree & Department | Tier | Deadline | LORs | GRE | English | Status |"
+      "| # | University | Program | Tier | Deadline | LORs | GRE | English | Stage |"
     );
     lines.push(
-      "|---|---|---|---|---|---|---|---|---|"
+      "|---:|---|---|---|---|---:|---|---|---|"
     );
 
     filteredData.forEach((p, idx) => {
-      const lorText =
-        p.requirements.lor_count === 0
-          ? "0 (None)"
-          : `${p.requirements.lor_count}`;
-      const greText = String(p.requirements.gre_required).toUpperCase();
-      const toeflText = String(p.requirements.toefl_required).toUpperCase();
-      const statusText = p.pipeline_status.replace(/_/g, " ");
+      const lorText = p.requirements.lor_count === 0 ? "None" : `${p.requirements.lor_count}`;
+      const greText = formatReqFlag(p.requirements.gre_required);
+      const toeflText = formatReqFlag(p.requirements.toefl_required);
+      const statusText = toTitle(p.pipeline_status);
+      const deadlineText = p.rolling_admissions
+        ? `${formatDate(p.application_deadline)} (Rolling)`
+        : formatDate(p.application_deadline);
       lines.push(
-        `| ${idx + 1} | **${p.university}** | ${p.degree_type} in ${p.department} | ${p.tier.toUpperCase()} | ${formatDate(
-          p.application_deadline
-        )} | ${lorText} | ${greText} | ${toeflText} | ${statusText} |`
+        `| ${idx + 1} | **${p.university}** | ${p.degree_type} in ${p.department} | ${toTitle(p.tier)} | ${deadlineText} | ${lorText} | ${greText} | ${toeflText} | ${statusText} |`
       );
     });
 
     lines.push("\n---\n");
-    lines.push("## Detailed Program Breakdown & Addenda\n");
+    lines.push("## 2. Detailed Program Breakdown\n");
 
     filteredData.forEach((p, idx) => {
       lines.push(`### ${idx + 1}. ${p.university} — ${p.degree_type} in ${p.department}`);
       if (p.program_name && p.program_name !== p.department) {
-        lines.push(`*Program Title*: ${p.program_name}`);
+        lines.push(`*Official Program Title:* ${p.program_name}\n`);
       }
 
-      // Institutional context
+      // Institutional & Priority Context
       const rankBits: string[] = [];
-      if (p.qs_ranking) rankBits.push(`QS World #${p.qs_ranking}`);
+      if (p.qs_ranking) rankBits.push(`QS #${p.qs_ranking}`);
       if (p.ranking_note) rankBits.push(p.ranking_note);
       const rankStr = rankBits.length > 0 ? ` (${rankBits.join(" · ")})` : "";
-      lines.push(`- **Location**: ${p.location}${rankStr}`);
-      lines.push(`- **Tier**: ${p.tier.toUpperCase()}${p.preference_rank ? ` (Priority Rank #${p.preference_rank})` : ""} | **Funding**: ${p.funding_type.replace(/_/g, " ")}`);
-      
-      // Dates
+      const priorityStr = p.preference_rank ? ` · Priority #${p.preference_rank}` : "";
+
+      lines.push("#### Overview & Timeline");
+      lines.push(`- **Location:** ${p.location}${rankStr}`);
+      lines.push(`- **Tier & Funding:** ${toTitle(p.tier)}${priorityStr} · ${toTitle(p.funding_type)}`);
+      lines.push(
+        `- **Stage:** ${toTitle(p.pipeline_status)}${p.outcome ? ` · **Outcome:** ${toTitle(p.outcome)}` : ""}`
+      );
+
       const dateParts: string[] = [];
-      dateParts.push(`**Deadline**: ${formatDate(p.application_deadline)}${p.rolling_admissions ? " *(Rolling)*" : ""}`);
+      dateParts.push(`**Primary Deadline:** ${formatDate(p.application_deadline)}${p.rolling_admissions ? " *(Rolling)*" : ""}`);
       if (p.scholarship_deadline) {
-        dateParts.push(`**Priority/Scholarship**: ${formatDate(p.scholarship_deadline)}`);
+        dateParts.push(`**Priority / Scholarship:** ${formatDate(p.scholarship_deadline)}`);
       }
       if (p.application_opening_date) {
         const isOpened = Date.now() >= p.application_opening_date;
-        dateParts.push(`**Opens**: ${formatDate(p.application_opening_date)}${isOpened ? " *(Open Now)*" : ""}`);
+        dateParts.push(`**Opens:** ${formatDate(p.application_opening_date)}${isOpened ? " *(Open Now)*" : ""}`);
       }
-      lines.push(`- ${dateParts.join(" | ")}`);
-      lines.push(`- **Admissions Stage**: ${p.pipeline_status.replace(/_/g, " ")}${p.outcome ? ` · Outcome: **${p.outcome.replace(/_/g, " ").toUpperCase()}**` : ""}`);
+      lines.push(`- ${dateParts.join(" · ")}`);
 
       if (p.decision_timeline) {
-        lines.push(`- **Expected Decision Release**: ${formatDate(p.decision_timeline)}`);
+        lines.push(`- **Expected Decision:** ${formatDate(p.decision_timeline)}`);
       }
 
-      // Intake Availability & Evaluation
       if (p.has_biyearly_intake) {
-        const activeTarget = p.target_intake === "secondary" ? p.secondary_intake_term || "Spring" : p.target_intake === "both" ? "Evaluating Both Cycles" : p.primary_intake_term || "Fall";
-        lines.push(`- **Intake Cycles**: Biyearly (${p.primary_intake_term || "Fall"} & ${p.secondary_intake_term || "Spring"}) · Target Evaluation: **${activeTarget}**`);
+        const activeTarget =
+          p.target_intake === "secondary"
+            ? p.secondary_intake_term || "Spring"
+            : p.target_intake === "both"
+              ? "Evaluating Both Cycles"
+              : p.primary_intake_term || "Fall";
+        lines.push(
+          `- **Intake Cycles:** Biyearly (${p.primary_intake_term || "Fall"} & ${p.secondary_intake_term || "Spring"}) · Target: **${activeTarget}**`
+        );
         if (p.secondary_intake_deadline || p.secondary_opening_date) {
-          const secOpens = p.secondary_opening_date ? ` · Opens: ${formatDate(p.secondary_opening_date)}` : "";
-          lines.push(`  - *Secondary Cycle (${p.secondary_intake_term || "Spring"}) Deadline*: ${p.secondary_intake_deadline ? formatDate(p.secondary_intake_deadline) : "TBD"}${p.secondary_scholarship_deadline ? ` (Scholarship: ${formatDate(p.secondary_scholarship_deadline)})` : ""}${secOpens}`);
+          const secOpens = p.secondary_opening_date ? ` · Opens ${formatDate(p.secondary_opening_date)}` : "";
+          lines.push(
+            `  - *Secondary (${p.secondary_intake_term || "Spring"}) Deadline:* ${formatDate(p.secondary_intake_deadline)}${p.secondary_scholarship_deadline ? ` (Scholarship: ${formatDate(p.secondary_scholarship_deadline)})` : ""}${secOpens}`
+          );
         }
-      } else {
-        lines.push(`- **Intake Cycle**: Single (${p.primary_intake_term || "Fall Only"})`);
       }
 
-      // Requirements
-      lines.push(`- **Recommendation Letters (LORs)**: ${p.requirements.lor_count === 0 ? "0 (None required)" : `${p.requirements.lor_count} required`}`);
-      lines.push(`- **GRE Requirement**: ${String(p.requirements.gre_required).toUpperCase()}`);
-      if (includeTestScores && (p.requirements.min_gre_verbal || p.requirements.min_gre_quant || p.requirements.min_gre_writing)) {
-        const greScores = [
-          p.requirements.min_gre_verbal ? `Verbal: ${p.requirements.min_gre_verbal}` : null,
-          p.requirements.min_gre_quant ? `Quant: ${p.requirements.min_gre_quant}` : null,
-          p.requirements.min_gre_writing ? `AWA: ${p.requirements.min_gre_writing}` : null,
-        ].filter(Boolean).join(", ");
-        lines.push(`  - *Target GRE Scores*: ${greScores}`);
+      // Standardized Tests & Writing Requirements
+      lines.push("\n#### Admissions Requirements");
+      lines.push(
+        `- **Recommendation Letters:** ${p.requirements.lor_count === 0 ? "None required" : `${p.requirements.lor_count} required`}`
+      );
+
+      const greLabel = formatReqFlag(p.requirements.gre_required);
+      if (greLabel !== "Not Required" || (includeTestScores && (p.requirements.min_gre_verbal || p.requirements.min_gre_quant || p.requirements.min_gre_writing))) {
+        const greScores = includeTestScores
+          ? [
+              p.requirements.min_gre_verbal ? `Verbal ${p.requirements.min_gre_verbal}` : null,
+              p.requirements.min_gre_quant ? `Quant ${p.requirements.min_gre_quant}` : null,
+              p.requirements.min_gre_writing ? `AWA ${p.requirements.min_gre_writing}` : null,
+            ].filter(Boolean).join(", ")
+          : "";
+        lines.push(`- **GRE:** ${greLabel}${greScores ? ` *(Target: ${greScores})*` : ""}`);
       }
 
-      lines.push(`- **English Proficiency (TOEFL/IELTS)**: ${String(p.requirements.toefl_required).toUpperCase()}`);
-      if (includeTestScores && (p.requirements.min_toefl_score || p.requirements.min_ielts_score)) {
-        const engScores = [
-          p.requirements.min_toefl_score ? `TOEFL: ${p.requirements.min_toefl_score}` : null,
-          p.requirements.min_ielts_score ? `IELTS: ${p.requirements.min_ielts_score}` : null,
-        ].filter(Boolean).join(", ");
-        lines.push(`  - *Target English Scores*: ${engScores}`);
+      const engLabel = formatReqFlag(p.requirements.toefl_required);
+      if (engLabel !== "Not Required" || (includeTestScores && (p.requirements.min_toefl_score || p.requirements.min_ielts_score))) {
+        const engScores = includeTestScores
+          ? [
+              p.requirements.min_toefl_score ? `TOEFL ${p.requirements.min_toefl_score}` : null,
+              p.requirements.min_ielts_score ? `IELTS ${p.requirements.min_ielts_score}` : null,
+            ].filter(Boolean).join(", ")
+          : "";
+        lines.push(`- **English Proficiency:** ${engLabel}${engScores ? ` *(Min: ${engScores})*` : ""}`);
       }
 
-      lines.push(`- **GMAT Requirement**: ${String(p.requirements.gmat_required ?? "NO").toUpperCase()}${p.requirements.min_gmat_score ? ` (Target/Cutoff: ${p.requirements.min_gmat_score})` : ""}`);
-      lines.push(`- **GATE Requirement**: ${String(p.requirements.gate_required ?? "NO").toUpperCase()}${p.requirements.min_gate_score ? ` (Cutoff: ${p.requirements.min_gate_score})` : ""}`);
+      const gmatLabel = formatReqFlag(p.requirements.gmat_required);
+      if (gmatLabel !== "Not Required") {
+        lines.push(`- **GMAT:** ${gmatLabel}${p.requirements.min_gmat_score ? ` *(Target: ${p.requirements.min_gmat_score})*` : ""}`);
+      }
+
+      const gateLabel = formatReqFlag(p.requirements.gate_required);
+      if (gateLabel !== "Not Required") {
+        lines.push(`- **GATE:** ${gateLabel}${p.requirements.min_gate_score ? ` *(Cutoff: ${p.requirements.min_gate_score})*` : ""}`);
+      }
+
       if (p.requirements.additional_exams && p.requirements.additional_exams.length > 0) {
         const examList = p.requirements.additional_exams
-          .map((e: any) => `${e.name} [${e.required.toUpperCase()}${e.min_score ? `, Cutoff: ${e.min_score}` : ""}${e.notes ? ` - ${e.notes}` : ""}]`)
+          .map((e: any) => `${e.name} (${toTitle(e.required)}${e.min_score ? `, Cutoff: ${e.min_score}` : ""}${e.notes ? ` — ${e.notes}` : ""})`)
           .join("; ");
-        lines.push(`- **Additional Examinations**: ${examList}`);
+        lines.push(`- **Additional Exams:** ${examList}`);
       }
 
       const writingBits: string[] = [];
       const hasSop = p.requirements.sop_required ?? p.requirements.writing_sample_required;
       const hasWritingSample = p.requirements.sop_required !== undefined ? p.requirements.writing_sample_required : false;
-      writingBits.push(`SOP: ${hasSop ? "Yes" : "Optional/Standard"}`);
-      writingBits.push(`Personal Statement: ${p.requirements.personal_statement_required ? "Yes" : "No"}`);
-      if (hasWritingSample) writingBits.push("Writing Sample: Yes");
-      if (p.requirements.foreign_language_required) writingBits.push("Foreign Language: Yes");
-      lines.push(`- **Writing & Language**: ${writingBits.join(" | ")}`);
+      if (hasSop) writingBits.push("Statement of Purpose");
+      if (p.requirements.personal_statement_required) writingBits.push("Personal Statement");
+      if (hasWritingSample) writingBits.push("Writing Sample");
+      if (p.requirements.foreign_language_required) writingBits.push("Foreign Language Proof");
+      lines.push(`- **Written Materials:** ${writingBits.length > 0 ? writingBits.join(", ") : "Standard / Optional"}`);
 
       // Addenda: Checklist
       if (includeAddenda && p.requirements_checklist && p.requirements_checklist.length > 0) {
-        lines.push(`\n  **Required Documents Checklist:**`);
+        lines.push(`\n#### Required Documents Checklist`);
         p.requirements_checklist.forEach((item) => {
-          lines.push(`  - [ ] ${item.label}${item.notes ? ` *(${item.notes})*` : ""}`);
+          lines.push(`- [${item.done ? "x" : " "}] ${item.label}${item.notes ? ` *(${item.notes})*` : ""}`);
         });
       }
 
       // Addenda: SOP Prompts
       if (includeAddenda && p.sop_prompts && p.sop_prompts.length > 0) {
-        lines.push(`\n  **Statement of Purpose & Essay Prompts:**`);
+        lines.push(`\n#### Essay & SOP Prompts`);
         p.sop_prompts.forEach((sp) => {
-          const limitStr = sp.word_limit ? ` (Limit: ${sp.word_limit})` : "";
-          lines.push(`  - **${sp.type}**${limitStr}:`);
-          lines.push(`    > "${sp.prompt}"`);
+          const limitStr = sp.word_limit ? ` *(Limit: ${sp.word_limit})*` : "";
+          lines.push(`- **${sp.type}**${limitStr}`);
+          lines.push(`  > ${sp.prompt}`);
         });
       }
 
       // Addenda: Target Faculty / Advisors
       if (includeAddenda && p.advisors && p.advisors.length > 0) {
-        lines.push(`\n  **Target Faculty & Research Advisors:**`);
+        lines.push(`\n#### Target Faculty & Labs`);
         p.advisors.forEach((adv) => {
-          const areas = adv.research_areas.length > 0 ? ` — Research: ${adv.research_areas.join(", ")}` : "";
-          const link = adv.profile_url ? ` ([Profile / Lab Link](${adv.profile_url}))` : "";
-          lines.push(`  - **${adv.name}**${areas}${link}`);
+          const areas = adv.research_areas.length > 0 ? ` — ${adv.research_areas.join(", ")}` : "";
+          const link = adv.profile_url ? ` ([Profile](${adv.profile_url}))` : "";
+          lines.push(`- **${adv.name}**${areas}${link}`);
         });
       }
 
-      // Financials
+      // Financials & Official Links
       if (includeFees && (p.application_fee || p.course_fee)) {
         const feeDetails: string[] = [];
-        if (p.application_fee) feeDetails.push(`Application Fee: ${p.application_fee.amount} ${p.application_fee.currency}`);
+        if (p.application_fee) feeDetails.push(`Application: ${p.application_fee.amount} ${p.application_fee.currency}`);
         if (p.course_fee) feeDetails.push(`Tuition: ${p.course_fee.amount} ${p.course_fee.currency}`);
-        lines.push(`\n- **Estimated Fees**: ${feeDetails.join(" | ")}`);
+        lines.push(`\n- **Estimated Costs:** ${feeDetails.join(" · ")}`);
       }
 
-      // Official Portals & Links
       const linkParts: string[] = [];
       if (p.website) linkParts.push(`[Program Website](${p.website})`);
       if (p.portal_url) linkParts.push(`[Application Portal](${p.portal_url})`);
       if (linkParts.length > 0) {
-        lines.push(`- **Official Links**: ${linkParts.join(" · ")}`);
+        lines.push(`- **Official Links:** ${linkParts.join(" · ")}`);
       }
 
-      lines.push("");
+      lines.push("\n---\n");
     });
 
     return lines.join("\n");

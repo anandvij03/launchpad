@@ -589,6 +589,9 @@ export default function ApplicationDetailPage() {
                 {isScoring ? "Scoring..." : "Calculate Fit"}
               </Button>
             </div>
+            <p className="text-[11px] text-muted-foreground mt-3 pt-2 border-t border-border/40">
+              AI Fit Score is an advisory sorting aid generated via OpenRouter from your profile keywords and this posting—not a hiring or admission probability.
+            </p>
           </section>
 
           {/* Key Researchers & Contacts */}

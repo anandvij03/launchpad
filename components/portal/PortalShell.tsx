@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { Sun, Moon } from "lucide-react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 
 interface PortalShellProps {
   children: React.ReactNode;
@@ -53,10 +55,8 @@ export function PortalShell({ children }: PortalShellProps) {
       {/* Clean Header */}
       <header className="border-b border-border/70 bg-card/80 backdrop-blur-md sticky top-0 z-40 print:hidden">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-12 sm:h-13 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-bold tracking-tight text-foreground">
-              LAUNCHPAD
-            </span>
+          <div className="flex items-center gap-2.5 text-xs">
+            <BrandLogo size="xs" showWordmark={true} wordmarkClassName="text-xs font-semibold tracking-tight" />
             <span className="text-border">:</span>
             <span className="text-muted-foreground font-medium truncate">
               Academic Recommendation Portal
@@ -94,12 +94,21 @@ export function PortalShell({ children }: PortalShellProps) {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border/40 py-6 mt-8 sm:mt-12 text-center text-xs text-muted-foreground/60 print:hidden">
-        <div className="max-w-5xl mx-auto px-4">
+      <footer className="border-t border-border/40 py-6 mt-8 sm:mt-12 text-center text-xs text-muted-foreground/70 print:hidden">
+        <div className="max-w-5xl mx-auto px-4 space-y-1.5">
           <p>
-            Private link intended for the designated recommender. 
-            For questions or corrections, please contact the applicant (Anand Vij) directly.
+            Private link intended for the designated recommender.
+            For questions or corrections, please contact the applicant directly.
           </p>
+          <div className="flex items-center justify-center gap-3 text-[11px]">
+            <Link href="/privacy" className="hover:text-foreground underline-offset-4 hover:underline">
+              Privacy Policy
+            </Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-foreground underline-offset-4 hover:underline">
+              Terms of Service
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

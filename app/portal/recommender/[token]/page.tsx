@@ -349,7 +349,7 @@ export default function RecommenderPortalPage() {
 
             <div>
               <span className="font-semibold text-neutral-900">Applicant: </span>
-              <span className="font-medium text-neutral-900">{student.name || "Anand Vij"}</span>
+              <span className="font-medium text-neutral-900">{student.name || "Applicant"}</span>
               {student.email && (
                 <span className="text-neutral-600 font-mono text-[9pt]"> ({student.email})</span>
               )}
@@ -552,7 +552,7 @@ export default function RecommenderPortalPage() {
                   <span className="text-[10px] text-muted-foreground font-mono">Graduate Studies</span>
                 </div>
                 <div className="font-semibold text-foreground text-sm tracking-tight">
-                  {student.name || "Anand Vij"}
+                  {student.name || "Applicant"}
                 </div>
                 {student.email && (
                   <a href={`mailto:${student.email}`} className="text-foreground hover:underline font-medium block text-[11px]">

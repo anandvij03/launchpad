@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { X, Plus, Save, Upload, Database, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { SalientExportTool } from "@/components/settings/SalientExportTool";
 import { WorkspaceAccessSection } from "@/components/settings/WorkspaceAccessSection";
+import { DataPrivacySection } from "@/components/settings/DataPrivacySection";
 
 export default function SettingsPage() {
   const settings = useWorkspaceQuery(api.ai.getUserSettings);
@@ -55,7 +56,7 @@ export default function SettingsPage() {
 
   const handleSave = async () => {
     await saveSettings({
-      full_name: fullName.trim() || "Anand Vij",
+      full_name: fullName.trim() || undefined,
       email: email.trim() || undefined,
       phone: phone.trim() || undefined,
       profile_keywords: keywords,
@@ -182,7 +183,7 @@ export default function SettingsPage() {
                 Full Name
               </label>
               <Input
-                placeholder="Anand Vij"
+                placeholder="Your full name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
               />
@@ -193,7 +194,7 @@ export default function SettingsPage() {
               </label>
               <Input
                 type="email"
-                placeholder="anand@example.com"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -258,6 +259,9 @@ export default function SettingsPage() {
 
         {/* Workspace Access & Email Whitelist */}
         <WorkspaceAccessSection />
+
+        {/* Data Export & Account Deletion (GDPR/CCPA) */}
+        <DataPrivacySection />
 
         {/* Salient Information Export Tool for Distributing Context */}
         <SalientExportTool />

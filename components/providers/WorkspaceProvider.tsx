@@ -2,9 +2,24 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useAccessToken } from "@workos-inc/authkit-nextjs/components";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+
+function decodeJwtRoutingClaims(token?: string | null): { iss?: string; aud?: string | string[] } | null {
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
+    const parsed = JSON.parse(json) as { iss?: string; aud?: string | string[] };
+    return { iss: parsed.iss, aud: parsed.aud };
+  } catch {
+    return null;
+  }
+}
 
 export type WorkspaceRole = "owner" | "editor" | "viewer";
 
@@ -17,6 +32,8 @@ export interface AccessibleWorkspace {
   role: WorkspaceRole;
   isPersonal: boolean;
   created_at: number;
+  terms_accepted_at?: number;
+  policy_version?: string;
 }
 
 interface WorkspaceContextValue {
@@ -29,6 +46,7 @@ interface WorkspaceContextValue {
   isLoading: boolean;
   authError: string | null;
   setActiveWorkspaceId: (id: Id<"workspaces">) => void;
+  retryWorkspaceInit: () => void;
 }
 
 const ACTIVE_WORKSPACE_KEY = "launchpad_active_workspace_id";
@@ -43,10 +61,12 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   isLoading: true,
   authError: null,
   setActiveWorkspaceId: () => {},
+  retryWorkspaceInit: () => {},
 });
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
+  const { getAccessToken } = useAccessToken();
   const ensurePersonalWorkspace = useMutation(api.workspaces.ensurePersonalWorkspace);
   const workspaces = useQuery(
     api.workspaces.listAccessibleWorkspaces,
@@ -55,6 +75,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const ensuredOnceRef = useRef(false);
 
   // Hydrate previously selected workspace ID from localStorage
@@ -67,17 +88,68 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Surface a clear error if WorkOS signed in but Convex refuses/never receives a valid JWT
+  useEffect(() => {
+    if (isAuthenticated) {
+      setAuthError((prev) =>
+        prev?.startsWith("Convex authentication did not complete") ? null : prev
+      );
+      return;
+    }
+    if (isAuthLoading) return;
+
+    const timer = setTimeout(async () => {
+      let diagnostic = "";
+      try {
+        const token = await getAccessToken();
+        const claims = decodeJwtRoutingClaims(token);
+        if (claims?.iss || claims?.aud) {
+          diagnostic = ` [Token iss: ${claims.iss || "none"}${claims.aud ? `, aud: ${JSON.stringify(claims.aud)}` : ""}; Convex: ${process.env.NEXT_PUBLIC_CONVEX_URL || "unset"}]`;
+        }
+      } catch {
+        // ignore diagnostic decode errors
+      }
+      setAuthError((prev) =>
+        prev ||
+        `Convex authentication did not complete. Verify WORKOS_CLIENT_ID in Convex matches this environment and that convex/auth.config.ts is deployed (npx convex deploy for prod).${diagnostic}`
+      );
+    }, 4500);
+
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, isAuthLoading, getAccessToken, retryTick]);
+
   // Ensure the signed-in user has their personal workspace and claim any email invites
   useEffect(() => {
     if (!isAuthenticated || ensuredOnceRef.current) return;
     ensuredOnceRef.current = true;
-    ensurePersonalWorkspace({})
-      .then(() => setAuthError(null))
+    let acceptedPolicyVersion: string | undefined;
+    try {
+      acceptedPolicyVersion = localStorage.getItem("launchpad_pending_consent_v") || undefined;
+    } catch {
+      // ignore storage errors
+    }
+    ensurePersonalWorkspace(acceptedPolicyVersion ? { acceptedPolicyVersion } : {})
+      .then(() => {
+        setAuthError(null);
+        if (acceptedPolicyVersion) {
+          try {
+            localStorage.removeItem("launchpad_pending_consent_v");
+          } catch {
+            // ignore
+          }
+        }
+      })
       .catch((err) => {
         ensuredOnceRef.current = false;
         setAuthError(err?.message || "Failed to initialize workspace.");
       });
-  }, [isAuthenticated, ensurePersonalWorkspace]);
+  }, [isAuthenticated, ensurePersonalWorkspace, retryTick]);
+
+  const retryWorkspaceInit = useCallback(() => {
+    ensuredOnceRef.current = false;
+    setAuthError(null);
+    setRetryTick((t) => t + 1);
+  }, []);
 
   const activeWorkspace = useMemo<AccessibleWorkspace | null>(() => {
     if (!workspaces || workspaces.length === 0) return null;
@@ -123,6 +195,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     isLoading: isAuthLoading || (isAuthenticated && workspaces === undefined),
     authError,
     setActiveWorkspaceId,
+    retryWorkspaceInit,
   };
 
   return (

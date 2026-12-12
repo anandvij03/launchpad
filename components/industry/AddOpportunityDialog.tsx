@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
-import { useWorkspaceAction, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField, Select } from "@/components/ui/form";
 import { Dialog } from "@/components/ui/dialog";
-import { Plus, Loader2, Camera, Upload } from "lucide-react";
-import { toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { Plus, Loader2, Camera } from "lucide-react";
+import { fromDateInputValue } from "@/lib/utils";
 
 interface AddOpportunityDialogProps {
   open: boolean;
@@ -23,13 +23,10 @@ export function AddOpportunityDialog({
   const organizations = useWorkspaceQuery(api.organizations.list);
   const createOrg = useWorkspaceMutation(api.organizations.create);
   const createOpportunity = useWorkspaceMutation(api.opportunities.create);
-  const generateUploadUrl = useWorkspaceMutation(api.documents.generateUploadUrl);
-  const processImage = useWorkspaceAction(api.ingestion.processImage);
 
   const [step, setStep] = useState<"opportunity" | "new_org">("opportunity");
   const [ingestionMode, setIngestionMode] = useState<"manual" | "vision">("manual");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isProcessingVision, setIsProcessingVision] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Opportunity form state
@@ -129,53 +126,13 @@ export function AddOpportunityDialog({
         application_deadline: fromDateInputValue(form.application_deadline) ?? undefined,
         website: form.website.trim() || undefined,
         jd_text: form.jd_text.trim(),
-        ingestion_method: ingestionMode === "vision" ? "screenshot_vision_api" : "manual_paste",
+        ingestion_method: "manual_paste",
       });
       handleClose();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to create opportunity");
     } finally {
       setIsSubmitting(false);
-    }
-  }
-
-  async function handleVisionUpload(file: File) {
-    if (!file) return;
-    setIsProcessingVision(true);
-    setError(null);
-    try {
-      // 1. Get upload URL
-      const postUrl = await generateUploadUrl();
-      // 2. Upload to Convex storage
-      const result = await fetch(postUrl, {
-        method: "POST",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
-      const { storageId } = await result.json();
-
-      // 3. Process via Vision API Action
-      const extracted = await processImage({ storage_id: storageId });
-
-      // 4. Pre-fill form
-      setForm((f) => ({
-        ...f,
-        title: extracted.title || f.title,
-        type: extracted.type || f.type,
-        source: extracted.source || f.source,
-        application_deadline: extracted.application_deadline 
-          ? toDateInputValue(extracted.application_deadline)
-          : f.application_deadline,
-        jd_text: extracted.jd_text || f.jd_text,
-      }));
-
-      // NOTE: Organization matching would be ideally handled by searching existing orgs by name.
-      // For now, the user must select or create the org manually.
-
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Vision processing failed");
-    } finally {
-      setIsProcessingVision(false);
     }
   }
 
@@ -289,36 +246,36 @@ export function AddOpportunityDialog({
             <button
               type="button"
               onClick={() => setIngestionMode("vision")}
-              className={`flex-1 py-1.5 text-xs font-medium rounded flex items-center justify-center gap-2 ${ingestionMode === "vision" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`flex-1 py-1.5 text-xs font-medium rounded flex items-center justify-center gap-1.5 ${ingestionMode === "vision" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
               <Camera className="h-3.5 w-3.5" />
-              Vision Extract
+              <span>Vision Extract</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground">
+                Soon
+              </span>
             </button>
           </div>
 
           {ingestionMode === "vision" && (
-            <div className="border-2 border-dashed border-border/50 rounded-lg p-6 flex flex-col items-center justify-center text-center gap-3 bg-secondary/20">
-              {isProcessingVision ? (
-                <>
-                  <Loader2 className="h-8 w-8 text-primary animate-spin" />
-                  <p className="text-sm text-muted-foreground">Extracting structured data via local AI...</p>
-                </>
-              ) : (
-                <>
-                  <Upload className="h-8 w-8 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm font-medium">Upload Screenshot or PDF</p>
-                    <p className="text-xs text-muted-foreground mt-1">We'll extract title, dates, and requirements.</p>
-                  </div>
-                  <Input 
-                    type="file" 
-                    className="max-w-xs cursor-pointer" 
-                    onChange={(e) => {
-                      if (e.target.files?.[0]) handleVisionUpload(e.target.files[0]);
-                    }}
-                  />
-                </>
-              )}
+            <div className="border border-dashed border-border/60 rounded-lg p-5 flex flex-col items-center justify-center text-center gap-2 bg-secondary/20">
+              <Camera className="h-6 w-6 text-muted-foreground" />
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  Screenshot &amp; PDF Extraction — Coming Soon
+                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+                  Automated parsing for posting screenshots and PDFs is not active yet. Use Manual Entry below to add this opportunity.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIngestionMode("manual")}
+                className="mt-1 text-xs"
+              >
+                Switch to Manual Entry
+              </Button>
             </div>
           )}
 

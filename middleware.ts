@@ -2,9 +2,21 @@ import { authkit, handleAuthkitHeaders } from "@workos-inc/authkit-nextjs";
 import type { NextRequest } from "next/server";
 import { resolveWorkosRedirectUri } from "@/lib/workosRedirect";
 
-const PUBLIC_PREFIXES = ["/sign-in", "/sign-up", "/api/auth/login", "/callback", "/portal", "/error"];
+const PUBLIC_PREFIXES = [
+  "/sign-in",
+  "/sign-up",
+  "/api/auth",
+  "/callback",
+  "/portal",
+  "/error",
+  "/privacy",
+  "/terms",
+];
 
 function isPublicPath(pathname: string): boolean {
+  if (pathname === "/") {
+    return true;
+  }
   return PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
