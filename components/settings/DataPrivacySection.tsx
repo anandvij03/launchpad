@@ -1,29 +1,54 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useConvex, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import {
   AlertTriangle,
+  CheckCircle2,
   Download,
   ExternalLink,
   Loader2,
   ShieldCheck,
   Trash2,
+  Upload,
 } from "lucide-react";
+
+interface ImportPreviewSummary {
+  fileName: string;
+  exportedAt?: string;
+  payload: Record<string, any>;
+  counts: Array<{ label: string; count: number }>;
+  storageDocsCount: number;
+}
 
 export function DataPrivacySection() {
   const convex = useConvex();
   const { activeWorkspace, activeWorkspaceId, isOwner } = useWorkspace();
   const deleteOwnedWorkspace = useMutation(api.workspaces.deleteOwnedWorkspace);
+  const importWorkspaceData = useMutation(api.workspaces.importWorkspaceData);
+  const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [exportMode, setExportMode] = useState<"full" | "redacted" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  const [importPreview, setImportPreview] = useState<ImportPreviewSummary | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importStatusText, setImportStatusText] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<{
+    totalInserted: number;
+    totalSkipped: number;
+    blobsReuploaded: number;
+  } | null>(null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -64,6 +89,128 @@ export function DataPrivacySection() {
       setExportError(err?.message || "Failed to export workspace data.");
     } finally {
       setExportMode(null);
+    }
+  };
+
+  const handleSelectImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setImportError(null);
+    setImportResult(null);
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, any>;
+
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Invalid file: expected a Launchpad JSON export object.");
+      }
+      if (parsed.redacted === true) {
+        throw new Error(
+          "This is a redacted export and cannot be imported. Export a Full Personal Archive (Unredacted JSON) from your source workspace first."
+        );
+      }
+
+      const tableSpecs = [
+        { key: "organizations", label: "Organizations" },
+        { key: "persons", label: "Contacts & Recommenders" },
+        { key: "programs", label: "Grad Programs" },
+        { key: "grad_applications", label: "Grad Applications" },
+        { key: "opportunities", label: "Industry Opportunities" },
+        { key: "applications", label: "Industry Applications" },
+        { key: "documents", label: "Documents" },
+        { key: "essay_drafts", label: "SOP / Essay Drafts" },
+        { key: "test_preps", label: "Test Prep Logs" },
+        { key: "scholarships", label: "Scholarships" },
+        { key: "notes", label: "Notes" },
+        { key: "deadline_events", label: "Deadlines" },
+      ];
+
+      const counts = tableSpecs
+        .map(({ key, label }) => ({
+          label,
+          count: Array.isArray(parsed[key]) ? parsed[key].length : 0,
+        }))
+        .filter((item) => item.count > 0);
+
+      if (counts.length === 0) {
+        throw new Error("No importable Launchpad records were found in this JSON file.");
+      }
+
+      const docs = Array.isArray(parsed.documents) ? parsed.documents : [];
+      const storageDocsCount = docs.filter((d: any) => Boolean(d?.storage_id && d?.file_url)).length;
+
+      setImportPreview({
+        fileName: file.name,
+        exportedAt: typeof parsed.exported_at === "string" ? parsed.exported_at : undefined,
+        payload: parsed,
+        counts,
+        storageDocsCount,
+      });
+    } catch (err: any) {
+      setImportError(err?.message || "Failed to read JSON export file.");
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!activeWorkspaceId || !importPreview) return;
+    setIsImporting(true);
+    setImportError(null);
+    setImportStatusText("Preparing records...");
+
+    try {
+      const reloadedBlobs: Array<{ old_doc_id: string; storage_id: Id<"_storage"> }> = [];
+      const docs = Array.isArray(importPreview.payload.documents)
+        ? importPreview.payload.documents
+        : [];
+      const docsWithBlobs = docs.filter((d: any) => Boolean(d?.storage_id && d?.file_url));
+
+      if (docsWithBlobs.length > 0) {
+        setImportStatusText(`Migrating ${docsWithBlobs.length} stored file(s)...`);
+        for (const doc of docsWithBlobs) {
+          const oldId = String(doc._id || doc.id || "");
+          if (!oldId || !doc.file_url) continue;
+          try {
+            const resp = await fetch(doc.file_url);
+            if (!resp.ok) continue;
+            const blob = await resp.blob();
+            const uploadUrl = await generateUploadUrl({ workspace_id: activeWorkspaceId });
+            const uploadResp = await fetch(uploadUrl, {
+              method: "POST",
+              headers: { "Content-Type": blob.type || "application/octet-stream" },
+              body: blob,
+            });
+            if (!uploadResp.ok) continue;
+            const { storageId } = (await uploadResp.json()) as { storageId?: Id<"_storage"> };
+            if (storageId) {
+              reloadedBlobs.push({ old_doc_id: oldId, storage_id: storageId });
+            }
+          } catch {
+            // Gracefully fall back to existing URL if a source storage blob is unreachable
+          }
+        }
+      }
+
+      setImportStatusText("Remapping relationships and importing...");
+      const result = await importWorkspaceData({
+        workspaceId: activeWorkspaceId,
+        payload: importPreview.payload,
+        reloadedBlobs: reloadedBlobs.length > 0 ? reloadedBlobs : undefined,
+      });
+
+      setImportResult({
+        totalInserted: result.totalInserted,
+        totalSkipped: result.totalSkipped,
+        blobsReuploaded: reloadedBlobs.length,
+      });
+      setImportPreview(null);
+    } catch (err: any) {
+      setImportError(err?.message || "Failed to import workspace archive.");
+    } finally {
+      setIsImporting(false);
+      setImportStatusText(null);
     }
   };
 
@@ -116,10 +263,10 @@ export function DataPrivacySection() {
         <div>
           <h2 className="text-xl font-semibold flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" />
-            Data Ownership &amp; Privacy
+            Data Ownership, Migration &amp; Privacy
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Export a complete personal archive, download a redacted copy for sharing, or permanently erase your account.
+            Export a full personal archive, migrate your Dev data safely into Production, download a redacted copy, or permanently erase your account.
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -142,10 +289,58 @@ export function DataPrivacySection() {
 
       {!isOwner || !activeWorkspace ? (
         <div className="p-3.5 rounded-lg bg-secondary/30 border border-border/50 text-xs text-muted-foreground">
-          Switch to your personal workspace to export all records or delete your account.
+          Switch to your personal workspace to export, import/migrate records, or delete your account.
         </div>
       ) : (
         <>
+          {/* Import / Dev -> Prod Migration */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-primary/30 bg-primary/5">
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium text-foreground">
+                Import / Migrate Workspace Data (JSON)
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Restore a Full Personal Archive (or migrate your Dev workspace to Prod). Remaps all internal links safely and skips existing duplicates without touching other users.
+              </p>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={handleSelectImportFile}
+            />
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={exportMode !== null || isImporting || isDeleting}
+              className="shrink-0 gap-1.5"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import JSON Archive
+            </Button>
+          </div>
+
+          {importResult && (
+            <div className="p-3.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-400 flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-medium">
+                  Import complete: {importResult.totalInserted} record(s) imported, {importResult.totalSkipped} existing duplicate(s) skipped.
+                  {importResult.blobsReuploaded > 0
+                    ? ` Re-uploaded ${importResult.blobsReuploaded} stored file(s).`
+                    : ""}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {importError && !importPreview && (
+            <p className="text-xs text-destructive">{importError}</p>
+          )}
+
           {/* Complete Redacted Export */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-border/60 bg-secondary/15">
             <div className="space-y-0.5">
@@ -161,7 +356,7 @@ export function DataPrivacySection() {
               variant="outline"
               size="sm"
               onClick={() => handleExport("redacted")}
-              disabled={exportMode !== null || isDeleting}
+              disabled={exportMode !== null || isImporting || isDeleting}
               className="shrink-0 gap-1.5"
             >
               {exportMode === "redacted" ? (
@@ -180,7 +375,7 @@ export function DataPrivacySection() {
                 Download Full Personal Archive (Unredacted JSON)
               </div>
               <p className="text-xs text-muted-foreground">
-                Complete unredacted snapshot of all workspace records for personal backup or data portability.
+                Complete unredacted snapshot of all workspace records for personal backup, data portability, or Dev → Prod migration.
               </p>
             </div>
             <Button
@@ -188,7 +383,7 @@ export function DataPrivacySection() {
               variant="outline"
               size="sm"
               onClick={() => handleExport("full")}
-              disabled={exportMode !== null || isDeleting}
+              disabled={exportMode !== null || isImporting || isDeleting}
               className="shrink-0 gap-1.5"
             >
               {exportMode === "full" ? (
@@ -230,6 +425,102 @@ export function DataPrivacySection() {
               Delete Account
             </Button>
           </div>
+
+          {/* Import Dry-Run Preview Modal */}
+          <Dialog
+            open={Boolean(importPreview)}
+            onClose={() => {
+              if (!isImporting) {
+                setImportPreview(null);
+                setImportError(null);
+              }
+            }}
+            title="Preview Workspace Import"
+            description="Review parsed records before merging into your active workspace."
+            className="max-w-lg"
+          >
+            {importPreview && (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-border/60 bg-secondary/20 p-3.5 text-xs space-y-1">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">Source File:</span>
+                    <span className="font-mono text-foreground truncate">{importPreview.fileName}</span>
+                  </div>
+                  {importPreview.exportedAt && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-muted-foreground">Exported:</span>
+                      <span className="text-foreground">
+                        {new Date(importPreview.exportedAt).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">Target Workspace:</span>
+                    <span className="font-semibold text-foreground">{activeWorkspace.name}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {importPreview.counts.map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between px-3 py-2 rounded-md border border-border/50 bg-background/60 text-xs"
+                    >
+                      <span className="text-muted-foreground">{item.label}</span>
+                      <span className="font-semibold text-foreground">{item.count}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="text-[11px] text-muted-foreground leading-relaxed bg-secondary/20 p-3 rounded-lg border border-border/40">
+                  Existing matching records in <strong>{activeWorkspace.name}</strong> will be kept and skipped (non-destructive merge). All internal program, contact, and deadline links will be remapped automatically.
+                  {importPreview.storageDocsCount > 0 && (
+                    <span className="block mt-1">
+                      Includes {importPreview.storageDocsCount} file-storage document(s) that will be copied into this workspace&apos;s storage if reachable.
+                    </span>
+                  )}
+                </div>
+
+                {importError && (
+                  <p className="text-xs text-destructive">{importError}</p>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/50">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isImporting}
+                    onClick={() => {
+                      setImportPreview(null);
+                      setImportError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isImporting}
+                    onClick={handleConfirmImport}
+                    className="gap-1.5"
+                  >
+                    {isImporting ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>{importStatusText || "Importing..."}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Import into Workspace</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Dialog>
 
           {/* Delete Account Confirmation Modal */}
           <Dialog

@@ -473,6 +473,17 @@ export const exportWorkspaceData = query({
       ctx.db.query("workspace_members").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
     ]);
 
+    const hydratedDocuments = await Promise.all(
+      documents.map(async (d) => {
+        if (!d.storage_id) return d;
+        const freshUrl = await ctx.storage.getUrl(d.storage_id);
+        return {
+          ...d,
+          file_url: freshUrl || d.file_url,
+        };
+      })
+    );
+
     return {
       exported_at: new Date().toISOString(),
       policy_version: CURRENT_POLICY_VERSION,
@@ -484,7 +495,7 @@ export const exportWorkspaceData = query({
       grad_applications,
       opportunities,
       applications,
-      documents,
+      documents: hydratedDocuments,
       deadline_events,
       test_preps,
       notes,
@@ -492,6 +503,546 @@ export const exportWorkspaceData = query({
       recommender_messages,
       essay_drafts,
       workspace_members,
+    };
+  },
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function stripSystemFields(doc: Record<string, any>): any {
+  const { _id, _creationTime, workspace_id, ...rest } = doc;
+  void _id;
+  void _creationTime;
+  void workspace_id;
+  return rest;
+}
+
+/**
+ * Safely imports a full (unredacted) workspace JSON archive into the caller's
+ * owned workspace, remapping all internal Convex IDs and deduplicating existing records.
+ */
+export const importWorkspaceData = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    payload: v.any(),
+    reloadedBlobs: v.optional(
+      v.array(
+        v.object({
+          old_doc_id: v.string(),
+          storage_id: v.id("_storage"),
+        })
+      )
+    ),
+  },
+  handler: async (ctx, { workspaceId, payload, reloadedBlobs }) => {
+    await requireWorkspaceRole(ctx, workspaceId, "owner");
+
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid archive format: expected a JSON object.");
+    }
+    if (payload.redacted === true) {
+      throw new Error(
+        "Redacted exports cannot be imported because emails, tokens, and file URLs are scrubbed. Export a Full Personal Archive (Unredacted JSON) instead."
+      );
+    }
+
+    const blobMap = new Map<string, Id<"_storage">>();
+    for (const item of reloadedBlobs || []) {
+      blobMap.set(item.old_doc_id, item.storage_id);
+    }
+
+    const idMap = new Map<string, string>();
+    const mapId = (oldId?: string | null): any => {
+      if (!oldId) return undefined;
+      return idMap.get(String(oldId));
+    };
+    const mapIdArray = (arr?: string[] | null): any[] => {
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .map((id) => idMap.get(String(id)))
+        .filter((mapped): mapped is string => Boolean(mapped));
+    };
+
+    const stats: Record<string, { inserted: number; skipped: number }> = {};
+    const bump = (table: string, kind: "inserted" | "skipped") => {
+      if (!stats[table]) stats[table] = { inserted: 0, skipped: 0 };
+      stats[table][kind]++;
+    };
+
+    // Load existing records in target workspace for idempotent deduplication
+    const [
+      existingSettings,
+      existingOrgs,
+      existingPersons,
+      existingPrograms,
+      existingOpps,
+      existingApps,
+      existingGradApps,
+      existingDocs,
+      existingTests,
+      existingDeadlines,
+      existingNotes,
+      existingScholarships,
+      existingEssays,
+    ] = await Promise.all([
+      ctx.db.query("userSettings").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("organizations").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("persons").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("programs").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("opportunities").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("applications").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("grad_applications").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("documents").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("test_preps").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("deadline_events").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("notes").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("scholarships").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+      ctx.db.query("essay_drafts").withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId)).collect(),
+    ]);
+
+    // 1. userSettings
+    const incomingSettings = Array.isArray(payload.userSettings) ? payload.userSettings : [];
+    for (const s of incomingSettings) {
+      const clean = stripSystemFields(s);
+      if (existingSettings.length > 0) {
+        const current = existingSettings[0];
+        const mergedKeywords = Array.from(
+          new Set([...(current.profile_keywords || []), ...(clean.profile_keywords || [])])
+        );
+        await ctx.db.patch(current._id, {
+          full_name: current.full_name || clean.full_name,
+          email: current.email || clean.email,
+          phone: current.phone || clean.phone,
+          profile_keywords: mergedKeywords,
+          research_interests: current.research_interests || clean.research_interests,
+        });
+        bump("userSettings", "skipped");
+      } else {
+        await ctx.db.insert("userSettings", {
+          ...clean,
+          profile_keywords: Array.isArray(clean.profile_keywords) ? clean.profile_keywords : [],
+          workspace_id: workspaceId,
+        });
+        bump("userSettings", "inserted");
+      }
+    }
+
+    // 2. organizations
+    const orgLookup = new Map<string, Id<"organizations">>();
+    for (const o of existingOrgs) {
+      orgLookup.set(`${o.name.trim().toLowerCase()}|${o.type}`, o._id);
+    }
+    const incomingOrgs = Array.isArray(payload.organizations) ? payload.organizations : [];
+    for (const o of incomingOrgs) {
+      const oldId = String(o._id || o.id || "");
+      const key = `${String(o.name || "").trim().toLowerCase()}|${o.type || "university"}`;
+      const matched = orgLookup.get(key);
+      if (matched) {
+        if (oldId) idMap.set(oldId, matched);
+        bump("organizations", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(o);
+      const newId = await ctx.db.insert("organizations", {
+        ...clean,
+        workspace_id: workspaceId,
+      });
+      orgLookup.set(key, newId);
+      if (oldId) idMap.set(oldId, newId);
+      bump("organizations", "inserted");
+    }
+
+    // 3. persons (defer linked_opportunity_ids / linked_program_ids until those tables are inserted)
+    const personLookup = new Map<string, Id<"persons">>();
+    for (const p of existingPersons) {
+      personLookup.set(`${p.name.trim().toLowerCase()}|${normalizeEmail(p.email)}`, p._id);
+    }
+    const incomingPersons = Array.isArray(payload.persons) ? payload.persons : [];
+    const deferredPersonLinks: Array<{
+      newId: Id<"persons">;
+      oldOppIds?: string[];
+      oldProgIds?: string[];
+    }> = [];
+
+    for (const p of incomingPersons) {
+      const oldId = String(p._id || p.id || "");
+      const key = `${String(p.name || "").trim().toLowerCase()}|${normalizeEmail(p.email)}`;
+      const matched = personLookup.get(key);
+      if (matched) {
+        if (oldId) idMap.set(oldId, matched);
+        bump("persons", "skipped");
+        continue;
+      }
+      const remappedOrgId = mapId(p.organization_id) || Array.from(orgLookup.values())[0];
+      if (!remappedOrgId) {
+        bump("persons", "skipped");
+        continue;
+      }
+
+      // Avoid portal_token collision with existing Prod tokens
+      let portalToken = p.portal_token;
+      if (portalToken) {
+        const tokenCollision = await ctx.db
+          .query("persons")
+          .withIndex("by_portal_token", (q) => q.eq("portal_token", portalToken))
+          .first();
+        if (tokenCollision) {
+          const randomBytes = new Uint8Array(16);
+          crypto.getRandomValues(randomBytes);
+          portalToken = `rec_${Array.from(randomBytes).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+        }
+      }
+
+      const clean = stripSystemFields(p);
+      const newId = await ctx.db.insert("persons", {
+        ...clean,
+        organization_id: remappedOrgId,
+        portal_token: portalToken,
+        linked_opportunity_ids: undefined,
+        linked_program_ids: undefined,
+        workspace_id: workspaceId,
+      });
+      personLookup.set(key, newId);
+      if (oldId) idMap.set(oldId, newId);
+      deferredPersonLinks.push({
+        newId,
+        oldOppIds: p.linked_opportunity_ids,
+        oldProgIds: p.linked_program_ids,
+      });
+      bump("persons", "inserted");
+    }
+
+    // 4. programs
+    const programLookup = new Map<string, Id<"programs">>();
+    for (const prog of existingPrograms) {
+      programLookup.set(
+        `${prog.university.trim().toLowerCase()}|${prog.department.trim().toLowerCase()}|${prog.degree_type.trim().toLowerCase()}`,
+        prog._id
+      );
+    }
+    const incomingPrograms = Array.isArray(payload.programs) ? payload.programs : [];
+    for (const prog of incomingPrograms) {
+      const oldId = String(prog._id || prog.id || "");
+      const key = `${String(prog.university || "").trim().toLowerCase()}|${String(prog.department || "").trim().toLowerCase()}|${String(prog.degree_type || "").trim().toLowerCase()}`;
+      const matched = programLookup.get(key);
+      if (matched) {
+        if (oldId) idMap.set(oldId, matched);
+        bump("programs", "skipped");
+        continue;
+      }
+      const remappedOrgId = mapId(prog.organization_id) || Array.from(orgLookup.values())[0];
+      if (!remappedOrgId) {
+        bump("programs", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(prog);
+      const newId = await ctx.db.insert("programs", {
+        ...clean,
+        organization_id: remappedOrgId,
+        advisor_ids: mapIdArray(prog.advisor_ids),
+        workspace_id: workspaceId,
+      });
+      programLookup.set(key, newId);
+      if (oldId) idMap.set(oldId, newId);
+      bump("programs", "inserted");
+    }
+
+    // 5. opportunities (defer application_id until applications are created)
+    const oppLookup = new Map<string, Id<"opportunities">>();
+    for (const opp of existingOpps) {
+      oppLookup.set(
+        `${opp.title.trim().toLowerCase()}|${opp.organization_id}|${opp.type}`,
+        opp._id
+      );
+    }
+    const incomingOpps = Array.isArray(payload.opportunities) ? payload.opportunities : [];
+    const deferredOppApp: Array<{ newId: Id<"opportunities">; oldAppId?: string }> = [];
+
+    for (const opp of incomingOpps) {
+      const oldId = String(opp._id || opp.id || "");
+      const remappedOrgId = mapId(opp.organization_id) || Array.from(orgLookup.values())[0];
+      if (!remappedOrgId) {
+        bump("opportunities", "skipped");
+        continue;
+      }
+      const key = `${String(opp.title || "").trim().toLowerCase()}|${remappedOrgId}|${opp.type || "internship"}`;
+      const matched = oppLookup.get(key);
+      if (matched) {
+        if (oldId) idMap.set(oldId, matched);
+        bump("opportunities", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(opp);
+      const newId = await ctx.db.insert("opportunities", {
+        ...clean,
+        organization_id: remappedOrgId,
+        primary_contact_id: mapId(opp.primary_contact_id),
+        application_id: undefined,
+        workspace_id: workspaceId,
+      });
+      oppLookup.set(key, newId);
+      if (oldId) idMap.set(oldId, newId);
+      if (opp.application_id) {
+        deferredOppApp.push({ newId, oldAppId: String(opp.application_id) });
+      }
+      bump("opportunities", "inserted");
+    }
+
+    // 6. documents (remap target_id & attach re-uploaded storage blob if provided)
+    const docLookup = new Set<string>();
+    for (const doc of existingDocs) {
+      docLookup.add(`${doc.type}|${doc.target_type}|${doc.target_id || ""}|${doc.version}|${doc.created_at}`);
+    }
+    const incomingDocs = Array.isArray(payload.documents) ? payload.documents : [];
+    for (const doc of incomingDocs) {
+      const oldId = String(doc._id || doc.id || "");
+      const remappedTargetId =
+        doc.target_type === "master_template"
+          ? undefined
+          : mapId(doc.target_id) || doc.target_id;
+      const dedupKey = `${doc.type}|${doc.target_type}|${remappedTargetId || ""}|${doc.version}|${doc.created_at}`;
+      if (docLookup.has(dedupKey)) {
+        bump("documents", "skipped");
+        continue;
+      }
+      const reuploadedStorageId = oldId ? blobMap.get(oldId) : undefined;
+      const reuploadedUrl = reuploadedStorageId
+        ? await ctx.storage.getUrl(reuploadedStorageId)
+        : null;
+      const clean = stripSystemFields(doc);
+      const newId = await ctx.db.insert("documents", {
+        ...clean,
+        target_id: remappedTargetId,
+        storage_id: reuploadedStorageId,
+        file_url: reuploadedUrl || doc.file_url || "",
+        workspace_id: workspaceId,
+      });
+      docLookup.add(dedupKey);
+      if (oldId) idMap.set(oldId, newId);
+      bump("documents", "inserted");
+    }
+
+    // 7. applications
+    const existingAppOpps = new Set(existingApps.map((a) => String(a.opportunity_id)));
+    const incomingApps = Array.isArray(payload.applications) ? payload.applications : [];
+    for (const app of incomingApps) {
+      const oldId = String(app._id || app.id || "");
+      const remappedOppId = mapId(app.opportunity_id);
+      if (!remappedOppId || existingAppOpps.has(String(remappedOppId))) {
+        bump("applications", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(app);
+      const remappedLor = Array.isArray(app.lor_status)
+        ? app.lor_status
+            .map((l: any) => {
+              const recId = mapId(l.recommender_id);
+              return recId ? { ...l, recommender_id: recId } : null;
+            })
+            .filter(Boolean)
+        : undefined;
+      const newId = await ctx.db.insert("applications", {
+        ...clean,
+        opportunity_id: remappedOppId,
+        document_ids: mapIdArray(app.document_ids),
+        ...(remappedLor ? { lor_status: remappedLor } : {}),
+        workspace_id: workspaceId,
+      });
+      existingAppOpps.add(String(remappedOppId));
+      if (oldId) idMap.set(oldId, newId);
+      bump("applications", "inserted");
+    }
+
+    // Back-patch opportunities.application_id
+    for (const entry of deferredOppApp) {
+      const remappedAppId = mapId(entry.oldAppId);
+      if (remappedAppId) {
+        await ctx.db.patch(entry.newId, { application_id: remappedAppId });
+      }
+    }
+
+    // Back-patch persons.linked_opportunity_ids & linked_program_ids
+    for (const entry of deferredPersonLinks) {
+      const linkedOpps = mapIdArray(entry.oldOppIds);
+      const linkedProgs = mapIdArray(entry.oldProgIds);
+      if (linkedOpps.length > 0 || linkedProgs.length > 0) {
+        await ctx.db.patch(entry.newId, {
+          ...(linkedOpps.length > 0 ? { linked_opportunity_ids: linkedOpps } : {}),
+          ...(linkedProgs.length > 0 ? { linked_program_ids: linkedProgs } : {}),
+        });
+      }
+    }
+
+    // 8. grad_applications
+    const existingGradProgs = new Set(existingGradApps.map((g) => String(g.program_id)));
+    const incomingGradApps = Array.isArray(payload.grad_applications) ? payload.grad_applications : [];
+    for (const ga of incomingGradApps) {
+      const oldId = String(ga._id || ga.id || "");
+      const remappedProgId = mapId(ga.program_id);
+      if (!remappedProgId || existingGradProgs.has(String(remappedProgId))) {
+        bump("grad_applications", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(ga);
+      const remappedLor = (Array.isArray(ga.lor_status) ? ga.lor_status : [])
+        .map((l: any) => {
+          const recId = mapId(l.recommender_id);
+          return recId ? { ...l, recommender_id: recId } : null;
+        })
+        .filter(Boolean);
+      const newId = await ctx.db.insert("grad_applications", {
+        ...clean,
+        program_id: remappedProgId,
+        sop_document_id: mapId(ga.sop_document_id),
+        lor_status: remappedLor,
+        workspace_id: workspaceId,
+      });
+      existingGradProgs.add(String(remappedProgId));
+      if (oldId) idMap.set(oldId, newId);
+      bump("grad_applications", "inserted");
+    }
+
+    // 9. test_preps
+    const existingTestKeys = new Set(
+      existingTests.map((t) => `${t.test_type.trim().toLowerCase()}|${(t.title || "").trim().toLowerCase()}`)
+    );
+    const incomingTests = Array.isArray(payload.test_preps) ? payload.test_preps : [];
+    for (const tp of incomingTests) {
+      const oldId = String(tp._id || tp.id || "");
+      const key = `${String(tp.test_type || "").trim().toLowerCase()}|${String(tp.title || "").trim().toLowerCase()}`;
+      if (existingTestKeys.has(key)) {
+        bump("test_preps", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(tp);
+      const newId = await ctx.db.insert("test_preps", {
+        ...clean,
+        score_sent_programs: tp.score_sent_programs ? mapIdArray(tp.score_sent_programs) : undefined,
+        cleared_programs: tp.cleared_programs ? mapIdArray(tp.cleared_programs) : undefined,
+        workspace_id: workspaceId,
+      });
+      existingTestKeys.add(key);
+      if (oldId) idMap.set(oldId, newId);
+      bump("test_preps", "inserted");
+    }
+
+    // 10. deadline_events
+    const existingDeadlineKeys = new Set(
+      existingDeadlines.map((d) => `${d.linked_entity_type}|${d.linked_entity_id}|${d.date}|${d.label}`)
+    );
+    const incomingDeadlines = Array.isArray(payload.deadline_events) ? payload.deadline_events : [];
+    for (const dl of incomingDeadlines) {
+      const remappedEntityId = mapId(dl.linked_entity_id) || String(dl.linked_entity_id || "");
+      const key = `${dl.linked_entity_type}|${remappedEntityId}|${dl.date}|${dl.label}`;
+      if (existingDeadlineKeys.has(key)) {
+        bump("deadline_events", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(dl);
+      await ctx.db.insert("deadline_events", {
+        ...clean,
+        linked_entity_id: remappedEntityId,
+        workspace_id: workspaceId,
+      });
+      existingDeadlineKeys.add(key);
+      bump("deadline_events", "inserted");
+    }
+
+    // 11. notes
+    const existingNoteKeys = new Set(
+      existingNotes.map((n) => `${n.track}|${n.type}|${n.content}`)
+    );
+    const incomingNotes = Array.isArray(payload.notes) ? payload.notes : [];
+    for (const note of incomingNotes) {
+      const key = `${note.track}|${note.type}|${note.content}`;
+      if (existingNoteKeys.has(key)) {
+        bump("notes", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(note);
+      await ctx.db.insert("notes", {
+        ...clean,
+        opportunity_id: mapId(note.opportunity_id),
+        program_id: mapId(note.program_id),
+        workspace_id: workspaceId,
+      });
+      existingNoteKeys.add(key);
+      bump("notes", "inserted");
+    }
+
+    // 12. scholarships
+    const existingScholarshipKeys = new Set(
+      existingScholarships.map((s) => `${s.name.trim().toLowerCase()}|${s.provider.trim().toLowerCase()}`)
+    );
+    const incomingScholarships = Array.isArray(payload.scholarships) ? payload.scholarships : [];
+    for (const sch of incomingScholarships) {
+      const key = `${String(sch.name || "").trim().toLowerCase()}|${String(sch.provider || "").trim().toLowerCase()}`;
+      if (existingScholarshipKeys.has(key)) {
+        bump("scholarships", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(sch);
+      await ctx.db.insert("scholarships", {
+        ...clean,
+        program_id: mapId(sch.program_id),
+        workspace_id: workspaceId,
+      });
+      existingScholarshipKeys.add(key);
+      bump("scholarships", "inserted");
+    }
+
+    // 13. essay_drafts
+    const existingEssayKeys = new Set(
+      existingEssays.map((e) => `${e.title.trim().toLowerCase()}|${e.essay_type}|${e.version}|${e.created_at}`)
+    );
+    const incomingEssays = Array.isArray(payload.essay_drafts) ? payload.essay_drafts : [];
+    for (const draft of incomingEssays) {
+      const key = `${String(draft.title || "").trim().toLowerCase()}|${draft.essay_type}|${draft.version}|${draft.created_at}`;
+      if (existingEssayKeys.has(key)) {
+        bump("essay_drafts", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(draft);
+      await ctx.db.insert("essay_drafts", {
+        ...clean,
+        program_id: mapId(draft.program_id),
+        target_faculty_ids: draft.target_faculty_ids ? mapIdArray(draft.target_faculty_ids) : undefined,
+        workspace_id: workspaceId,
+      });
+      existingEssayKeys.add(key);
+      bump("essay_drafts", "inserted");
+    }
+
+    // 14. recommender_messages
+    const incomingMessages = Array.isArray(payload.recommender_messages)
+      ? payload.recommender_messages
+      : [];
+    for (const msg of incomingMessages) {
+      const remappedRecId = mapId(msg.recommender_id);
+      if (!remappedRecId) {
+        bump("recommender_messages", "skipped");
+        continue;
+      }
+      const clean = stripSystemFields(msg);
+      await ctx.db.insert("recommender_messages", {
+        ...clean,
+        recommender_id: remappedRecId,
+        workspace_id: workspaceId,
+      });
+      bump("recommender_messages", "inserted");
+    }
+
+    let totalInserted = 0;
+    let totalSkipped = 0;
+    for (const s of Object.values(stats)) {
+      totalInserted += s.inserted;
+      totalSkipped += s.skipped;
+    }
+
+    return {
+      ok: true,
+      totalInserted,
+      totalSkipped,
+      stats,
     };
   },
 });
