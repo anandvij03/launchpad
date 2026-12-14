@@ -7,17 +7,29 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
-import { Plus } from "lucide-react";
+import { Plus, CheckCircle2, X } from "lucide-react";
+import { UniversityNameField } from "./UniversityNameField";
+import { CatalogProgramField } from "./CatalogProgramField";
+import {
+  ExtractedProgramFields,
+  IngestMode,
+  SmartIngestPanel,
+} from "@/components/shared/SmartIngestPanel";
 
 export function AddProgramDialog({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [ingestMode, setIngestMode] = useState<IngestMode>("manual");
+  const [extractNotice, setExtractNotice] = useState<string | null>(null);
+  const [extractedLocation, setExtractedLocation] = useState("");
+  const [extractedRankingNote, setExtractedRankingNote] = useState("");
+  const [rorId, setRorId] = useState("");
+  const [catalogSelection, setCatalogSelection] = useState(false);
   const orgs = useWorkspaceQuery(api.organizations.list);
   const createOrg = useWorkspaceMutation(api.organizations.create);
   const createProgram = useWorkspaceMutation(api.programs.create);
 
   const [formData, setFormData] = useState({
     universityName: "",
-    orgId: "", // if selecting existing
     programName: "",
     department: "",
     degree_type: "",
@@ -38,34 +50,38 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     target_intake: "primary" as "primary" | "secondary" | "both",
   });
 
-  const [isCreatingOrg, setIsCreatingOrg] = useState(false);
+  const universities = orgs?.filter(org => org.type === "university") ?? [];
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
-      let finalOrgId = formData.orgId;
+      const name = formData.universityName.trim();
+      const matches = universities.filter(org => org.name.trim().toLowerCase() === name.toLowerCase());
+      const existing = matches.length === 1 ? matches[0] : undefined;
+      let finalOrgId = existing?._id;
 
-      if (isCreatingOrg || !finalOrgId) {
-        if (!formData.universityName) {
+      if (!finalOrgId) {
+        if (!name) {
           alert("Please enter a University Name");
           setIsSubmitting(false);
           return;
         }
         finalOrgId = await createOrg({
-          name: formData.universityName,
+          name,
           type: "university",
-          location: "Unknown", // Can be updated later
+          location: extractedLocation.trim() || "Unknown",
           website: formData.orgWebsite,
         });
       }
 
       await createProgram({
-        university: formData.universityName || (orgs?.find(o => o._id === finalOrgId)?.name || "Unknown"),
+        university: existing?.name ?? name,
         program_name: formData.programName || undefined,
         department: formData.department,
         degree_type: formData.degree_type,
-        organization_id: finalOrgId as any,
+        organization_id: finalOrgId,
+        ranking_note: extractedRankingNote.trim() || undefined,
         funding_type: formData.funding_type,
         application_opening_date: formData.application_opening_date ? new Date(formData.application_opening_date).getTime() : undefined,
         application_deadline: formData.deadline ? new Date(formData.deadline).getTime() : Date.now(),
@@ -83,9 +99,14 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
       });
 
       setOpen(false);
+      setIngestMode("manual");
+      setExtractNotice(null);
+      setExtractedLocation("");
+      setExtractedRankingNote("");
+      setRorId("");
+      setCatalogSelection(false);
       setFormData({
         universityName: "",
-        orgId: "",
         programName: "",
         department: "",
         degree_type: "MS",
@@ -112,6 +133,38 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const handleExtractedProgram = (data: ExtractedProgramFields) => {
+    setRorId("");
+    setCatalogSelection(false);
+    if (data.location) setExtractedLocation(data.location);
+    if (data.ranking_note) setExtractedRankingNote(data.ranking_note);
+    setFormData((prev) => ({
+      ...prev,
+      universityName: data.university || prev.universityName,
+      orgWebsite: data.university_website || prev.orgWebsite,
+      programName: data.program_name || prev.programName,
+      department: data.department || prev.department,
+      degree_type: data.degree_type || prev.degree_type,
+      funding_type: data.funding_type || prev.funding_type,
+      application_opening_date:
+        data.application_opening_iso || prev.application_opening_date,
+      deadline: data.application_deadline_iso || prev.deadline,
+      scholarship_deadline:
+        data.scholarship_deadline_iso || prev.scholarship_deadline,
+      programWebsite: data.program_website || prev.programWebsite,
+      tier: data.tier || prev.tier,
+      lor_count:
+        data.lor_count !== null && data.lor_count !== undefined
+          ? String(data.lor_count)
+          : prev.lor_count,
+    }));
+    setExtractNotice(
+      data.university
+        ? `Auto-filled program details for "${data.university}". Review and adjust fields below before saving.`
+        : "Auto-filled extracted program fields below. Verify before adding."
+    );
+  };
+
   return (
     <>
       <div onClick={() => setOpen(true)} className="inline-block">
@@ -121,60 +174,68 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         open={open} 
         onClose={() => setOpen(false)}
         title="Add Program to Shortlist"
-        className="max-w-md"
+        description="Paste a program webpage link/text, drop a screenshot, or fill manually."
+        className="max-w-lg"
       >
         <div className="space-y-4">
+          <SmartIngestPanel
+            targetMode="program"
+            mode={ingestMode}
+            onModeChange={setIngestMode}
+            onExtractedProgram={handleExtractedProgram}
+          />
+
+          {ingestMode === "manual" && (
+            <>
+              {extractNotice && (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400 flex items-start justify-between gap-2">
+                  <span className="flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{extractNotice}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExtractNotice(null)}
+                    className="text-emerald-300/80 hover:text-emerald-200"
+                    aria-label="Dismiss notice"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
           
           <div className="flex flex-col gap-2">
             <label className="text-sm font-medium">University / Organization</label>
-            {!isCreatingOrg ? (
-              <div className="flex gap-2">
-                <Select 
-                  value={formData.orgId} 
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setFormData({ ...formData, orgId: val });
-                  }}
-                  className="flex-1"
-                >
-                  <option value="">Select an organization...</option>
-                  {orgs?.filter(o => o.type === "university").map(o => (
-                    <option key={o._id} value={o._id}>{o.name}</option>
-                  ))}
-                </Select>
-                <Button variant="outline" onClick={() => setIsCreatingOrg(true)}>New</Button>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <div className="flex gap-2">
-                  <Input 
-                    placeholder="University Name" 
-                    value={formData.universityName}
-                    onChange={(e) => setFormData({ ...formData, universityName: e.target.value })}
-                    className="flex-1"
-                  />
-                  <Button variant="outline" onClick={() => setIsCreatingOrg(false)}>Cancel</Button>
-                </div>
+            <UniversityNameField
+              value={formData.universityName}
+              onChange={(universityName) => {
+                setRorId("");
+                setFormData(prev => ({ ...prev, universityName, orgWebsite: "",
+                  ...(catalogSelection && { programName: "", programWebsite: "" }) }));
+                setCatalogSelection(false);
+              }}
+              onSelect={(universityName, orgWebsite, id) => {
+                setRorId(id);
+                setFormData(prev => ({ ...prev, universityName, orgWebsite }));
+              }}
+            />
+            {formData.universityName.trim() && (
                 <Input 
                   placeholder="University Website (e.g. https://mit.edu)" 
                   value={formData.orgWebsite}
-                  onChange={(e) => setFormData({ ...formData, orgWebsite: e.target.value })}
+                  onChange={(e) => { setRorId(""); setFormData({ ...formData, orgWebsite: e.target.value }); }}
                   type="url"
                   className="mt-1"
                 />
-              </div>
             )}
           </div>
 
-          <div>
-            <label className="text-sm font-medium">Program Name <span className="text-muted-foreground font-normal">(Optional)</span></label>
-            <Input 
-              placeholder="e.g. Master of Science in Computer Science" 
-              value={formData.programName}
-              onChange={(e) => setFormData({ ...formData, programName: e.target.value })}
-              className="mt-1"
-            />
-          </div>
+          <CatalogProgramField key={rorId} id={rorId} value={formData.programName}
+            onChange={programName => setFormData(prev => ({ ...prev, programName }))}
+            onSelect={degree => {
+              setCatalogSelection(true);
+              setFormData(prev => ({ ...prev, programName: degree.title, programWebsite: degree.url }));
+            }} />
 
           <div>
             <label className="text-sm font-medium">Department / Field</label>
@@ -361,14 +422,18 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
               className="mt-1"
             />
           </div>
+            </>
+          )}
 
         </div>
-        <div className="flex justify-end gap-2 mt-6">
-          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={isSubmitting}>
-            {isSubmitting ? "Adding..." : "Add Program"}
-          </Button>
-        </div>
+        {ingestMode === "manual" && (
+          <div className="flex justify-end gap-2 mt-6">
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={handleSubmit} disabled={isSubmitting || orgs === undefined}>
+              {isSubmitting ? "Adding..." : "Add Program"}
+            </Button>
+          </div>
+        )}
       </Dialog>
     </>
   );

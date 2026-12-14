@@ -93,22 +93,34 @@ export default function PrivacyPolicyPage() {
         <h2>4. AI-Assisted Features &amp; Language Model Processing</h2>
         <p>
           Launchpad offers optional, user-initiated AI tools, including
-          opportunity fit scoring, essay outline generation, draft critique, and
-          faculty alignment suggestions.
+          opportunity fit scoring, essay outline generation, draft critique,
+          faculty alignment suggestions, and structured field extraction from
+          user-provided links, text, or temporary screenshots.
         </p>
         <ul>
           <li>
-            <strong>Explicit User Initiation:</strong> Relevant text is
+            <strong>Explicit User Initiation &amp; Temporary Screenshot Cleanup:</strong> Relevant text or uploaded screenshot bytes are
             transmitted for AI processing only when you actively click an AI
-            action within the application—never passively in the background.
+            or extraction action within the application—never passively in the background.
+            Temporary screenshots uploaded for extraction are deleted from application
+            storage immediately after extraction finishes.
           </li>
           <li>
-            <strong>Zero-Retention Routing Controls:</strong> AI requests are
-            dispatched through OpenRouter to configured language model endpoints
-            with provider routing instructions configured to deny data
-            collection and require zero data retention so prompts and outputs are
-            excluded from model training and post-request retention where
-            supported.
+            <strong>Selection-Based Zero-Retention Routing &amp; Bring Your Own Key (BYOK):</strong> Default platform-credit AI requests are
+            dispatched through OpenRouter with ZDR routing flags enabled so only
+            zero-retention-compliant endpoints are used when selected. If you
+            configure your own API key (BYOK) in Settings, requests are routed
+            to your chosen provider (OpenRouter, OpenAI, Google Gemini, or a
+            custom OpenAI-compatible endpoint) under that provider&apos;s terms.{" "}
+            <strong>Not all OpenRouter models support ZDR:</strong> Zero Data
+            Retention on OpenRouter applies strictly based on your configuration
+            and model selection—you must keep the OpenRouter ZDR routing option
+            selected in Settings <em>and</em> choose a model/endpoint that offers
+            ZDR (many free-tier or community-hosted models, such as{" "}
+            <code>:free</code> variants, do not support ZDR).{" "}
+            <strong>Disclaimer:</strong> Please be mindful of your model and
+            ZDR toggle selection in Settings if Zero Data Retention is important
+            for sensitive essays or application materials.
           </li>
           <li>
             <strong>No Model Training:</strong> Launchpad does not use your

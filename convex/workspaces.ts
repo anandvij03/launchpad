@@ -27,6 +27,7 @@ const WORKSPACE_SCOPED_TABLES = [
   "scholarships",
   "recommender_messages",
   "essay_drafts",
+  "workspace_ai_settings",
 ] as const;
 
 async function purgeWorkspaceAndData(ctx: MutationCtx, workspaceId: Id<"workspaces">) {

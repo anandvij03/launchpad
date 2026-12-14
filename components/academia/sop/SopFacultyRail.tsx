@@ -33,9 +33,11 @@ export function SopFacultyRail({
   const [generatingForId, setGeneratingForId] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Record<string, string[]>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [synergyError, setSynergyError] = useState<string | null>(null);
 
   const handleGenerateSynergy = async (prof: FacultyMember) => {
     setGeneratingForId(prof._id);
+    setSynergyError(null);
     try {
       const researchStr = Array.isArray(prof.research_areas)
         ? prof.research_areas.join(", ")
@@ -54,7 +56,11 @@ export function SopFacultyRail({
         }));
       }
     } catch (e) {
-      console.error("Failed to generate synergy", e);
+      setSynergyError(
+        e instanceof Error
+          ? e.message
+          : "Failed to generate alignment suggestion."
+      );
     } finally {
       setGeneratingForId(null);
     }
@@ -81,9 +87,15 @@ export function SopFacultyRail({
       <div className="p-3 text-xs text-muted-foreground bg-secondary/5 border-b border-border/30 leading-relaxed space-y-1">
         <p>Weave shortlisted faculty into your SOP to demonstrate authentic research alignment. Click to insert details or generate synergy sentences.</p>
         <p className="text-[10px] text-muted-foreground/80">
-          AI alignment sentences are advisory drafts via OpenRouter; verify faculty details before submitting.
+          AI alignment sentences are advisory drafts via your workspace AI setup; verify faculty details before submitting.
         </p>
       </div>
+
+      {synergyError && (
+        <div className="mx-4 mt-3 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive">
+          {synergyError}
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {faculty.length === 0 ? (

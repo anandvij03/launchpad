@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { X, Plus, Save, Upload, Database, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { WorkspaceAccessSection } from "@/components/settings/WorkspaceAccessSection";
 import { DataPrivacySection } from "@/components/settings/DataPrivacySection";
+import { AiAccessSection } from "@/components/settings/AiAccessSection";
 
 const SalientExportTool = dynamic(
   () => import("@/components/settings/SalientExportTool").then((m) => m.SalientExportTool),
@@ -29,6 +30,7 @@ export default function SettingsPage() {
   const [isLoaded, setIsLoaded] = useState(false);
 
   // Data import states
+  const [csvMode, setCsvMode] = useState<"academia" | "industry">("academia");
   const [csvText, setCsvText] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [results, setResults] = useState<{ type: string; msg: string }[]>([]);
@@ -36,6 +38,7 @@ export default function SettingsPage() {
 
   const upsertOrganization = useWorkspaceMutation(api.data_import.upsertOrganization);
   const upsertProgram = useWorkspaceMutation(api.data_import.upsertProgram);
+  const upsertOpportunity = useWorkspaceMutation(api.data_import.upsertOpportunity);
 
   // Load existing settings once available
   useEffect(() => {
@@ -99,6 +102,18 @@ export default function SettingsPage() {
 
   const handleDragLeave = () => setIsDragging(false);
 
+  const loadSampleCsv = () => {
+    if (csvMode === "industry") {
+      setCsvText(
+        "company,title,type,location,deadline,website,jd_text\nStripe,Backend Engineer Intern,internship,San Francisco,2026-11-15,https://stripe.com/jobs,Build resilient payment APIs and distributed ledger services."
+      );
+    } else {
+      setCsvText(
+        "organization_name,location,qs_ranking,department,degree_type,deadline,website\nMIT,Cambridge USA,1,EECS,MS,2026-12-15,https://www.eecs.mit.edu"
+      );
+    }
+  };
+
   const handleProcessCsv = async () => {
     if (!csvText.trim()) return;
 
@@ -115,43 +130,78 @@ export default function SettingsPage() {
 
         for (const [index, row] of rows.entries()) {
           try {
-            // Check for minimum required fields for Organization
-            const orgName = row.organization_name || row.university || row.name || row.INSTITUTION || row.Institution;
+            const orgName =
+              row.organization_name ||
+              row.company ||
+              row.organization ||
+              row.university ||
+              row.name ||
+              row.INSTITUTION ||
+              row.Institution;
             if (!orgName) {
-              newResults.push({ type: "error", msg: `Row ${index + 1}: Missing organization name` });
+              newResults.push({ type: "error", msg: `Row ${index + 1}: Missing organization/company name` });
               continue;
             }
 
             const qsRankingRaw = row.qs_ranking || row["2026"] || row["2025"] || row.Rank || row.RANK;
             const qsRanking = qsRankingRaw ? parseInt(qsRankingRaw, 10) : undefined;
-
             const location = row.location || row.country || row["COUNTRY/TERRITORY"] || "Unknown";
 
-            // Organization Upsert
+            const defaultOrgType = csvMode === "industry" ? "company" : "university";
             const orgId = await upsertOrganization({
-              name: orgName,
-              type: row.organization_type || "university",
-              location: location,
-              website: row.website || undefined,
+              name: String(orgName).trim(),
+              type: row.organization_type || defaultOrgType,
+              location: String(location).trim() || "Unknown",
+              website: row.organization_website || row.website || undefined,
               qs_ranking: isNaN(qsRanking as number) ? undefined : qsRanking,
-              metadata: row, // save entire row as metadata
+              metadata: row,
             });
 
             newResults.push({ type: "success", msg: `Row ${index + 1}: Upserted organization '${orgName}'` });
 
-            // Program Upsert (if department is present)
-            const department = row.department || row.program_name || row.DEPARTMENT;
-            if (department) {
-              await upsertProgram({
-                university_id: orgId,
-                department: department,
-                degree_type: row.degree_type || "MS",
-                funding_type: row.funding_type || "mixed_unclear",
-                application_deadline: row.deadline ? new Date(row.deadline).getTime() : Date.now(),
-                website: row.program_website || row.website || "",
-                tier: row.tier || "match",
-              });
-              newResults.push({ type: "success", msg: `Row ${index + 1}: Upserted program '${department}'` });
+            if (csvMode === "industry") {
+              const roleTitle = row.title || row.role || row.position;
+              if (roleTitle) {
+                const rawDeadline = row.deadline || row.application_deadline;
+                const parsedDeadline = rawDeadline ? new Date(rawDeadline).getTime() : NaN;
+                const validTypes = ["internship", "job", "capstone", "undergrad_thesis"];
+                const oppType = validTypes.includes(String(row.type || "").toLowerCase())
+                  ? (String(row.type).toLowerCase() as "internship" | "job" | "capstone" | "undergrad_thesis")
+                  : "job";
+                const validSources = ["career_page", "linkedin", "professor_outreach", "iaeste_daad_program", "cold_email", "manual_other"];
+                const oppSource = validSources.includes(String(row.source || "").toLowerCase())
+                  ? (String(row.source).toLowerCase() as any)
+                  : "manual_other";
+
+                const res = await upsertOpportunity({
+                  organization_id: orgId,
+                  title: String(roleTitle).trim(),
+                  type: oppType,
+                  source: oppSource,
+                  application_deadline: Number.isFinite(parsedDeadline) ? parsedDeadline : undefined,
+                  website: row.url || row.link || row.website || undefined,
+                  jd_text: String(row.jd_text || row.description || row.notes || "").trim(),
+                  ingestion_method: "manual_paste",
+                });
+                newResults.push({
+                  type: "success",
+                  msg: `Row ${index + 1}: ${res.deduplicated ? "Merged existing" : "Added draft"} opportunity '${roleTitle}'`,
+                });
+              }
+            } else {
+              const department = row.department || row.program_name || row.DEPARTMENT;
+              if (department) {
+                await upsertProgram({
+                  university_id: orgId,
+                  department: String(department).trim(),
+                  degree_type: row.degree_type || "MS",
+                  funding_type: row.funding_type || "mixed_unclear",
+                  application_deadline: row.deadline ? new Date(row.deadline).getTime() : Date.now(),
+                  website: row.program_website || row.website || "",
+                  tier: row.tier || "match",
+                });
+                newResults.push({ type: "success", msg: `Row ${index + 1}: Upserted program '${department}'` });
+              }
             }
           } catch (e: any) {
             newResults.push({ type: "error", msg: `Row ${index + 1} Failed: ${e.message}` });
@@ -267,6 +317,9 @@ export default function SettingsPage() {
         {/* Workspace Access & Email Whitelist */}
         <WorkspaceAccessSection />
 
+        {/* AI Credits & BYOK Configuration */}
+        <AiAccessSection />
+
         {/* Data Export & Account Deletion (GDPR/CCPA) */}
         <DataPrivacySection />
 
@@ -288,36 +341,87 @@ export default function SettingsPage() {
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
             >
-              <div className="flex justify-between items-center mb-4">
+              <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
                 <h3 className="text-md font-semibold flex items-center gap-2">
                   <Upload className="h-4 w-4" />
                   Paste or Drop CSV Data
                 </h3>
-                <label className="cursor-pointer">
-                  <span className="text-xs font-medium text-primary hover:underline">Select File</span>
-                  <input 
-                    type="file" 
-                    className="hidden" 
-                    accept=".csv"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        handleFileUpload(e.target.files[0]);
-                      }
-                    }}
-                  />
-                </label>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={loadSampleCsv}
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
+                  >
+                    Load Sample
+                  </button>
+                  <label className="cursor-pointer">
+                    <span className="text-xs font-medium text-primary hover:underline">Select File</span>
+                    <input 
+                      type="file" 
+                      className="hidden" 
+                      accept=".csv"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          handleFileUpload(e.target.files[0]);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-secondary/50 border border-border/50 mb-3">
+                <button
+                  type="button"
+                  onClick={() => setCsvMode("academia")}
+                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    csvMode === "academia"
+                      ? "bg-card text-foreground shadow-xs border border-border/60"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Academia Programs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCsvMode("industry")}
+                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    csvMode === "industry"
+                      ? "bg-card text-foreground shadow-xs border border-border/60"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Industry Opportunities
+                </button>
               </div>
               <p className="text-xs text-muted-foreground mb-4">
-                Expected headers (optional but recommended): 
-                <code className="mx-1 px-1 py-0.5 bg-muted rounded">organization_name</code>, 
-                <code className="mx-1 px-1 py-0.5 bg-muted rounded">location</code>, 
-                <code className="mx-1 px-1 py-0.5 bg-muted rounded">qs_ranking</code>, 
-                <code className="mx-1 px-1 py-0.5 bg-muted rounded">department</code>,
-                <code className="mx-1 px-1 py-0.5 bg-muted rounded">deadline</code>
+                {csvMode === "industry" ? (
+                  <>
+                    Headers: <code className="mx-0.5 px-1 py-0.5 bg-muted rounded">company</code>,{" "}
+                    <code className="mx-0.5 px-1 py-0.5 bg-muted rounded">title</code>,{" "}
+                    <code className="mx-0.5 px-1 py-0.5 bg-muted rounded">type</code>,{" "}
+                    <code className="mx-0.5 px-1 py-0.5 bg-muted rounded">location</code>,{" "}
+                    <code className="mx-0.5 px-1 py-0.5 bg-muted rounded">deadline</code>,{" "}
+                    <code className="mx-0.5 px-1 py-0.5 bg-muted rounded">website</code>,{" "}
+                    <code className="mx-0.5 px-1 py-0.5 bg-muted rounded">jd_text</code>
+                  </>
+                ) : (
+                  <>
+                    Expected headers (optional but recommended):{" "}
+                    <code className="mx-1 px-1 py-0.5 bg-muted rounded">organization_name</code>,{" "}
+                    <code className="mx-1 px-1 py-0.5 bg-muted rounded">location</code>,{" "}
+                    <code className="mx-1 px-1 py-0.5 bg-muted rounded">qs_ranking</code>,{" "}
+                    <code className="mx-1 px-1 py-0.5 bg-muted rounded">department</code>,{" "}
+                    <code className="mx-1 px-1 py-0.5 bg-muted rounded">deadline</code>
+                  </>
+                )}
               </p>
               <textarea
                 className="flex-1 w-full min-h-[150px] p-4 bg-muted/30 border border-border rounded-md text-sm resize-none focus:outline-none focus:ring-1 focus:ring-primary"
-                placeholder="organization_name,location,qs_ranking,department,deadline&#10;MIT,USA,1,EECS,2026-12-15&#10;Stanford,USA,2,CS,2026-12-01"
+                placeholder={
+                  csvMode === "industry"
+                    ? "company,title,type,location,deadline,website,jd_text\nStripe,SWE Intern,internship,San Francisco,2026-11-15,https://stripe.com/jobs,..."
+                    : "organization_name,location,qs_ranking,department,deadline\nMIT,USA,1,EECS,2026-12-15\nStanford,USA,2,CS,2026-12-01"
+                }
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
               />

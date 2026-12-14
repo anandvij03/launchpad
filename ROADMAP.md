@@ -48,9 +48,9 @@ A living checklist tracking branding, legal compliance, security hardening, and 
   - Upload `public/launchpad-logo.png` to Google Cloud Console OAuth Consent Screen.
   - Verify production domain in Google Search Console and link `/`, `/privacy`, and `/terms`.
   - Confirm `technespark@gmail.com` (or custom domain `NEXT_PUBLIC_CONTACT_EMAIL`) is actively monitored.
-- [ ] **Real Vision-API Ingestion (`convex/ingestion.ts`)**
-  - Wire `processImage` to a real vision model or local/cloud parser when ready.
-  - Delete temporary `_storage` files after extraction unless explicitly saved by the user, and update Privacy Policy before enabling in production.
+- [x] **Real Vision & Smart-Paste Ingestion (`convex/ingestion.ts`)**
+  - Implemented `extractOpportunityFromInput`, `extractProgramFromInput`, and `processImage` via OpenRouter ZDR (`openai/gpt-4o-mini`), plus `upsertOpportunity` CSV dedupe in `convex/data_import.ts`.
+  - Temporary `_storage` screenshots are deleted immediately inside a `finally` block after extraction, and Privacy Policy Section 4 updated.
 - [ ] **Google Calendar Two-Way Sync (`06_shared_infrastructure.md`)**
   - Implement track color-coded `DeadlineEvent` sync.
   - Update `/privacy` and submit Google Calendar scope verification before requesting calendar permissions in production.

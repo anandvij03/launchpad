@@ -691,4 +691,28 @@ export default defineSchema({
     .index("by_email", ["email"])
     .index("by_user", ["user_id"])
     .index("by_workspace_email", ["workspace_id", "email"]),
+
+  // -------------------------------------------------------------------------
+  // Workspace AI Config & Credits (Server-guarded BYOK + Included Credits)
+  // -------------------------------------------------------------------------
+  workspace_ai_settings: defineTable({
+    workspace_id: v.id("workspaces"),
+    mode: v.union(v.literal("credits"), v.literal("byok")),
+    byok_provider: v.optional(
+      v.union(
+        v.literal("openrouter"),
+        v.literal("openai"),
+        v.literal("gemini"),
+        v.literal("custom")
+      )
+    ),
+    byok_api_key: v.optional(v.string()),
+    byok_key_preview: v.optional(v.string()),
+    byok_base_url: v.optional(v.string()),
+    byok_model: v.optional(v.string()),
+    byok_openrouter_zdr: v.optional(v.boolean()),
+    credits_remaining: v.number(),
+    credits_used: v.number(),
+    updated_at: v.number(),
+  }).index("by_workspace", ["workspace_id"]),
 });

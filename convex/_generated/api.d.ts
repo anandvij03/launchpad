@@ -10,6 +10,8 @@
 
 import type * as academia from "../academia.js";
 import type * as ai from "../ai.js";
+import type * as aiClient from "../aiClient.js";
+import type * as aiSettings from "../aiSettings.js";
 import type * as applications from "../applications.js";
 import type * as authHelpers from "../authHelpers.js";
 import type * as crons from "../crons.js";
@@ -42,6 +44,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   academia: typeof academia;
   ai: typeof ai;
+  aiClient: typeof aiClient;
+  aiSettings: typeof aiSettings;
   applications: typeof applications;
   authHelpers: typeof authHelpers;
   crons: typeof crons;

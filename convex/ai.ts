@@ -5,6 +5,7 @@ import {
   resolveDocumentWorkspace,
   resolveTargetWorkspace,
 } from "./authHelpers";
+import { runWorkspaceAiJson } from "./aiClient";
 
 export const verifyWorkspaceEditor = internalQuery({
   args: { workspace_id: v.optional(v.id("workspaces")) },
@@ -94,73 +95,6 @@ export const saveScoreToPerson = mutation({
   },
 });
 
-// ---------------------------------------------------------------------------
-// OpenRouter AI Helper (ZDR + Data-Collection Opt-Out)
-// ---------------------------------------------------------------------------
-async function callOpenRouterJson<T = any>({
-  title,
-  systemPrompt,
-  userPrompt,
-  modelId = "openai/gpt-4o-mini",
-}: {
-  title: string;
-  systemPrompt: string;
-  userPrompt: string;
-  modelId?: string;
-}): Promise<T> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error("OPENROUTER_API_KEY environment variable not set.");
-  }
-
-  const referer =
-    process.env.OPENROUTER_SITE_URL?.trim() ||
-    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    "https://launchpad.app";
-
-  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-      "HTTP-Referer": referer,
-      "X-Title": title,
-    },
-    body: JSON.stringify({
-      model: modelId,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      response_format: { type: "json_object" },
-      provider: {
-        data_collection: "deny",
-        zdr: true,
-      },
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error(`OpenRouter API Error (${title}):`, errorText);
-    throw new Error("Failed to get response from OpenRouter.");
-  }
-
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content?.trim();
-  if (!content) {
-    throw new Error("LLM returned an empty response.");
-  }
-
-  try {
-    const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    return JSON.parse(cleaned) as T;
-  } catch {
-    console.error(`Failed to parse JSON from LLM (${title})`, content);
-    throw new Error("LLM did not return valid JSON.");
-  }
-}
-
 export const scoreFit = action({
   args: {
     workspace_id: v.optional(v.id("workspaces")),
@@ -198,12 +132,17 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
 
     const userPrompt = `Text to evaluate:\n\n${args.textToScore}`;
 
-    // 3. Call OpenRouter
-    const result = await callOpenRouterJson<{ score: number; rationale: string }>({
-      title: "Launchpad Agent",
-      systemPrompt,
-      userPrompt,
-    });
+    // 3. Call Workspace AI Runner (BYOK or included workspace credits)
+    const result = await runWorkspaceAiJson<{ score: number; rationale: string }>(
+      ctx,
+      {
+        workspace_id: args.workspace_id,
+        title: "Launchpad Agent",
+        systemPrompt,
+        userContent: userPrompt,
+        creditCost: 1,
+      }
+    );
 
     // 4. Save to Database
     if (args.opportunityId) {
@@ -303,10 +242,12 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
 
     const userPrompt = `Essay Prompt:\n"${args.prompt}"`;
 
-    return await callOpenRouterJson({
+    return await runWorkspaceAiJson(ctx, {
+      workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
-      userPrompt,
+      userContent: userPrompt,
+      creditCost: 1,
     });
   },
 });
@@ -352,10 +293,12 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
   "actionable_suggestions": ["<concrete edit advice 1>", "<concrete edit advice 2>", "<concrete edit advice 3>"]
 }`;
 
-    return await callOpenRouterJson({
+    return await runWorkspaceAiJson(ctx, {
+      workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
-      userPrompt: `Draft to evaluate:\n\n${args.draftText}`,
+      userContent: `Draft to evaluate:\n\n${args.draftText}`,
+      creditCost: 1,
     });
   },
 });
@@ -392,10 +335,12 @@ Research Areas: ${args.researchAreas || "N/A"}
 Student Background / Interests: ${args.studentInterests || "Engineering & Applied Research"}
 Current Section Context: ${args.currentSectionDraft || "None"}`;
 
-    return await callOpenRouterJson({
+    return await runWorkspaceAiJson(ctx, {
+      workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
-      userPrompt,
+      userContent: userPrompt,
+      creditCost: 1,
     });
   },
 });
