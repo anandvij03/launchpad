@@ -415,27 +415,84 @@ export function AddOpportunityDialog({
                   </p>
                 )}
                 {pendingOrg && !form.organization_id && (
-                  <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-border/60 bg-secondary/20 p-2.5">
-                    <Input
-                      value={pendingOrg.name}
-                      onChange={(e) =>
-                        setPendingOrg((p) =>
-                          p ? { ...p, name: e.target.value } : p
-                        )
-                      }
-                      placeholder="Company / Organization name"
-                      className="h-8 text-xs"
-                    />
-                    <Input
-                      value={pendingOrg.location}
-                      onChange={(e) =>
-                        setPendingOrg((p) =>
-                          p ? { ...p, location: e.target.value } : p
-                        )
-                      }
-                      placeholder="Location (e.g. San Francisco, Remote)"
-                      className="h-8 text-xs"
-                    />
+                  <div className="mt-2 rounded-lg border border-border/60 bg-secondary/20 p-3 space-y-2">
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      New organization details (auto-created on save)
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="sm:col-span-2 space-y-1">
+                        <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          Organization Name
+                        </label>
+                        <Input
+                          value={pendingOrg.name}
+                          onChange={(e) =>
+                            setPendingOrg((p) =>
+                              p ? { ...p, name: e.target.value } : p
+                            )
+                          }
+                          placeholder="Company / Organization name"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          Org Type
+                        </label>
+                        <Select
+                          value={pendingOrg.type}
+                          onChange={(e) =>
+                            setPendingOrg((p) =>
+                              p
+                                ? {
+                                    ...p,
+                                    type: e.target.value as typeof p.type,
+                                  }
+                                : p
+                            )
+                          }
+                          className="h-8 text-xs"
+                        >
+                          <option value="company">Company</option>
+                          <option value="university">University</option>
+                          <option value="research_lab">Research Lab</option>
+                          <option value="government">Government</option>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          Location
+                        </label>
+                        <Input
+                          value={pendingOrg.location}
+                          onChange={(e) =>
+                            setPendingOrg((p) =>
+                              p ? { ...p, location: e.target.value } : p
+                            )
+                          }
+                          placeholder="e.g. San Francisco, Remote"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          Org Website (Optional)
+                        </label>
+                        <Input
+                          type="url"
+                          value={pendingOrg.website}
+                          onChange={(e) =>
+                            setPendingOrg((p) =>
+                              p ? { ...p, website: e.target.value } : p
+                            )
+                          }
+                          placeholder="https://..."
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                    </div>
                   </div>
                 )}
               </FormField>
@@ -500,7 +557,7 @@ export function AddOpportunityDialog({
                 </FormField>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <FormField label="Application Deadline">
                   <Input
                     type="date"
@@ -514,7 +571,10 @@ export function AddOpportunityDialog({
                   />
                 </FormField>
 
-                <FormField label="Opportunity Link / Website">
+                <FormField
+                  label="Opportunity Link / Website"
+                  className="sm:col-span-2"
+                >
                   <Input
                     type="url"
                     placeholder="https://..."
