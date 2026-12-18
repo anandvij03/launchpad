@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildExtensionCorsHeaders,
+  isAllowedExtensionReferer,
   isValidChromeExtensionId,
   parseChromeExtensionOrigin,
   sealExtensionPairingToken,
@@ -43,4 +44,17 @@ test("chrome-extension origin parsing and CORS headers only allow valid extensio
   const cors = buildExtensionCorsHeaders(valid.origin);
   assert.equal(cors["Access-Control-Allow-Origin"], valid.origin);
   assert.equal(cors["Access-Control-Allow-Credentials"], "true");
+
+  assert.equal(
+    isAllowedExtensionReferer(
+      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/sidepanel.html",
+      "abcdefghijklmnopabcdefghijklmnop"
+    ),
+    true
+  );
+  assert.equal(
+    isAllowedExtensionReferer("https://evil.example.com/", "abcdefghijklmnopabcdefghijklmnop"),
+    false
+  );
+  assert.equal(isAllowedExtensionReferer(null, "abcdefghijklmnopabcdefghijklmnop"), true);
 });

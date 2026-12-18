@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Search,
   Settings2,
+  Sparkles,
   Square,
   Trash2,
   AlertCircle,
@@ -47,8 +48,9 @@ import {
 const BOARDS_STORAGE_KEY = "launchpad_discover_job_boards_v2";
 const BOARDS_CHANGE_EVENT = "launchpad:discover-boards-change";
 const BOARD_BATCH_SIZE = 4;
+const INITIAL_AUTO_WAVES = 3;
 const BOARD_PAGE_LIMIT = 20;
-const MAX_MONITORED_BOARDS = 100;
+const MAX_MONITORED_BOARDS = 500;
 const UI_PAGE_SIZE_OPTIONS = [24, 48, 96] as const;
 
 function interleaveBoardsByProvider(boards: JobBoardConfig[]): JobBoardConfig[] {
@@ -199,11 +201,13 @@ export default function DiscoverPage() {
   const [refreshTick, setRefreshTick] = useState(0);
   const sweepAbortRef = useRef<AbortController | null>(null);
 
-  // Manage company boards dialog state
+  // Manage company boards & auto-discover state
   const [boardsModalOpen, setBoardsModalOpen] = useState(false);
   const [newBoardUrl, setNewBoardUrl] = useState("");
   const [newBoardLabel, setNewBoardLabel] = useState("");
   const [addBoardError, setAddBoardError] = useState<string | null>(null);
+  const [probeInput, setProbeInput] = useState("");
+  const [discoveringMode, setDiscoveringMode] = useState<"idle" | "community" | "probe">("idle");
 
   const requestKey = useMemo(
     () => `${boards.map((b) => b.url).join("|")}::${appliedServerSearch}::${refreshTick}`,
@@ -223,16 +227,17 @@ export default function DiscoverPage() {
     sweepAbortRef.current?.abort();
     const controller = new AbortController();
     let cancelled = false;
-    const batches = chunkItems(interleaveBoardsByProvider(boards), BOARD_BATCH_SIZE);
+    const allBatches = chunkItems(interleaveBoardsByProvider(boards), BOARD_BATCH_SIZE);
+    const initialBatches = allBatches.slice(0, INITIAL_AUTO_WAVES);
 
     (async () => {
       let accJobs: Opening[] = [];
       let accStatuses: BoardStatus[] = [];
 
       try {
-        for (let i = 0; i < batches.length; i += 1) {
+        for (let i = 0; i < initialBatches.length; i += 1) {
           if (cancelled || controller.signal.aborted) return;
-          const batch = batches[i];
+          const batch = initialBatches[i];
           const response = await fetch("/api/job-boards", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -260,7 +265,7 @@ export default function DiscoverPage() {
           setFeedState({
             key: requestKey,
             waveCompleted: i + 1,
-            waveTotal: batches.length,
+            waveTotal: initialBatches.length,
             jobs: accJobs,
             boardStatuses: accStatuses,
             error: null,
@@ -271,8 +276,8 @@ export default function DiscoverPage() {
           setFeedState((prev) => ({
             ...prev,
             key: requestKey,
-            waveCompleted: batches.length,
-            waveTotal: batches.length,
+            waveCompleted: initialBatches.length,
+            waveTotal: initialBatches.length,
             error:
               err instanceof Error ? err.message : "Could not load career boards. Try again.",
           }));
@@ -337,10 +342,19 @@ export default function DiscoverPage() {
 
   const healthyBoardsCount = boardStatuses.filter((b) => b.ok).length;
   const failedBoards = boardStatuses.filter((b) => !b.ok);
+  const loadedBoardUrls = useMemo(
+    () => new Set(boardStatuses.map((s) => s.url.toLowerCase())),
+    [boardStatuses]
+  );
+  const unloadedBoards = useMemo(
+    () => boards.filter((b) => !loadedBoardUrls.has(b.url.toLowerCase())),
+    [boards, loadedBoardUrls]
+  );
   const boardsWithMore = useMemo(
     () => boardStatuses.filter((s) => s.ok && s.hasMore),
     [boardStatuses]
   );
+  const hasMoreWork = unloadedBoards.length > 0 || boardsWithMore.length > 0;
   const totalKnownAcrossBoards = useMemo(
     () =>
       boardStatuses.reduce((sum, s) => {
@@ -351,16 +365,78 @@ export default function DiscoverPage() {
   );
 
   const handleLoadPages = async (mode: "more" | "all") => {
-    if (loadingMode !== "idle" || boardsWithMore.length === 0) return;
+    if (loadingMode !== "idle" || !hasMoreWork) return;
     sweepAbortRef.current?.abort();
     const controller = new AbortController();
     sweepAbortRef.current = controller;
     setLoadingMode(mode);
 
-    let pendingStatuses = boardsWithMore;
     const expectedKey = requestKey;
 
     try {
+      const newlyDiscoveredWithMore: BoardStatus[] = [];
+
+      // 1. Load queued (not-yet-fetched) company boards first
+      if (unloadedBoards.length > 0) {
+        const toFetch =
+          mode === "more"
+            ? unloadedBoards.slice(0, BOARD_BATCH_SIZE * INITIAL_AUTO_WAVES)
+            : unloadedBoards;
+        const batches = chunkItems(interleaveBoardsByProvider(toFetch), BOARD_BATCH_SIZE);
+
+        for (const batch of batches) {
+          if (controller.signal.aborted) break;
+          const response = await fetch("/api/job-boards", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              boards: batch.map((b) => ({
+                id: b.id,
+                url: b.url,
+                label: b.label,
+                offset: 0,
+              })),
+              limit: BOARD_PAGE_LIMIT,
+              searchText: appliedServerSearch,
+            }),
+            signal: controller.signal,
+          });
+          const payload = await response.json();
+          if (!response.ok) {
+            throw new Error(payload?.error || "Could not load additional company boards.");
+          }
+          if (controller.signal.aborted) break;
+
+          const incomingJobs: Opening[] = Array.isArray(payload.jobs) ? payload.jobs : [];
+          const incomingStatuses: BoardStatus[] = Array.isArray(payload.boardStatuses)
+            ? payload.boardStatuses
+            : [];
+
+          for (const st of incomingStatuses) {
+            if (st.ok && st.hasMore) {
+              newlyDiscoveredWithMore.push(st);
+            }
+          }
+
+          setFeedState((prev) => {
+            if (prev.key !== expectedKey) return prev;
+            return {
+              ...prev,
+              jobs: mergeJobsNewestFirst(prev.jobs, incomingJobs),
+              boardStatuses: mergeBoardStatuses(prev.boardStatuses, incomingStatuses, false),
+            };
+          });
+        }
+
+        if (mode === "more") return;
+      }
+
+      // 2. Page through boards that still have remaining postings
+      const pendingByUrl = new Map<string, BoardStatus>();
+      for (const st of [...boardsWithMore, ...newlyDiscoveredWithMore]) {
+        pendingByUrl.set(st.url, st);
+      }
+      let pendingStatuses = [...pendingByUrl.values()];
       while (pendingStatuses.length > 0 && !controller.signal.aborted) {
         const batches = chunkItems(pendingStatuses, BOARD_BATCH_SIZE);
         const nextRoundMap = new Map<string, BoardStatus>();
@@ -507,6 +583,110 @@ export default function DiscoverPage() {
     persistBoards([...toAdd, ...boards]);
     setCurrentPage(1);
     toast.success(`Added ${toAdd.length} company boards from ${packName}.`);
+  };
+
+  const mergeDiscoveredBoards = (
+    incoming: Array<{ id: string; provider: BoardProvider; label: string; url: string }>
+  ): number => {
+    const existingUrls = new Set(boards.map((b) => b.url.toLowerCase()));
+    const fresh: JobBoardConfig[] = [];
+    for (const item of incoming) {
+      const lower = item.url.toLowerCase();
+      if (existingUrls.has(lower)) continue;
+      existingUrls.add(lower);
+      fresh.push({
+        id: item.id,
+        provider: item.provider,
+        label: item.label,
+        url: item.url,
+      });
+    }
+    const availableSlots = Math.max(0, MAX_MONITORED_BOARDS - boards.length);
+    const sliced = fresh.slice(0, availableSlots);
+    if (sliced.length > 0) {
+      persistBoards([...sliced, ...boards]);
+      setCurrentPage(1);
+    }
+    return sliced.length;
+  };
+
+  const handleAutoDiscoverCommunity = async () => {
+    if (discoveringMode !== "idle") return;
+    setDiscoveringMode("community");
+    try {
+      const response = await fetch("/api/job-boards/auto-discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "community",
+          existingUrls: boards.map((b) => b.url),
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload?.error || "Could not auto-discover live boards.");
+      }
+      const list = Array.isArray(payload.discovered) ? payload.discovered : [];
+      const added = mergeDiscoveredBoards(list);
+      if (added === 0) {
+        toast.success("Your directory is already up to date with all discovered boards.");
+      } else {
+        const hn = payload?.counts?.hn ?? 0;
+        const listings = payload?.counts?.listings ?? 0;
+        toast.success(
+          `Auto-discovered ${added} new company boards (${hn} from HN Hiring, ${listings} from live feeds).`
+        );
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Auto-discovery failed. Try again."
+      );
+    } finally {
+      setDiscoveringMode("idle");
+    }
+  };
+
+  const handleProbeCompanies = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (discoveringMode !== "idle") return;
+    const companies = probeInput
+      .split(/[,\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2);
+    if (companies.length === 0) return;
+
+    setDiscoveringMode("probe");
+    try {
+      const response = await fetch("/api/job-boards/auto-discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "probe",
+          companies: companies.slice(0, 12),
+          existingUrls: boards.map((b) => b.url),
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload?.error || "Could not detect company ATS boards.");
+      }
+      const list = Array.isArray(payload.discovered) ? payload.discovered : [];
+      const added = mergeDiscoveredBoards(list);
+      if (added === 0) {
+        toast.error(
+          "No new public Greenhouse, Ashby, Lever, SmartRecruiters, or Workable boards matched those names."
+        );
+      } else {
+        setProbeInput("");
+        toast.success(`Detected and added ${added} live company boards.`);
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Could not probe company names."
+      );
+    } finally {
+      setDiscoveringMode("idle");
+    }
   };
 
   const hasFilters = Boolean(
@@ -796,6 +976,26 @@ export default function DiscoverPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={discoveringMode !== "idle"}
+                  onClick={handleAutoDiscoverCommunity}
+                  className="h-7 px-2.5 text-xs gap-1 border-industry/30 text-industry hover:bg-industry/10"
+                  title="Automatically pull hundreds of hiring companies from Hacker News & live job feeds"
+                >
+                  {discoveringMode === "community" ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3 w-3" />
+                  )}
+                  <span>
+                    {discoveringMode === "community"
+                      ? "Auto-Discovering..."
+                      : "Auto-Discover Companies"}
+                  </span>
+                </Button>
                 {boards.length < ALL_DIRECTORY_BOARDS.length && (
                   <Button
                     type="button"
@@ -804,13 +1004,13 @@ export default function DiscoverPage() {
                     onClick={() =>
                       handleAddBoardPack(ALL_DIRECTORY_BOARDS, "Full Company Directory")
                     }
-                    className="h-7 px-2.5 text-xs gap-1 border-industry/30 text-industry hover:bg-industry/10"
+                    className="h-7 px-2.5 text-xs gap-1"
                   >
                     <Plus className="h-3 w-3" />
-                    <span>Add All {ALL_DIRECTORY_BOARDS.length} Companies</span>
+                    <span>Add {ALL_DIRECTORY_BOARDS.length} Starter Packs</span>
                   </Button>
                 )}
-                {boardsWithMore.length > 0 && !isLoading && (
+                {hasMoreWork && !isLoading && (
                   loadingMode === "idle" ? (
                     <>
                       <Button
@@ -821,7 +1021,11 @@ export default function DiscoverPage() {
                         className="h-7 px-2.5 text-xs gap-1"
                       >
                         <DownloadCloud className="h-3 w-3" />
-                        <span>Load Next Batch</span>
+                        <span>
+                          {unloadedBoards.length > 0
+                            ? `Load Next Batch (${unloadedBoards.length} companies queued)`
+                            : "Load Next Batch"}
+                        </span>
                       </Button>
                       <Button
                         type="button"
@@ -829,9 +1033,9 @@ export default function DiscoverPage() {
                         size="sm"
                         onClick={() => handleLoadPages("all")}
                         className="h-7 px-2.5 text-xs gap-1"
-                        title="Continuously page through all remaining openings across boards"
+                        title="Stream all queued companies and paginate through every remaining opening"
                       >
-                        <span>Fetch All Remaining</span>
+                        <span>Scan All Remaining</span>
                       </Button>
                     </>
                   ) : (
@@ -844,7 +1048,9 @@ export default function DiscoverPage() {
                     >
                       <Loader2 className="h-3 w-3 animate-spin" />
                       <span>
-                        {loadingMode === "all" ? "Fetching all pages..." : "Loading batch..."}
+                        {loadingMode === "all"
+                          ? `Scanning (${boards.length - unloadedBoards.length}/${boards.length} boards)...`
+                          : "Loading batch..."}
                       </span>
                       <Square className="h-2.5 w-2.5 fill-current" />
                       <span>Stop</span>
@@ -907,13 +1113,15 @@ export default function DiscoverPage() {
                     Reset Filters
                   </Button>
                 )}
-                {boardsWithMore.length > 0 && loadingMode === "idle" && (
+                {hasMoreWork && loadingMode === "idle" && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => handleLoadPages("more")}
                   >
-                    Load More From Boards
+                    {unloadedBoards.length > 0
+                      ? `Load Next ${Math.min(unloadedBoards.length, 12)} Companies`
+                      : "Load More From Boards"}
                   </Button>
                 )}
                 <Button size="sm" onClick={() => setBoardsModalOpen(true)}>
@@ -953,7 +1161,7 @@ export default function DiscoverPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {boardsWithMore.length > 0 && loadingMode === "idle" && (
+                  {hasMoreWork && loadingMode === "idle" && (
                     <Button
                       type="button"
                       variant="outline"
@@ -962,7 +1170,11 @@ export default function DiscoverPage() {
                       className="h-8 text-xs gap-1"
                     >
                       <DownloadCloud className="h-3.5 w-3.5" />
-                      <span>Load More Jobs ({boardsWithMore.length} boards)</span>
+                      <span>
+                        {unloadedBoards.length > 0
+                          ? `Load Next Batch (${unloadedBoards.length} companies left)`
+                          : `Load More Jobs (${boardsWithMore.length} boards)`}
+                      </span>
                     </Button>
                   )}
 
@@ -1040,6 +1252,62 @@ export default function DiscoverPage() {
         className="max-w-2xl"
       >
         <div className="space-y-5">
+          {/* Automated Expansion Controls */}
+          <div className="p-4 rounded-xl bg-industry/5 border border-industry/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-industry" />
+                  <span>Auto-Discover Companies</span>
+                </h4>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Automatically harvest live ATS boards from Hacker News &amp; career feeds, or enter company names to auto-detect their ATS endpoints.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={discoveringMode !== "idle"}
+                onClick={handleAutoDiscoverCommunity}
+                className="bg-industry hover:bg-industry/90 text-industry-foreground h-8 text-xs gap-1.5 shrink-0"
+              >
+                {discoveringMode === "community" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {discoveringMode === "community"
+                    ? "Scanning Feeds..."
+                    : "Harvest Live Boards"}
+                </span>
+              </Button>
+            </div>
+
+            <form onSubmit={handleProbeCompanies} className="flex flex-col sm:flex-row gap-2">
+              <Input
+                placeholder="Enter company names (e.g. Snowflake, Airbnb, Uber, Datadog, Twilio)..."
+                value={probeInput}
+                onChange={(e) => setProbeInput(e.target.value)}
+                className="h-8 text-xs bg-background flex-1"
+              />
+              <Button
+                type="submit"
+                variant="secondary"
+                size="sm"
+                disabled={discoveringMode !== "idle" || !probeInput.trim()}
+                className="h-8 text-xs shrink-0 gap-1"
+              >
+                {discoveringMode === "probe" ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Search className="h-3 w-3" />
+                )}
+                <span>Detect ATS</span>
+              </Button>
+            </form>
+          </div>
+
           {/* Add Board Form */}
           <form onSubmit={handleAddBoard} className="space-y-3 p-4 rounded-xl bg-secondary/20 border border-border/60">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">

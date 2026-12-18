@@ -41,6 +41,14 @@ export function parseChromeExtensionOrigin(originHeader?: string | null): {
   return { origin: trimmed, extensionId: match[1] };
 }
 
+export function isAllowedExtensionReferer(
+  refererHeader: string | null,
+  expectedExtensionId: string
+): boolean {
+  if (!refererHeader) return true;
+  return refererHeader.trim().startsWith(`chrome-extension://${expectedExtensionId}/`);
+}
+
 export function buildExtensionCorsHeaders(extensionOrigin: string): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": extensionOrigin,
