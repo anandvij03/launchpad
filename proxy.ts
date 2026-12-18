@@ -6,6 +6,7 @@ const PUBLIC_PREFIXES = [
   "/sign-in",
   "/sign-up",
   "/api/auth",
+  "/api/extension",
   "/callback",
   "/portal",
   "/error",

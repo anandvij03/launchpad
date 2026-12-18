@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, AlertCircle, ExternalLink, Plus } from "lucide-react";
 import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
+import { useNow } from "@/lib/hooks";
 
 const COLUMNS = [
   { id: "shortlisted", title: "Shortlisted", className: "col-span-1 md:col-span-2 lg:col-span-1 row-span-1", innerClassName: "flex flex-col gap-4" },
@@ -170,7 +171,7 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
 
   const isRolling = app.program.rolling_admissions;
 
-  const now = Date.now();
+  const now = useNow();
   // Target scholarship deadline if it exists, otherwise regular deadline
   const targetDeadline = scholarshipDeadline || regularDeadline;
   const daysUntilDeadline = Math.ceil((targetDeadline - now) / (1000 * 60 * 60 * 24));

@@ -7,8 +7,10 @@ import { cn, toSafeExternalUrl } from "@/lib/utils";
 import { EditContactDialog } from "./EditContactDialog";
 import { useState, useMemo } from "react";
 import { Input } from "@/components/ui/input";
+import { useFeedback } from "@/components/ui/feedback";
 
 export function ContactsList() {
+  const { toast, confirm } = useFeedback();
   const persons = useWorkspaceQuery(api.persons.listWithOrg);
   const [editingContact, setEditingContact] = useState<any | null>(null);
   const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
@@ -141,15 +143,22 @@ export function ContactsList() {
               <button 
                 onClick={async (e) => { 
                   e.stopPropagation(); 
-                  if (confirm(`Are you sure you want to delete "${person.name}"? This will permanently remove this contact and any associated LOR or advisor assignments.`)) {
+                  if (
+                    await confirm({
+                      title: `Delete "${person.name}"?`,
+                      description: "This will permanently remove this contact and any associated LOR or advisor assignments.",
+                      confirmLabel: "Delete Contact",
+                      destructive: true,
+                    })
+                  ) {
                     try {
                       await removePerson({ id: person._id });
                     } catch (err: any) {
                       if (err?.message?.includes("Could not find public function")) {
                         await updatePerson({ id: person._id, role: "professor_pi" });
-                        alert(`"${person.name}" has been unassigned from recommender slots. To permanently delete contact records, run \`npx convex dev\` in your terminal.`);
+                        toast.info(`"${person.name}" has been unassigned from recommender slots.`);
                       } else {
-                        alert("Failed to delete contact: " + err.message);
+                        toast.error("Failed to delete contact: " + err.message);
                       }
                     }
                   }
@@ -187,10 +196,16 @@ export function ContactsList() {
                 type="button"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  if (confirm(`Unassign "${person.name}" as a recommender? They will stay in your contacts as Professor/PI, but will no longer appear on your Recommenders page.`)) {
+                  if (
+                    await confirm({
+                      title: `Unassign "${person.name}" as a recommender?`,
+                      description: "They will stay in your contacts as Professor/PI, but will no longer appear on your Recommenders page.",
+                      confirmLabel: "Unassign",
+                    })
+                  ) {
                     try {
                       await unassignRecommenderRole({ id: person._id, newRole: "professor_pi" });
-                    } catch (err: any) {
+                    } catch {
                       // Fallback: updatePerson is already deployed on Convex cloud
                       await updatePerson({ id: person._id, role: "professor_pi" });
                     }

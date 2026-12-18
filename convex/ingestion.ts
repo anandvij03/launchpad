@@ -1,5 +1,6 @@
 import { action } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import {
   isPrivateOrDisallowedHost,
@@ -252,6 +253,7 @@ export const extractOpportunityFromInput = action({
     workspace_id: v.optional(v.id("workspaces")),
     url: v.optional(v.string()),
     rawText: v.optional(v.string()),
+    skipUrlFetch: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await ctx.runQuery(internal.ai.verifyWorkspaceEditor, {
@@ -266,10 +268,14 @@ export const extractOpportunityFromInput = action({
 
     let sourceContent = trimmedText;
     if (trimmedUrl) {
-      const fetched = await fetchPublicUrlContent(trimmedUrl);
-      sourceContent = trimmedText
-        ? `Posting URL: ${trimmedUrl}\n\nUser Notes/Text:\n${trimmedText}\n\nFetched Page Content:\n${fetched}`
-        : `Posting URL: ${trimmedUrl}\n\nFetched Page Content:\n${fetched}`;
+      if (args.skipUrlFetch && trimmedText) {
+        sourceContent = `Posting URL: ${trimmedUrl}\n\nCaptured Page Content:\n${trimmedText}`;
+      } else {
+        const fetched = await fetchPublicUrlContent(trimmedUrl);
+        sourceContent = trimmedText
+          ? `Posting URL: ${trimmedUrl}\n\nUser Notes/Text:\n${trimmedText}\n\nFetched Page Content:\n${fetched}`
+          : `Posting URL: ${trimmedUrl}\n\nFetched Page Content:\n${fetched}`;
+      }
     }
 
     const extracted = await runWorkspaceAiJson<Record<string, unknown>>(ctx, {
@@ -289,6 +295,7 @@ export const extractProgramFromInput = action({
     workspace_id: v.optional(v.id("workspaces")),
     url: v.optional(v.string()),
     rawText: v.optional(v.string()),
+    skipUrlFetch: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await ctx.runQuery(internal.ai.verifyWorkspaceEditor, {
@@ -303,10 +310,14 @@ export const extractProgramFromInput = action({
 
     let sourceContent = trimmedText;
     if (trimmedUrl) {
-      const fetched = await fetchPublicUrlContent(trimmedUrl);
-      sourceContent = trimmedText
-        ? `Program URL: ${trimmedUrl}\n\nUser Notes/Text:\n${trimmedText}\n\nFetched Page Content:\n${fetched}`
-        : `Program URL: ${trimmedUrl}\n\nFetched Page Content:\n${fetched}`;
+      if (args.skipUrlFetch && trimmedText) {
+        sourceContent = `Program URL: ${trimmedUrl}\n\nCaptured Page Content:\n${trimmedText}`;
+      } else {
+        const fetched = await fetchPublicUrlContent(trimmedUrl);
+        sourceContent = trimmedText
+          ? `Program URL: ${trimmedUrl}\n\nUser Notes/Text:\n${trimmedText}\n\nFetched Page Content:\n${fetched}`
+          : `Program URL: ${trimmedUrl}\n\nFetched Page Content:\n${fetched}`;
+      }
     }
 
     const extracted = await runWorkspaceAiJson<Record<string, unknown>>(ctx, {
@@ -327,11 +338,18 @@ export const processImage = action({
     storage_id: v.id("_storage"),
     targetMode: v.optional(v.union(v.literal("opportunity"), v.literal("program"))),
     keepFile: v.optional(v.boolean()),
+    fallbackUrl: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    await ctx.runQuery(internal.ai.verifyWorkspaceEditor, {
-      workspace_id: args.workspace_id,
-    });
+  handler: async (ctx, args): Promise<any> => {
+    const access: { workspace_id: Id<"workspaces"> } = await ctx.runQuery(
+      internal.documents.verifyWorkspaceStorageAccess,
+      {
+        workspace_id: args.workspace_id,
+        storage_id: args.storage_id,
+        allowExistingDocument: false,
+      }
+    );
+    const resolvedWorkspaceId = access.workspace_id;
 
     const targetMode = args.targetMode ?? "opportunity";
 
@@ -365,7 +383,7 @@ export const processImage = action({
       const dataUrl = `data:${rawMime};base64,${base64Image}`;
 
       const extracted = await runWorkspaceAiJson<Record<string, unknown>>(ctx, {
-        workspace_id: args.workspace_id,
+        workspace_id: resolvedWorkspaceId,
         title:
           targetMode === "program"
             ? "Launchpad Vision Program Extraction"
@@ -386,15 +404,23 @@ export const processImage = action({
       });
 
       if (targetMode === "program") {
-        return { targetMode: "program" as const, program: normalizeProgramPayload(extracted) };
+        return {
+          targetMode: "program" as const,
+          program: normalizeProgramPayload(extracted, args.fallbackUrl),
+        };
       }
       return {
         targetMode: "opportunity" as const,
-        opportunity: normalizeOpportunityPayload(extracted),
+        opportunity: normalizeOpportunityPayload(extracted, args.fallbackUrl),
       };
     } finally {
       if (!args.keepFile) {
-        await ctx.storage.delete(args.storage_id).catch(() => {});
+        await ctx
+          .runMutation(internal.documents.cleanupUnusedStorageUpload, {
+            workspace_id: resolvedWorkspaceId,
+            storage_id: args.storage_id,
+          })
+          .catch(() => {});
       }
     }
   },

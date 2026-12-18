@@ -15,8 +15,10 @@ import {
   IngestMode,
   SmartIngestPanel,
 } from "@/components/shared/SmartIngestPanel";
+import { useFeedback } from "@/components/ui/feedback";
 
 export function AddProgramDialog({ children }: { children: React.ReactNode }) {
+  const { toast } = useFeedback();
   const [open, setOpen] = useState(false);
   const [ingestMode, setIngestMode] = useState<IngestMode>("manual");
   const [extractNotice, setExtractNotice] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
 
       if (!finalOrgId) {
         if (!name) {
-          alert("Please enter a University Name");
+          toast.error("Please enter a University Name");
           setIsSubmitting(false);
           return;
         }
@@ -127,7 +129,7 @@ export function AddProgramDialog({ children }: { children: React.ReactNode }) {
         target_intake: "primary",
       });
     } catch (error: any) {
-      alert("Failed to add program: " + error.message);
+      toast.error("Failed to add program: " + error.message);
     } finally {
       setIsSubmitting(false);
     }

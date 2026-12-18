@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useNow } from "@/lib/hooks";
+import { useFeedback } from "@/components/ui/feedback";
 import {
   Activity,
   AlertTriangle,
@@ -50,6 +52,39 @@ import {
 } from "@/lib/submittedApplications";
 
 const LOCAL_OVERRIDE_KEY = "launchpad_grad_post_sub_overrides_v1";
+const OVERRIDE_CHANGE_EVENT = "launchpad:post-sub-overrides";
+const EMPTY_OVERRIDES: Record<string, LocalPostSubOverride> = {};
+let cachedOverridesRaw: string | null = null;
+let cachedOverridesVal: Record<string, LocalPostSubOverride> = EMPTY_OVERRIDES;
+
+function subscribeOverrides(onStoreChange: () => void) {
+  const handler = () => onStoreChange();
+  window.addEventListener("storage", handler);
+  window.addEventListener(OVERRIDE_CHANGE_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(OVERRIDE_CHANGE_EVENT, handler);
+  };
+}
+
+function getOverridesSnapshot(): Record<string, LocalPostSubOverride> {
+  try {
+    const raw = localStorage.getItem(LOCAL_OVERRIDE_KEY);
+    if (!raw) {
+      cachedOverridesRaw = null;
+      cachedOverridesVal = EMPTY_OVERRIDES;
+      return EMPTY_OVERRIDES;
+    }
+    if (raw === cachedOverridesRaw) {
+      return cachedOverridesVal;
+    }
+    cachedOverridesRaw = raw;
+    cachedOverridesVal = JSON.parse(raw);
+    return cachedOverridesVal;
+  } catch {
+    return EMPTY_OVERRIDES;
+  }
+}
 
 type TrackViewFilter = "all" | "academia_group" | "academia" | "scholarship" | "industry";
 
@@ -65,6 +100,8 @@ export function StatusDashboard({
 }: {
   defaultTrack?: "all" | SubmittedTrack;
 }) {
+  const { toast } = useFeedback();
+  const now = useNow();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -91,17 +128,30 @@ export function StatusDashboard({
     ? resolveTrackParam(defaultTrack)
     : resolveTrackParam(urlTrackParam);
 
-  const [trackFilter, setTrackFilter] = useState<TrackViewFilter>(initialTrack);
-  const [stageFilter, setStageFilter] = useState<
-    "all" | NormalizedPostStage | "loose_ends"
-  >("all");
+  const [trackOverride, setTrackOverride] = useState<{
+    urlParam: string | null;
+    value: TrackViewFilter;
+  } | null>(null);
+  const trackFilter: TrackViewFilter =
+    !defaultTrack && urlTrackParam !== null
+      ? trackOverride?.urlParam === urlTrackParam
+        ? trackOverride.value
+        : initialTrack
+      : trackOverride?.value ?? initialTrack;
+  const setTrackFilter = (value: TrackViewFilter) =>
+    setTrackOverride({ urlParam: urlTrackParam, value });
 
-  useEffect(() => {
-    if (!defaultTrack && urlTrackParam !== null) {
-      setTrackFilter(resolveTrackParam(urlTrackParam));
-      setStageFilter("all");
-    }
-  }, [urlTrackParam, defaultTrack]);
+  const [stageState, setStageState] = useState<{
+    urlParam: string | null;
+    value: "all" | NormalizedPostStage | "loose_ends";
+  }>({ urlParam: urlTrackParam, value: "all" });
+  const stageFilter =
+    !defaultTrack && urlTrackParam !== null && stageState.urlParam !== urlTrackParam
+      ? "all"
+      : stageState.value;
+  const setStageFilter = (value: "all" | NormalizedPostStage | "loose_ends") =>
+    setStageState({ urlParam: urlTrackParam, value });
+
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<
     "attention" | "submitted_desc" | "decision_asc" | "alpha" | "preference"
@@ -111,32 +161,24 @@ export function StatusDashboard({
   const [hideLooseBanner, setHideLooseBanner] = useState(false);
 
   // Local fallback overrides for post-submission metadata if backend updatePostSubmission is not yet pushed
-  const [localOverrides, setLocalOverrides] = useState<
-    Record<string, LocalPostSubOverride>
-  >({});
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(LOCAL_OVERRIDE_KEY);
-      if (raw) setLocalOverrides(JSON.parse(raw));
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const localOverrides = useSyncExternalStore(
+    subscribeOverrides,
+    getOverridesSnapshot,
+    () => EMPTY_OVERRIDES
+  );
 
   const saveLocalOverride = (id: string, patch: LocalPostSubOverride) => {
-    setLocalOverrides((prev) => {
-      const next = {
-        ...prev,
-        [id]: { ...(prev[id] || {}), ...patch },
-      };
-      try {
-        localStorage.setItem(LOCAL_OVERRIDE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    const prev = getOverridesSnapshot();
+    const next = {
+      ...prev,
+      [id]: { ...(prev[id] || {}), ...patch },
+    };
+    try {
+      localStorage.setItem(LOCAL_OVERRIDE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(OVERRIDE_CHANGE_EVENT));
+    } catch {
+      // ignore
+    }
   };
 
   // Modal state for editing status / outcome / portal info
@@ -371,7 +413,7 @@ export function StatusDashboard({
           });
         }
       } else {
-        alert("Failed to seed tests: " + (err?.message || "Unknown error"));
+        toast.error("Failed to seed tests: " + (err?.message || "Unknown error"));
       }
     } finally {
       setIsSeedingTests(false);
@@ -462,7 +504,7 @@ export function StatusDashboard({
       setInlineLinkEditId(null);
       setInlineLinkValue("");
     } catch (err: any) {
-      alert("Failed to save status link: " + (err?.message || "Unknown error"));
+      toast.error("Failed to save status link: " + (err?.message || "Unknown error"));
     } finally {
       setIsSavingInlineLink(false);
     }
@@ -564,7 +606,7 @@ export function StatusDashboard({
 
       setEditingItem(null);
     } catch (err: any) {
-      alert("Failed to update status: " + (err?.message || "Unknown error"));
+      toast.error("Failed to update status: " + (err?.message || "Unknown error"));
     } finally {
       setIsSavingModal(false);
     }
@@ -1359,7 +1401,6 @@ export function StatusDashboard({
           ) : viewMode === "cards" ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredItems.map((item) => {
-                const now = Date.now();
                 const daysSinceSubmitted = item.submittedAt
                   ? Math.max(0, Math.floor((now - item.submittedAt) / (1000 * 60 * 60 * 24)))
                   : null;
@@ -1551,7 +1592,7 @@ export function StatusDashboard({
                                     programId: item.programId as Id<"programs">,
                                   });
                                 } catch (err: any) {
-                                  alert("Failed to toggle score status: " + err.message);
+                                  toast.error("Failed to toggle score status: " + err.message);
                                 }
                               }}
                               className={cn(

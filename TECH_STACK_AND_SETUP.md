@@ -92,10 +92,11 @@ npm install
      - `http://localhost:3000/callback`
      - `https://*.vercel.app/callback` *(allows Vercel Preview builds to sign in dynamically)*
    - Set **Sign-out redirect** to `http://localhost:3000/` (or your app URL).
-   - Under **Authentication → Sessions → JWT Template**, ensure `"email"` and `"name"` are included in the JWT claims:
-     ```json
+   - Under **Authentication → Sessions → JWT Template**, include the standard email claim and its boolean verification status for workspace invitations. Use the unquoted WorkOS expression for the boolean. [WorkOS JWT templates](https://workos.com/docs/authkit/jwt-templates)
+     ```text
      {
        "email": "{{ user.email }}",
+       "email_verified": {{ user.email_verified }},
        "name": "{{ user.first_name }} {{ user.last_name }}"
      }
      ```
@@ -147,7 +148,7 @@ Launchpad uses a **two-branch, one-codebase** setup:
 | **`main`** | Vercel **Production** | WorkOS **Production** | Convex **Production** |
 
 ### One-Time Cloud Setup
-1. **WorkOS Production:** Claim your free `*.authkit.app` domain, enable your auth methods, configure the JWT template (`email`, `name`), and set your Production Redirect URI (`https://<your-prod-url>/callback`) + Sign-out URI (`https://<your-prod-url>/`).
+1. **WorkOS Production:** Claim your free `*.authkit.app` domain, enable your auth methods, configure the JWT template (`email`, `name`, and the boolean `email_verified` from the WorkOS user's verified-email state), and set your Production Redirect URI (`https://<your-prod-url>/callback`) + Sign-out URI (`https://<your-prod-url>/`).
 2. **Convex Dashboard & CLI:**
    - **Production deployment (`calm-hound-626`):** Set `WORKOS_CLIENT_ID` (WorkOS Production ID) and `OPENROUTER_API_KEY` (if used), and push schema/functions via `npx convex deploy`.
    - **Dev deployment:** Set `WORKOS_CLIENT_ID` (WorkOS Staging ID) and `OPENROUTER_API_KEY` (if used), and push via `npx convex dev --once`.

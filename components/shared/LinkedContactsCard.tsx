@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { Users, Link as LinkIcon, Plus, Trash2, ExternalLink, Star } from "lucide-react";
 import { cn, toSafeExternalUrl } from "@/lib/utils";
+import { useFeedback } from "@/components/ui/feedback";
 
 interface LinkedContactsCardProps {
   targetId: Id<"programs"> | Id<"opportunities">;
@@ -21,6 +22,7 @@ interface LinkedContactsCardProps {
 }
 
 export function LinkedContactsCard({ targetId, targetType, organizationId, contacts, theme = "academia", textToScore }: LinkedContactsCardProps) {
+  const { toast, confirm } = useFeedback();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isLinkOpen, setIsLinkOpen] = useState(false);
   const [editingContactId, setEditingContactId] = useState<Id<"persons"> | null>(null);
@@ -129,14 +131,14 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
   };
 
   const handleUnlink = async (personId: Id<"persons">) => {
-    if (confirm("Are you sure you want to unlink this contact from this record?")) {
+    if (await confirm({ title: "Unlink this contact from this record?", confirmLabel: "Unlink", destructive: true })) {
       await unlinkFromTarget({ id: personId, targetId, targetType });
     }
   };
 
   const handleScore = async (personId: Id<"persons">) => {
     if (!textToScore) {
-      alert("No text available to score fit against (missing JD or program description).");
+      toast.info("No text available to score fit against (missing JD or program description).");
       return;
     }
     
@@ -147,7 +149,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
         personId,
       });
     } catch (e: any) {
-      alert(e.message || "Failed to calculate fit score.");
+      toast.error(e.message || "Failed to calculate fit score.");
     } finally {
       setIsScoring(prev => ({ ...prev, [personId]: false }));
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Sun, Moon } from "lucide-react";
 import { BrandLogo } from "@/components/brand/BrandLogo";
@@ -9,44 +9,49 @@ interface PortalShellProps {
   children: React.ReactNode;
 }
 
+const PORTAL_THEME_EVENT = "launchpad:portal-theme-change";
+
+function subscribePortalTheme(onStoreChange: () => void) {
+  const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const handler = () => onStoreChange();
+  window.addEventListener("storage", handler);
+  window.addEventListener(PORTAL_THEME_EVENT, handler);
+  mediaQuery.addEventListener("change", handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(PORTAL_THEME_EVENT, handler);
+    mediaQuery.removeEventListener("change", handler);
+  };
+}
+
+function getPortalThemeSnapshot(): "light" | "dark" {
+  try {
+    const saved = localStorage.getItem("launchpad_portal_theme");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export function PortalShell({ children }: PortalShellProps) {
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    const saved = localStorage.getItem("launchpad_portal_theme") as "light" | "dark" | null;
-    if (saved === "light" || saved === "dark") {
-      setTheme(saved);
-      return;
-    }
-
-    // Default to device / system OS preference
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    setTheme(mediaQuery.matches ? "dark" : "light");
-
-    const listener = (e: MediaQueryListEvent) => {
-      // Only auto-switch if user hasn't set an explicit preference in localStorage
-      if (!localStorage.getItem("launchpad_portal_theme")) {
-        setTheme(e.matches ? "dark" : "light");
-      }
-    };
-
-    mediaQuery.addEventListener("change", listener);
-    return () => mediaQuery.removeEventListener("change", listener);
-  }, []);
+  const theme = useSyncExternalStore(
+    subscribePortalTheme,
+    getPortalThemeSnapshot,
+    () => "light"
+  );
 
   const toggleTheme = () => {
     const nextTheme = theme === "dark" ? "light" : "dark";
-    setTheme(nextTheme);
-    localStorage.setItem("launchpad_portal_theme", nextTheme);
+    try {
+      localStorage.setItem("launchpad_portal_theme", nextTheme);
+      window.dispatchEvent(new Event(PORTAL_THEME_EVENT));
+    } catch {
+      // ignore storage errors
+    }
   };
 
-  const themeClass = mounted
-    ? theme === "dark"
-      ? "portal-slate-dark"
-      : "portal-slate-light"
-    : "portal-slate-light";
+  const themeClass = theme === "dark" ? "portal-slate-dark" : "portal-slate-light";
 
   return (
     <div
@@ -72,7 +77,7 @@ export function PortalShell({ children }: PortalShellProps) {
               title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/70 border border-border/60 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground cursor-pointer"
             >
-              {mounted && theme === "dark" ? (
+              {theme === "dark" ? (
                 <>
                   <Sun className="w-3.5 h-3.5 text-foreground" />
                   <span className="text-[11px] font-mono hidden sm:inline">Light</span>

@@ -1,7 +1,13 @@
+import { contactFields } from "./contactFields";
 import { query, mutation } from "./_generated/server";
-import { Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
-import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
+import {
+  assertRecordsInWorkspace,
+  resolveDocumentWorkspace,
+  resolveTargetWorkspace,
+} from "./authHelpers";
+import { deleteDocumentsAndUnreferencedBlobs } from "./documentHelpers";
 
 // ─── List opportunities (filtered by status) ──────────────────────────
 export const list = query({
@@ -58,25 +64,32 @@ export const getWithAppDetails = query({
       "viewer"
     );
     
-    const org = await ctx.db.get(opp.organization_id);
+    const orgDoc = await ctx.db.get(opp.organization_id);
+    const org = orgDoc && orgDoc.workspace_id === workspace._id ? orgDoc : null;
     
     // Fetch persons (contacts) linked to this opportunity within the same workspace
     const allPersons = await ctx.db
       .query("persons")
       .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .collect();
-    const contacts = allPersons.filter(p => p.linked_opportunity_ids?.includes(id));
+    const contacts = allPersons.filter(p => p.linked_opportunity_ids?.includes(id)).map(contactFields);
 
-    // Fetch the application if it exists
+    // Fetch the application if it exists within the same workspace
     let app = null;
     if (opp.application_id) {
-      app = await ctx.db.get(opp.application_id);
+      const candidateApp = await ctx.db.get(opp.application_id);
+      if (candidateApp && candidateApp.workspace_id === workspace._id) {
+        app = candidateApp;
+      }
     }
     if (!app) {
-      app = await ctx.db
+      const candidateApp = await ctx.db
         .query("applications")
         .withIndex("by_opportunity", (q) => q.eq("opportunity_id", id))
         .first();
+      if (candidateApp && candidateApp.workspace_id === workspace._id) {
+        app = candidateApp;
+      }
     }
 
     const appFallback = {
@@ -193,6 +206,12 @@ export const create = mutation({
     if (!org || org.workspace_id !== workspace._id) {
       throw new Error("Organization does not belong to this workspace.");
     }
+    await assertRecordsInWorkspace(
+      ctx,
+      workspace._id,
+      args.primary_contact_id ? [args.primary_contact_id] : undefined,
+      "Primary contact"
+    );
 
     if (initial_status === "draft") {
       return await ctx.db.insert("opportunities", {
@@ -319,7 +338,18 @@ export const update = mutation({
   handler: async (ctx, { id, workspace_id, ...fields }) => {
     const opp = await ctx.db.get(id);
     if (!opp) throw new Error("Opportunity not found");
-    await resolveDocumentWorkspace(ctx, opp.workspace_id, workspace_id, "editor");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      opp.workspace_id,
+      workspace_id,
+      "editor"
+    );
+    await assertRecordsInWorkspace(
+      ctx,
+      workspace._id,
+      fields.primary_contact_id ? [fields.primary_contact_id] : undefined,
+      "Primary contact"
+    );
     const patch = Object.fromEntries(
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
@@ -333,12 +363,31 @@ export const remove = mutation({
   handler: async (ctx, { id, workspace_id }) => {
     const opp = await ctx.db.get(id);
     if (!opp) throw new Error("Opportunity not found");
-    await resolveDocumentWorkspace(ctx, opp.workspace_id, workspace_id, "editor");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      opp.workspace_id,
+      workspace_id,
+      "editor"
+    );
     
-    // Check if it has an application linked
+    // Check if it has a same-workspace application linked
     if (opp.application_id) {
-      await ctx.db.delete(opp.application_id);
+      const linkedApp = await ctx.db.get(opp.application_id);
+      if (linkedApp && linkedApp.workspace_id === workspace._id) {
+        await ctx.db.delete(opp.application_id);
+      }
     }
+
+    const oppDocs = await ctx.db
+      .query("documents")
+      .withIndex("by_workspace_target", (q) =>
+        q.eq("workspace_id", workspace._id).eq("target_type", "opportunity").eq("target_id", id)
+      )
+      .collect();
+    await deleteDocumentsAndUnreferencedBlobs(ctx, {
+      workspaceId: workspace._id,
+      documents: oppDocs,
+    });
     
     await ctx.db.delete(id);
   },

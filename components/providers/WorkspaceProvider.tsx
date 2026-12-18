@@ -1,6 +1,15 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useAccessToken } from "@workos-inc/authkit-nextjs/components";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
@@ -73,30 +82,35 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     isAuthenticated ? {} : "skip"
   );
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const selectedId = useSyncExternalStore(
+    (onStoreChange) => {
+      const handler = () => onStoreChange();
+      window.addEventListener("storage", handler);
+      window.addEventListener("launchpad:workspace-change", handler);
+      return () => {
+        window.removeEventListener("storage", handler);
+        window.removeEventListener("launchpad:workspace-change", handler);
+      };
+    },
+    () => {
+      try {
+        return localStorage.getItem(ACTIVE_WORKSPACE_KEY);
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+  const [authErrorState, setAuthErrorState] = useState<{
+    kind: "jwt" | "init";
+    message: string;
+  } | null>(null);
   const [retryTick, setRetryTick] = useState(0);
   const ensuredOnceRef = useRef(false);
 
-  // Hydrate previously selected workspace ID from localStorage
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(ACTIVE_WORKSPACE_KEY);
-      if (saved) setSelectedId(saved);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
   // Surface a clear error if WorkOS signed in but Convex refuses/never receives a valid JWT
   useEffect(() => {
-    if (isAuthenticated) {
-      setAuthError((prev) =>
-        prev?.startsWith("Convex authentication did not complete") ? null : prev
-      );
-      return;
-    }
-    if (isAuthLoading) return;
+    if (isAuthenticated || isAuthLoading) return;
 
     const timer = setTimeout(async () => {
       let diagnostic = "";
@@ -109,9 +123,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore diagnostic decode errors
       }
-      setAuthError((prev) =>
-        prev ||
-        `Convex authentication did not complete. Verify WORKOS_CLIENT_ID in Convex matches this environment and that convex/auth.config.ts is deployed (npx convex deploy for prod).${diagnostic}`
+      setAuthErrorState((prev) =>
+        prev || {
+          kind: "jwt",
+          message: `Convex authentication did not complete. Verify WORKOS_CLIENT_ID in Convex matches this environment and that convex/auth.config.ts is deployed (npx convex deploy for prod).${diagnostic}`,
+        }
       );
     }, 4500);
 
@@ -130,7 +146,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
     ensurePersonalWorkspace(acceptedPolicyVersion ? { acceptedPolicyVersion } : {})
       .then(() => {
-        setAuthError(null);
+        setAuthErrorState(null);
         if (acceptedPolicyVersion) {
           try {
             localStorage.removeItem("launchpad_pending_consent_v");
@@ -141,15 +157,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((err) => {
         ensuredOnceRef.current = false;
-        setAuthError(err?.message || "Failed to initialize workspace.");
+        setAuthErrorState({
+          kind: "init",
+          message: err?.message || "Failed to initialize workspace.",
+        });
       });
   }, [isAuthenticated, ensurePersonalWorkspace, retryTick]);
 
   const retryWorkspaceInit = useCallback(() => {
     ensuredOnceRef.current = false;
-    setAuthError(null);
+    setAuthErrorState(null);
     setRetryTick((t) => t + 1);
   }, []);
+
+  const authError =
+    authErrorState?.kind === "jwt" && isAuthenticated
+      ? null
+      : authErrorState?.message ?? null;
 
   const activeWorkspace = useMemo<AccessibleWorkspace | null>(() => {
     if (!workspaces || workspaces.length === 0) return null;
@@ -165,9 +189,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     if (!activeWorkspace) return;
     const activeStr = String(activeWorkspace._id);
     if (selectedId !== activeStr) {
-      setSelectedId(activeStr);
       try {
         localStorage.setItem(ACTIVE_WORKSPACE_KEY, activeStr);
+        window.dispatchEvent(new Event("launchpad:workspace-change"));
       } catch {
         // ignore
       }
@@ -176,9 +200,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const setActiveWorkspaceId = useCallback((id: Id<"workspaces">) => {
     const idStr = String(id);
-    setSelectedId(idStr);
     try {
       localStorage.setItem(ACTIVE_WORKSPACE_KEY, idStr);
+      window.dispatchEvent(new Event("launchpad:workspace-change"));
     } catch {
       // ignore
     }

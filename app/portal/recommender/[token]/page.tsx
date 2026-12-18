@@ -29,6 +29,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
+import { useNow } from "@/lib/hooks";
+import { useFeedback } from "@/components/ui/feedback";
 
 // ─── Web Calendar URL Helpers ────────────────────────────────────────────────
 function formatCalendarDates(timestamp: number) {
@@ -129,15 +131,14 @@ function getDocLabel(type: string) {
 }
 
 export default function RecommenderPortalPage() {
+  const { toast } = useFeedback();
+  const now = useNow();
   const params = useParams();
   const token = (params?.token as string) || "";
 
-  // Token persistence in localStorage
   useEffect(() => {
-    if (token) {
-      localStorage.setItem("launchpad_recommender_token", token);
-    }
-  }, [token]);
+    localStorage.removeItem("launchpad_recommender_token");
+  }, []);
 
   const portalData = useQuery(
     api.recommenderPortal.getPortalData,
@@ -229,7 +230,7 @@ export default function RecommenderPortalPage() {
         status: nextStatus as any,
       });
     } catch (err: any) {
-      alert("Failed to update status: " + (err?.message || "Unknown error"));
+      toast.error("Failed to update status: " + (err?.message || "Unknown error"));
     } finally {
       setUpdatingProgId(null);
     }
@@ -256,7 +257,7 @@ export default function RecommenderPortalPage() {
         setMessageSentSuccess(false);
       }, 1500);
     } catch (err: any) {
-      alert("Failed to send note: " + (err?.message || "Unknown error"));
+      toast.error("Failed to send note: " + (err?.message || "Unknown error"));
     } finally {
       setIsSendingMessage(false);
     }
@@ -502,7 +503,11 @@ export default function RecommenderPortalPage() {
                     <td className="py-1.5 text-neutral-700">v{doc.version}</td>
                     <td className="py-1.5 text-neutral-700">{formatDate(doc.created_at)}</td>
                     <td className="py-1.5 text-right font-mono text-[8pt] text-neutral-600">
-                      {doc.file_url ? doc.file_url : "Shared electronically"}
+                      {doc.file_url
+                        ? doc.is_external_link
+                          ? doc.file_url
+                          : "Shared electronically (portal link)"
+                        : "Shared electronically"}
                     </td>
                   </tr>
                 ))}
@@ -658,7 +663,6 @@ export default function RecommenderPortalPage() {
             ) : (
               <div className="space-y-3.5">
                 {programs.map((prog: any) => {
-                  const now = Date.now();
                   const targetDeadline = prog.scholarship_deadline || prog.application_deadline;
                   const daysLeft = Math.ceil((targetDeadline - now) / (1000 * 60 * 60 * 24));
                   const isSubmitted = prog.lor_status === "submitted";

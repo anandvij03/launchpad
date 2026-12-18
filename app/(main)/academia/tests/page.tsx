@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useNow } from "@/lib/hooks";
+import { useFeedback } from "@/components/ui/feedback";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
@@ -388,7 +390,42 @@ function evaluateTestCutoffs(
   return results;
 }
 
+const CLEARED_STORAGE_KEY = "launchpad_cleared_test_programs";
+const CLEARED_EVENT = "launchpad:cleared-tests-change";
+const EMPTY_CLEARED_MAP: Record<string, Record<string, boolean>> = {};
+let cachedClearedRaw: string | null = null;
+let cachedClearedVal: Record<string, Record<string, boolean>> = EMPTY_CLEARED_MAP;
+
+function subscribeClearedMap(onStoreChange: () => void) {
+  const handler = () => onStoreChange();
+  window.addEventListener("storage", handler);
+  window.addEventListener(CLEARED_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(CLEARED_EVENT, handler);
+  };
+}
+
+function getClearedMapSnapshot(): Record<string, Record<string, boolean>> {
+  try {
+    const raw = localStorage.getItem(CLEARED_STORAGE_KEY);
+    if (!raw) {
+      cachedClearedRaw = null;
+      cachedClearedVal = EMPTY_CLEARED_MAP;
+      return EMPTY_CLEARED_MAP;
+    }
+    if (raw === cachedClearedRaw) return cachedClearedVal;
+    cachedClearedRaw = raw;
+    cachedClearedVal = JSON.parse(raw);
+    return cachedClearedVal;
+  } catch {
+    return EMPTY_CLEARED_MAP;
+  }
+}
+
 export default function TestsHub() {
+  const { toast, confirm } = useFeedback();
+  const now = useNow();
   const tests = useWorkspaceQuery(api.testPreps.listAll);
   const matrixData = useWorkspaceQuery(api.testPreps.getTestRequirementsMatrix);
   const programs = useWorkspaceQuery(api.programs.listWithOrg);
@@ -407,28 +444,22 @@ export default function TestsHub() {
   const toggleCutoffs = (id: string) => setExpandedCutoffs(prev => ({ ...prev, [id]: !prev[id] }));
 
   const [selectedProgramToSend, setSelectedProgramToSend] = useState<Record<string, string>>({});
-  const [localClearedMap, setLocalClearedMap] = useState<Record<string, Record<string, boolean>>>({});
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("launchpad_cleared_test_programs");
-      if (saved) {
-        setLocalClearedMap(JSON.parse(saved));
-      }
-    } catch (e) {
-      // ignore
-    }
-  }, []);
+  const localClearedMap = useSyncExternalStore(
+    subscribeClearedMap,
+    getClearedMapSnapshot,
+    () => EMPTY_CLEARED_MAP
+  );
 
   const handleToggleLocalCleared = (testPrepId: string, programId: string, nextVal: boolean) => {
-    setLocalClearedMap(prev => {
-      const updatedForTest = { ...(prev[testPrepId] || {}), [programId]: nextVal };
-      const next = { ...prev, [testPrepId]: updatedForTest };
-      try {
-        localStorage.setItem("launchpad_cleared_test_programs", JSON.stringify(next));
-      } catch (e) {}
-      return next;
-    });
+    const prev = getClearedMapSnapshot();
+    const updatedForTest = { ...(prev[testPrepId] || {}), [programId]: nextVal };
+    const next = { ...prev, [testPrepId]: updatedForTest };
+    try {
+      localStorage.setItem(CLEARED_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(CLEARED_EVENT));
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const [isTestDialogOpen, setIsTestDialogOpen] = useState(false);
@@ -524,7 +555,7 @@ export default function TestsHub() {
     const finalType = testForm.test_type === "Custom" ? testForm.custom_type : testForm.test_type;
     
     if (!finalType) {
-      alert("Please specify a test type.");
+      toast.error("Please specify a test type.");
       return;
     }
 
@@ -556,7 +587,13 @@ export default function TestsHub() {
   };
 
   const handleDeleteTest = async (id: Id<"test_preps">) => {
-    if (confirm("Are you sure you want to delete this test?")) {
+    if (
+      await confirm({
+        title: "Delete this test?",
+        confirmLabel: "Delete",
+        destructive: true,
+      })
+    ) {
       await removeTestPrep({ id });
     }
   };
@@ -678,7 +715,13 @@ export default function TestsHub() {
   };
 
   const handleDeletePractice = async (testId: Id<"test_preps">, index: number) => {
-    if (confirm("Delete this practice entry?")) {
+    if (
+      await confirm({
+        title: "Delete this practice entry?",
+        confirmLabel: "Delete",
+        destructive: true,
+      })
+    ) {
       await removePracticeEntry({ testPrepId: testId, entryIndex: index });
     }
   };
@@ -697,7 +740,7 @@ export default function TestsHub() {
 
   // KPIs
   const trackedCount = tests?.length || 0;
-  const upcomingCount = tests?.filter(t => t.status === 'registered' && t.target_date > Date.now()).length || 0;
+  const upcomingCount = tests?.filter(t => t.status === 'registered' && t.target_date > now).length || 0;
   const completedCount = tests?.filter(t => t.status === 'completed').length || 0;
   const totalMocksCount = tests?.reduce((acc, t) => acc + (t.practice_log?.length || 0), 0) || 0;
 
@@ -790,7 +833,7 @@ export default function TestsHub() {
         {/* Tracked Tests Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
           {tests.map(test => {
-            const daysToTarget = Math.ceil((test.target_date - Date.now()) / (1000 * 60 * 60 * 24));
+            const daysToTarget = Math.ceil((test.target_date - now) / (1000 * 60 * 60 * 24));
             
             // Practice log metrics & sorting
             const practiceLogs = test.practice_log || [];
@@ -1215,7 +1258,7 @@ export default function TestsHub() {
                                       });
                                       setSelectedProgramToSend((prev) => ({ ...prev, [test._id]: "" }));
                                     } catch (err: any) {
-                                      alert("Failed to send score to program: " + err.message);
+                                      toast.error("Failed to send score to program: " + err.message);
                                     }
                                   }}
                                 >
@@ -1324,7 +1367,7 @@ export default function TestsHub() {
                                           try {
                                             await toggleScoreSent({ testPrepId: test._id, programId: ev.programId });
                                           } catch (err: any) {
-                                            alert("Failed to unsend score: " + err.message);
+                                            toast.error("Failed to unsend score: " + err.message);
                                           }
                                         }}
                                         className="text-[11px] text-muted-foreground hover:text-rose-500 hover:underline transition-colors flex items-center gap-1"
@@ -1421,7 +1464,7 @@ export default function TestsHub() {
                                   try {
                                     await toggleScoreSent({ testPrepId: tp._id, programId: row.programId });
                                   } catch (err: any) {
-                                    alert("Failed to toggle score sent: " + err.message);
+                                    toast.error("Failed to toggle score sent: " + err.message);
                                   }
                                 }}
                                 className="group cursor-pointer inline-flex items-center justify-center transition-transform active:scale-95"
@@ -2049,76 +2092,96 @@ function CompleteTestDialog({
     notes?: string;
   }) => Promise<void>;
 }) {
+  if (!open || !test) return null;
+
+  return (
+    <CompleteTestDialogBody
+      key={test._id}
+      test={test}
+      open={open}
+      onClose={onClose}
+      onComplete={onComplete}
+    />
+  );
+}
+
+function getParsedSectionScores(test: any, norm: string) {
+  const text = `${test?.actual_score || ""} ${test?.score_breakdown || ""}`;
+  let greV = "", greQ = "", greAwa = "";
+  let toeflR = "", toeflL = "", toeflS = "", toeflW = "";
+  let ieltsL = "", ieltsR = "", ieltsW = "", ieltsS = "";
+  if (norm === "GRE") {
+    greV = text.match(/(?:v|verbal)[\s:]*([0-9]{2,3})/i)?.[1] || "";
+    greQ = text.match(/(?:q|quant|quantitative)[\s:]*([0-9]{2,3})/i)?.[1] || "";
+    greAwa = text.match(/(?:awa|writing|w)[\s:]*([0-9]+(?:\.[0-9]+)?)/i)?.[1] || "";
+  } else if (norm === "TOEFL") {
+    toeflR = text.match(/(?:r|reading)[\s:]*([0-9]{1,2})/i)?.[1] || "";
+    toeflL = text.match(/(?:l|listening)[\s:]*([0-9]{1,2})/i)?.[1] || "";
+    toeflS = text.match(/(?:s|speaking)[\s:]*([0-9]{1,2})/i)?.[1] || "";
+    toeflW = text.match(/(?:w|writing)[\s:]*([0-9]{1,2})/i)?.[1] || "";
+  } else if (norm === "IELTS") {
+    ieltsL = text.match(/L[:\s]*([0-9.]+)/i)?.[1] || "";
+    ieltsR = text.match(/R[:\s]*([0-9.]+)/i)?.[1] || "";
+    ieltsW = text.match(/W[:\s]*([0-9.]+)/i)?.[1] || "";
+    ieltsS = text.match(/S[:\s]*([0-9.]+)/i)?.[1] || "";
+  }
+  return { greV, greQ, greAwa, toeflR, toeflL, toeflS, toeflW, ieltsL, ieltsR, ieltsW, ieltsS };
+}
+
+function getDefaultValidUntil(test: any, norm: string): string {
+  if (test?.score_valid_until) {
+    return toDateInputValue(test.score_valid_until);
+  }
+  const base = test?.target_date ? new Date(test.target_date) : new Date();
+  const validityYears = norm === "GMAT" ? 5 : norm === "GATE" ? 3 : 2;
+  const validDate = new Date(base);
+  validDate.setFullYear(validDate.getFullYear() + validityYears);
+  return toDateInputValue(validDate);
+}
+
+function CompleteTestDialogBody({
+  test,
+  open,
+  onClose,
+  onComplete,
+}: {
+  test: any;
+  open: boolean;
+  onClose: () => void;
+  onComplete: (data: {
+    actual_score: string;
+    score_breakdown?: string;
+    score_valid_until?: number;
+    notes?: string;
+  }) => Promise<void>;
+}) {
+  const { toast } = useFeedback();
   const norm = (test?.test_type || "").trim().toUpperCase();
+  const initialScores = getParsedSectionScores(test, norm);
 
   // GRE fields
-  const [greV, setGreV] = useState("");
-  const [greQ, setGreQ] = useState("");
-  const [greAwa, setGreAwa] = useState("");
+  const [greV, setGreV] = useState(initialScores.greV);
+  const [greQ, setGreQ] = useState(initialScores.greQ);
+  const [greAwa, setGreAwa] = useState(initialScores.greAwa);
 
   // TOEFL fields
-  const [toeflR, setToeflR] = useState("");
-  const [toeflL, setToeflL] = useState("");
-  const [toeflS, setToeflS] = useState("");
-  const [toeflW, setToeflW] = useState("");
+  const [toeflR, setToeflR] = useState(initialScores.toeflR);
+  const [toeflL, setToeflL] = useState(initialScores.toeflL);
+  const [toeflS, setToeflS] = useState(initialScores.toeflS);
+  const [toeflW, setToeflW] = useState(initialScores.toeflW);
 
   // IELTS fields
-  const [ieltsL, setIeltsL] = useState("");
-  const [ieltsR, setIeltsR] = useState("");
-  const [ieltsW, setIeltsW] = useState("");
-  const [ieltsS, setIeltsS] = useState("");
+  const [ieltsL, setIeltsL] = useState(initialScores.ieltsL);
+  const [ieltsR, setIeltsR] = useState(initialScores.ieltsR);
+  const [ieltsW, setIeltsW] = useState(initialScores.ieltsW);
+  const [ieltsS, setIeltsS] = useState(initialScores.ieltsS);
 
   // General fields
-  const [finalScore, setFinalScore] = useState("");
-  const [breakdown, setBreakdown] = useState("");
-  const [validUntil, setValidUntil] = useState("");
-  const [notes, setNotes] = useState("");
+  const [finalScore, setFinalScore] = useState(test?.actual_score || "");
+  const [breakdown, setBreakdown] = useState(test?.score_breakdown || "");
+  const [validUntil, setValidUntil] = useState(() => getDefaultValidUntil(test, norm));
+  const [notes, setNotes] = useState(test?.notes || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (!test || !open) return;
-    setFinalScore(test.actual_score || "");
-    setBreakdown(test.score_breakdown || "");
-    setNotes(test.notes || "");
-
-    if (test.score_valid_until) {
-      setValidUntil(toDateInputValue(test.score_valid_until));
-    } else {
-      const base = test.target_date ? new Date(test.target_date) : new Date();
-      const validityYears = norm === "GMAT" ? 5 : norm === "GATE" ? 3 : 2;
-      const validDate = new Date(base);
-      validDate.setFullYear(validDate.getFullYear() + validityYears);
-      setValidUntil(toDateInputValue(validDate));
-    }
-
-    const text = `${test.actual_score || ""} ${test.score_breakdown || ""}`;
-    if (norm === "GRE") {
-      const v = text.match(/(?:v|verbal)[\s:]*([0-9]{2,3})/i);
-      const q = text.match(/(?:q|quant|quantitative)[\s:]*([0-9]{2,3})/i);
-      const w = text.match(/(?:awa|writing|w)[\s:]*([0-9]+(?:\.[0-9]+)?)/i);
-      if (v) setGreV(v[1]);
-      if (q) setGreQ(q[1]);
-      if (w) setGreAwa(w[1]);
-    } else if (norm === "TOEFL") {
-      const r = text.match(/(?:r|reading)[\s:]*([0-9]{1,2})/i);
-      const l = text.match(/(?:l|listening)[\s:]*([0-9]{1,2})/i);
-      const s = text.match(/(?:s|speaking)[\s:]*([0-9]{1,2})/i);
-      const w = text.match(/(?:w|writing)[\s:]*([0-9]{1,2})/i);
-      if (r) setToeflR(r[1]);
-      if (l) setToeflL(l[1]);
-      if (s) setToeflS(s[1]);
-      if (w) setToeflW(w[1]);
-    } else if (norm === "IELTS") {
-      const l = text.match(/L[:\s]*([0-9.]+)/i);
-      const r = text.match(/R[:\s]*([0-9.]+)/i);
-      const w = text.match(/W[:\s]*([0-9.]+)/i);
-      const s = text.match(/S[:\s]*([0-9.]+)/i);
-      if (l) setIeltsL(l[1]);
-      if (r) setIeltsR(r[1]);
-      if (w) setIeltsW(w[1]);
-      if (s) setIeltsS(s[1]);
-    }
-  }, [test, open, norm]);
 
   const handleGreChange = (v: string, q: string, awa: string) => {
     setGreV(v);
@@ -2172,7 +2235,7 @@ function CompleteTestDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!finalScore.trim()) {
-      alert("Please enter the official total score.");
+      toast.error("Please enter the official total score.");
       return;
     }
     setIsSubmitting(true);
@@ -2185,7 +2248,7 @@ function CompleteTestDialog({
       });
       onClose();
     } catch (err: any) {
-      alert("Failed to complete test: " + err.message);
+      toast.error("Failed to complete test: " + err.message);
     } finally {
       setIsSubmitting(false);
     }

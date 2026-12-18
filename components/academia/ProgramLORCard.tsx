@@ -30,7 +30,7 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
     return persons.filter((p) => p.role === "recommender");
   }, [persons]);
 
-  const assignedLors = gradApp?.lor_status || [];
+  const assignedLors = useMemo(() => gradApp?.lor_status || [], [gradApp?.lor_status]);
   const hasRequirements = programDetails?.requirements && typeof programDetails.requirements.lor_count === "number";
   const requiredCount = hasRequirements ? programDetails.requirements.lor_count : null;
   const isZeroRequired = requiredCount === 0;

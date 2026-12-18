@@ -1,5 +1,5 @@
-import { QueryCtx, MutationCtx, ActionCtx } from "./_generated/server";
-import { Id, Doc } from "./_generated/dataModel";
+import type { QueryCtx, MutationCtx, ActionCtx } from "./_generated/server";
+import type { Id, Doc } from "./_generated/dataModel";
 
 export type WorkspaceRole = "owner" | "editor" | "viewer";
 
@@ -12,6 +12,7 @@ const ROLE_WEIGHT: Record<WorkspaceRole, number> = {
 export interface AuthenticatedUser {
   subject: string;
   email: string;
+  emailVerified: boolean;
   name?: string;
   username?: string;
 }
@@ -53,6 +54,7 @@ export async function requireAuthenticatedIdentity(
   const rawUsername = typeof identity.nickname === "string" ? identity.nickname.trim() : "";
   return {
     subject: identity.subject,
+    emailVerified: identity.emailVerified === true && typeof identity.email === "string",
     email,
     name: rawName || undefined,
     username: rawUsername || undefined,
@@ -70,14 +72,10 @@ export async function getWorkspaceMembership(
   const workspace = await ctx.db.get(workspaceId);
   if (!workspace) return null;
 
-  if (
-    workspace.owner_user_id === user.subject ||
-    (user.email && normalizeEmail(workspace.owner_email) === user.email)
-  ) {
+  if (workspace.owner_user_id === user.subject) {
     return { workspace, role: "owner" };
   }
 
-  // Check active membership by user_id first, then by verified primary email
   const workspaceMembers = await ctx.db
     .query("workspace_members")
     .withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId))
@@ -85,10 +83,7 @@ export async function getWorkspaceMembership(
 
   let bestRole: WorkspaceRole | null = null;
   for (const member of workspaceMembers) {
-    if (member.status !== "active") continue;
-    const matchesUser = member.user_id && member.user_id === user.subject;
-    const matchesEmail = user.email && normalizeEmail(member.email) === user.email;
-    if (!matchesUser && !matchesEmail) continue;
+    if (member.status !== "active" || member.user_id !== user.subject || member.role === "owner") continue;
 
     if (!bestRole || ROLE_WEIGHT[member.role] > ROLE_WEIGHT[bestRole]) {
       bestRole = member.role;
@@ -134,17 +129,10 @@ export async function resolveTargetWorkspace(
     return await requireWorkspaceRole(ctx, explicitWorkspaceId, minRole);
   }
   const user = await requireAuthenticatedIdentity(ctx);
-  let personal = await ctx.db
+  const personal = await ctx.db
     .query("workspaces")
     .withIndex("by_owner_user", (q) => q.eq("owner_user_id", user.subject))
     .first();
-
-  if (!personal && user.email) {
-    personal = await ctx.db
-      .query("workspaces")
-      .withIndex("by_owner_email", (q) => q.eq("owner_email", user.email))
-      .first();
-  }
 
   if (!personal) {
     throw new Error("Personal workspace is not initialized yet. Please refresh to initialize.");
@@ -163,12 +151,49 @@ export async function resolveDocumentWorkspace(
   explicitWorkspaceId: Id<"workspaces"> | undefined,
   minRole: WorkspaceRole
 ): Promise<{ user: AuthenticatedUser; workspace: Doc<"workspaces">; role: WorkspaceRole }> {
-  const effectiveWorkspaceId = docWorkspaceId ?? explicitWorkspaceId;
-  if (!effectiveWorkspaceId) {
+  if (!docWorkspaceId) {
     throw new Error("Record is missing workspace ownership. Run workspace migration first.");
   }
-  if (explicitWorkspaceId && docWorkspaceId && docWorkspaceId !== explicitWorkspaceId) {
+  if (explicitWorkspaceId && docWorkspaceId !== explicitWorkspaceId) {
     throw new Error("Access denied: record belongs to a different workspace.");
   }
-  return await requireWorkspaceRole(ctx, effectiveWorkspaceId, minRole);
+  return await requireWorkspaceRole(ctx, docWorkspaceId, minRole);
+}
+
+/**
+ * Verifies that every non-null referenced record ID belongs to `workspaceId`.
+ */
+export async function assertRecordsInWorkspace<
+  TableName extends "organizations" | "persons" | "programs" | "opportunities" | "applications"
+>(
+  ctx: QueryCtx | MutationCtx,
+  workspaceId: Id<"workspaces">,
+  ids: Array<Id<TableName>> | undefined,
+  label: string
+): Promise<void> {
+  if (!ids || ids.length === 0) return;
+  for (const id of ids) {
+    const record = await ctx.db.get(id);
+    if (!record || record.workspace_id !== workspaceId) {
+      throw new Error(`${label} does not belong to this workspace.`);
+    }
+  }
+}
+
+export async function filterIdsInWorkspace<
+  TableName extends "organizations" | "persons" | "programs" | "opportunities" | "applications"
+>(
+  ctx: QueryCtx | MutationCtx,
+  workspaceId: Id<"workspaces">,
+  ids: Array<Id<TableName>> | undefined
+): Promise<Array<Id<TableName>>> {
+  if (!ids || ids.length === 0) return [];
+  const valid: Array<Id<TableName>> = [];
+  for (const id of ids) {
+    const record = await ctx.db.get(id);
+    if (record && record.workspace_id === workspaceId) {
+      valid.push(id);
+    }
+  }
+  return valid;
 }

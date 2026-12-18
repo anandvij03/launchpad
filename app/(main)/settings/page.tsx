@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { api } from "@/convex/_generated/api";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useFeedback } from "@/components/ui/feedback";
 import { X, Plus, Save, Upload, Database, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { WorkspaceAccessSection } from "@/components/settings/WorkspaceAccessSection";
 import { DataPrivacySection } from "@/components/settings/DataPrivacySection";
 import { AiAccessSection } from "@/components/settings/AiAccessSection";
+import { ExtensionSection } from "@/components/settings/ExtensionSection";
 
 const SalientExportTool = dynamic(
   () => import("@/components/settings/SalientExportTool").then((m) => m.SalientExportTool),
@@ -18,16 +20,27 @@ const SalientExportTool = dynamic(
 );
 
 export default function SettingsPage() {
+  const { toast } = useFeedback();
   const settings = useWorkspaceQuery(api.ai.getUserSettings);
   const saveSettings = useWorkspaceMutation(api.ai.saveUserSettings);
 
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [keywords, setKeywords] = useState<string[]>([]);
+  const [fullNameDraft, setFullNameDraft] = useState<string | null>(null);
+  const [emailDraft, setEmailDraft] = useState<string | null>(null);
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
+  const [keywordsDraft, setKeywordsDraft] = useState<string[] | null>(null);
   const [newKeyword, setNewKeyword] = useState("");
-  const [interests, setInterests] = useState("");
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [interestsDraft, setInterestsDraft] = useState<string | null>(null);
+
+  const fullName = fullNameDraft ?? settings?.full_name ?? "";
+  const email = emailDraft ?? settings?.email ?? "";
+  const phone = phoneDraft ?? settings?.phone ?? "";
+  const keywords = keywordsDraft ?? settings?.profile_keywords ?? [];
+  const interests = interestsDraft ?? settings?.research_interests ?? "";
+  const setFullName = (value: string) => setFullNameDraft(value);
+  const setEmail = (value: string) => setEmailDraft(value);
+  const setPhone = (value: string) => setPhoneDraft(value);
+  const setKeywords = (value: string[]) => setKeywordsDraft(value);
+  const setInterests = (value: string) => setInterestsDraft(value);
 
   // Data import states
   const [csvMode, setCsvMode] = useState<"academia" | "industry">("academia");
@@ -39,18 +52,6 @@ export default function SettingsPage() {
   const upsertOrganization = useWorkspaceMutation(api.data_import.upsertOrganization);
   const upsertProgram = useWorkspaceMutation(api.data_import.upsertProgram);
   const upsertOpportunity = useWorkspaceMutation(api.data_import.upsertOpportunity);
-
-  // Load existing settings once available
-  useEffect(() => {
-    if (settings !== undefined && !isLoaded) {
-      setFullName(settings?.full_name || "");
-      setEmail(settings?.email || "");
-      setPhone(settings?.phone || "");
-      setKeywords(settings?.profile_keywords || []);
-      setInterests(settings?.research_interests || "");
-      setIsLoaded(true);
-    }
-  }, [settings, isLoaded]);
 
   const handleAddKeyword = () => {
     if (newKeyword.trim() && !keywords.includes(newKeyword.trim())) {
@@ -71,7 +72,7 @@ export default function SettingsPage() {
       profile_keywords: keywords,
       research_interests: interests,
     });
-    alert("Settings saved successfully!");
+    toast.success("Settings saved successfully!");
   };
 
   // Data import handlers
@@ -319,6 +320,9 @@ export default function SettingsPage() {
 
         {/* AI Credits & BYOK Configuration */}
         <AiAccessSection />
+
+        {/* Chrome Extension Integration */}
+        <ExtensionSection />
 
         {/* Data Export & Account Deletion (GDPR/CCPA) */}
         <DataPrivacySection />

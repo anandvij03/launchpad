@@ -34,20 +34,24 @@ import {
   Banknote
 } from "lucide-react";
 import Link from "next/link";
-import { useState, useMemo, useEffect } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { AddContactDialog } from "@/components/shared/AddContactDialog";
 import { EditContactDialog } from "@/components/shared/EditContactDialog";
 import { RecommenderPortalModal } from "@/components/academia/RecommenderPortalModal";
 import { cn } from "@/lib/utils";
+import { useFeedback } from "@/components/ui/feedback";
 
 type ViewMode = "overview" | "recommenders" | "programs";
 
 export default function RecommendersPage() {
+  const { toast, confirm } = useFeedback();
   const persons = useWorkspaceQuery(api.persons.listWithOrg);
   const gradApps = useWorkspaceQuery(api.gradApplications.getPipeline);
   const programs = useWorkspaceQuery(api.programs.listWithOrg);
-  const scholarships = useWorkspaceQuery(api.scholarships.listAll) || [];
-  const orgs = useWorkspaceQuery(api.organizations.list) || [];
+  const scholarshipsRaw = useWorkspaceQuery(api.scholarships.listAll);
+  const orgsRaw = useWorkspaceQuery(api.organizations.list);
+  const scholarships = useMemo(() => scholarshipsRaw ?? [], [scholarshipsRaw]);
+  const orgs = useMemo(() => orgsRaw ?? [], [orgsRaw]);
 
   const assignRecommender = useWorkspaceMutation(api.gradApplications.assignRecommender);
   const unassignRecommender = useWorkspaceMutation(api.gradApplications.unassignRecommender);
@@ -72,7 +76,7 @@ export default function RecommendersPage() {
   const [modalDefaultProgId, setModalDefaultProgId] = useState<string | undefined>();
 
   // Helper: ensures a target (either a degree program or a scholarship) is ready as a programId for LOR assignment
-  const resolveTargetProgramId = async (targetKey: string): Promise<Id<"programs"> | null> => {
+  const resolveTargetProgramId = useCallback(async (targetKey: string): Promise<Id<"programs"> | null> => {
     if (!targetKey) return null;
 
     if (targetKey.startsWith("scholarship:")) {
@@ -91,6 +95,7 @@ export default function RecommendersPage() {
         throw new Error("Cannot assign scholarship: no organization found. Please add an organization first.");
       }
 
+      const fallbackDeadline = Date.now() + 90 * 24 * 60 * 60 * 1000;
       const newProgId = await createProgram({
         university: scholarship.provider || "Scholarship Foundation",
         program_name: scholarship.name,
@@ -98,7 +103,7 @@ export default function RecommendersPage() {
         degree_type: "Scholarship",
         organization_id: defaultOrgId,
         funding_type: "funded_assistantship",
-        application_deadline: scholarship.deadline || Date.now() + 90 * 24 * 60 * 60 * 1000,
+        application_deadline: scholarship.deadline || fallbackDeadline,
         website: scholarship.link || "https://scholarships.org",
         tier: "reach",
         lor_count: 2,
@@ -114,13 +119,15 @@ export default function RecommendersPage() {
 
     const progId = targetKey.startsWith("program:") ? targetKey.replace("program:", "") : targetKey;
     return progId as Id<"programs">;
-  };
+  }, [createProgram, orgs, scholarships, updateScholarship]);
 
   if (persons === undefined || gradApps === undefined || programs === undefined) {
     return <div className="p-8 text-center animate-pulse">Loading recommenders pipeline...</div>;
   }
 
   const recommenders = persons.filter((p) => p.role === "recommender");
+
+  const portalContact = recommenders.find(person => person._id === portalModalRec?._id);
 
   // Summary statistics calculation
   const totalAssignedSlots = gradApps.reduce((acc, app) => acc + (app.lor_status?.length || 0), 0);
@@ -202,19 +209,23 @@ export default function RecommendersPage() {
 
   const handleDeleteRecommender = async (rec: any) => {
     if (
-      confirm(
-        `Are you sure you want to permanently delete "${rec.name}"? This will remove this contact from Launchpad and clean up any LOR assignments.`
-      )
+      await confirm({
+        title: `Permanently delete "${rec.name}"?`,
+        description: "This will remove this contact from Launchpad and clean up any LOR assignments.",
+        confirmLabel: "Delete Contact",
+        destructive: true,
+      })
     ) {
       try {
         await removePerson({ id: rec._id });
       } catch (err: any) {
         if (err?.message?.includes("Could not find public function")) {
-          // If delete mutation is not yet synced to Convex cloud, unassign them from recommenders
           await updatePerson({ id: rec._id, role: "professor_pi" });
-          alert(`"${rec.name}" has been unassigned as a recommender so they no longer appear on this page. To permanently delete contacts, run \`npx convex dev\` in your terminal.`);
+          toast.info(
+            `"${rec.name}" has been unassigned as a recommender. Push the latest Convex functions to delete permanently.`
+          );
         } else {
-          alert("Failed to delete contact: " + err.message);
+          toast.error("Failed to delete contact: " + err.message);
         }
       }
     }
@@ -222,9 +233,12 @@ export default function RecommendersPage() {
 
   const handleUnassignRecommenderRole = async (rec: any) => {
     if (
-      confirm(
-        `Unassign "${rec.name}" as a recommender? They will stay in your contacts graph as a Professor/PI, but will no longer appear on your Recommenders page.`
-      )
+      await confirm({
+        title: `Unassign "${rec.name}" as a recommender?`,
+        description:
+          "They will stay in your contacts graph as a Professor/PI, but will no longer appear on your Recommenders page.",
+        confirmLabel: "Unassign",
+      })
     ) {
       try {
         await unassignRecommenderRole({ id: rec._id, newRole: "professor_pi" });
@@ -563,11 +577,12 @@ export default function RecommendersPage() {
         )}
 
         {/* Recommender Portal Modal */}
-        {portalModalRec && (
+        {portalContact && (
           <RecommenderPortalModal
+            key={portalContact._id}
             open={!!portalModalRec}
             onClose={() => setPortalModalRec(null)}
-            recommender={portalModalRec}
+            recommender={portalContact}
             initialTab={portalModalTab}
             assignedApps={gradApps.filter((app) =>
               app.lor_status?.some((lor: any) => lor.recommender_id === portalModalRec._id)
@@ -622,31 +637,40 @@ function AssignLORModal({
   defaultTargetId?: string;
   onSave: (targetKey: string, recommenderId: Id<"persons">, status: any) => Promise<void>;
 }) {
-  const [selectedRecId, setSelectedRecId] = useState<string>("");
-  const [selectedTargetKey, setSelectedTargetKey] = useState<string>("");
-  const [status, setStatus] = useState<string>("not_requested");
-  const [isSaving, setIsSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-
   const degreePrograms = useMemo(() => programs.filter((p) => p.degree_type !== "Scholarship"), [programs]);
+  const defaultTargetValue = defaultTargetId
+    ? defaultTargetId.startsWith("scholarship:") || defaultTargetId.startsWith("program:")
+      ? defaultTargetId
+      : `program:${defaultTargetId}`
+    : degreePrograms[0]?._id
+    ? `program:${degreePrograms[0]._id}`
+    : scholarships[0]?._id
+    ? `scholarship:${scholarships[0]._id}`
+    : "";
 
-  useEffect(() => {
-    if (open) {
-      setSelectedRecId(defaultRecommenderId || (recommenders[0]?._id ?? ""));
-      const initialTarget = defaultTargetId 
-        ? defaultTargetId.startsWith("scholarship:") || defaultTargetId.startsWith("program:") 
-          ? defaultTargetId 
-          : `program:${defaultTargetId}`
-        : degreePrograms[0]?._id 
-          ? `program:${degreePrograms[0]._id}` 
-          : scholarships[0]?._id 
-            ? `scholarship:${scholarships[0]._id}` 
-            : "";
-      setSelectedTargetKey(initialTarget);
-      setStatus("not_requested");
-      setErrorMsg("");
-    }
-  }, [open, defaultRecommenderId, defaultTargetId, recommenders, degreePrograms, scholarships]);
+  const formKey = `${open}-${defaultRecommenderId || ""}-${defaultTargetValue}`;
+  const [selectedRecState, setSelectedRecState] = useState<{ key: string; value: string } | null>(null);
+  const [selectedTargetState, setSelectedTargetState] = useState<{ key: string; value: string } | null>(null);
+  const [statusState, setStatusState] = useState<{ key: string; value: string } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsgState, setErrorMsgState] = useState<{ key: string; value: string } | null>(null);
+
+  const selectedRecId =
+    selectedRecState?.key === formKey
+      ? selectedRecState.value
+      : defaultRecommenderId || (recommenders[0]?._id ?? "");
+  const setSelectedRecId = (value: string) => setSelectedRecState({ key: formKey, value });
+
+  const selectedTargetKey =
+    selectedTargetState?.key === formKey ? selectedTargetState.value : defaultTargetValue;
+  const setSelectedTargetKey = (value: string) =>
+    setSelectedTargetState({ key: formKey, value });
+
+  const status = statusState?.key === formKey ? statusState.value : "not_requested";
+  const setStatus = (value: string) => setStatusState({ key: formKey, value });
+
+  const errorMsg = errorMsgState?.key === formKey ? errorMsgState.value : "";
+  const setErrorMsg = (value: string) => setErrorMsgState({ key: formKey, value });
 
   const handleSave = async () => {
     if (!selectedRecId) {
@@ -1410,13 +1434,13 @@ function RecommenderCard({
           <div className="flex items-center gap-1.5 text-foreground font-medium">
             <GraduationCap className="h-3.5 w-3.5 text-academia" />
             <span>Recommendation Link</span>
-            {recommender.portal_token ? (
+            {recommender.portal_enabled ? (
               <span className="text-[10px] bg-academia/15 text-academia px-1.5 py-0.2 rounded font-semibold border border-academia/30">
                 Active
               </span>
             ) : (
               <span className="text-[10px] bg-secondary text-muted-foreground px-1.5 py-0.2 rounded">
-                Not generated
+                Inactive
               </span>
             )}
           </div>
@@ -1428,7 +1452,7 @@ function RecommenderCard({
             onClick={onOpenPortal}
           >
             <ExternalLink className="h-3 w-3" />
-            {recommender.portal_token ? "Share Link" : "Generate Link"}
+            {recommender.portal_enabled ? "Manage Link" : "Generate Link"}
           </Button>
         </div>
 
@@ -1719,7 +1743,7 @@ function ProgramRecommendersCard({
   const [selectedRecommenderToAssign, setSelectedRecommenderToAssign] = useState<string>("");
   const [isAssigning, setIsAssigning] = useState(false);
 
-  const assignedLors = app?.lor_status || [];
+  const assignedLors = useMemo(() => app?.lor_status || [], [app?.lor_status]);
   const requiredCount = typeof program.requirements?.lor_count === "number" ? program.requirements.lor_count : null;
   const isZeroRequired = requiredCount === 0;
   const assignedCount = assignedLors.length;

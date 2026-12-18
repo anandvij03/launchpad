@@ -74,7 +74,7 @@ export function LegalPageShell({
       </main>
 
       <footer className="border-t border-border/40 py-4 px-6 text-center text-[11px] text-muted-foreground flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        <span>LAUNCHPAD · Multi-tenant Grad School & Career CRM</span>
+        <span>Launchpad</span>
         <Link href="/privacy" className="hover:text-foreground underline-offset-4 hover:underline">
           Privacy Policy
         </Link>

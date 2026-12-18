@@ -1,6 +1,8 @@
+import { contactFields } from "./contactFields";
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
+import { deleteDocumentsAndUnreferencedBlobs } from "./documentHelpers";
 
 // ─── List programs with joined org ─────────────────────────────────────
 export const listWithOrg = query({
@@ -13,12 +15,18 @@ export const listWithOrg = query({
       .order("desc")
       .collect();
     
-    return await Promise.all(
-      programs.map(async (p) => {
-        const org = await ctx.db.get(p.organization_id);
-        return { ...p, organization: org };
-      })
+    const uniqueOrgIds = Array.from(new Set(programs.map((p) => p.organization_id)));
+    const orgDocs = await Promise.all(uniqueOrgIds.map((orgId) => ctx.db.get(orgId)));
+    const orgById = new Map(
+      orgDocs
+        .filter((o): o is NonNullable<typeof o> => Boolean(o && o.workspace_id === workspace._id))
+        .map((o) => [String(o._id), o])
     );
+
+    return programs.map((p) => ({
+      ...p,
+      organization: orgById.get(String(p.organization_id)) ?? null,
+    }));
   },
 });
 
@@ -35,19 +43,20 @@ export const getWithDetails = query({
       "viewer"
     );
     
-    const org = await ctx.db.get(program.organization_id);
+    const orgDoc = await ctx.db.get(program.organization_id);
+    const org = orgDoc && orgDoc.workspace_id === workspace._id ? orgDoc : null;
     
     // Fetch persons (advisors) linked to this program within the same workspace
     const allPersons = await ctx.db
       .query("persons")
       .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .collect();
-    const advisors = allPersons.filter(p => p.linked_program_ids?.includes(id));
+    const advisors = allPersons.filter(p => p.linked_program_ids?.includes(id)).map(contactFields);
     
     // GradApplication data (if exists) for comparison/pipeline view
-    const gradApps = await ctx.db.query("grad_applications")
+    const gradApps = (await ctx.db.query("grad_applications")
       .withIndex("by_program", q => q.eq("program_id", id))
-      .collect();
+      .collect()).filter((ga) => ga.workspace_id === workspace._id);
     
     const gradApp = gradApps.length > 0 ? gradApps[0] : null;
 
@@ -304,12 +313,13 @@ export const remove = mutation({
       workspace_id,
       "editor"
     );
-    // 1. Delete associated grad applications and their deadline events
+    // 1. Delete associated grad applications and their deadline events within this workspace
     const gradApps = await ctx.db
       .query("grad_applications")
       .withIndex("by_program", (q) => q.eq("program_id", id))
       .collect();
     for (const app of gradApps) {
+      if (app.workspace_id !== workspace._id) continue;
       const appDeadlines = await ctx.db
         .query("deadline_events")
         .withIndex("by_entity", (q) =>
@@ -317,47 +327,35 @@ export const remove = mutation({
         )
         .collect();
       for (const de of appDeadlines) {
-        await ctx.db.delete(de._id);
+        if (de.workspace_id === workspace._id) {
+          await ctx.db.delete(de._id);
+        }
       }
       await ctx.db.delete(app._id);
     }
 
-    // 2. Delete associated essay/SOP drafts
+    // 2. Delete associated essay/SOP drafts within this workspace
     const drafts = await ctx.db
       .query("essay_drafts")
       .withIndex("by_program", (q) => q.eq("program_id", id))
       .collect();
     for (const draft of drafts) {
-      await ctx.db.delete(draft._id);
+      if (draft.workspace_id === workspace._id) {
+        await ctx.db.delete(draft._id);
+      }
     }
 
-    // 3. Delete program-scoped documents (safely respecting shared storage_ids)
+    // 3. Delete program-scoped documents via shared deletion routine
     const progDocs = await ctx.db
       .query("documents")
-      .withIndex("by_target", (q) => q.eq("target_type", "program").eq("target_id", id))
+      .withIndex("by_workspace_target", (q) =>
+        q.eq("workspace_id", workspace._id).eq("target_type", "program").eq("target_id", id)
+      )
       .collect();
-    const deletedStorageCandidates = new Set<string>();
-    for (const doc of progDocs) {
-      if (doc.storage_id) {
-        deletedStorageCandidates.add(doc.storage_id);
-      }
-      await ctx.db.delete(doc._id);
-    }
-    if (deletedStorageCandidates.size > 0) {
-      const remainingDocs = await ctx.db
-        .query("documents")
-        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
-        .collect();
-      const stillUsedStorage = new Set(
-        remainingDocs.map((d) => d.storage_id).filter(Boolean) as string[]
-      );
-      for (const doc of progDocs) {
-        if (doc.storage_id && !stillUsedStorage.has(doc.storage_id)) {
-          await ctx.storage.delete(doc.storage_id);
-          stillUsedStorage.add(doc.storage_id); // avoid deleting twice if duplicated in progDocs
-        }
-      }
-    }
+    await deleteDocumentsAndUnreferencedBlobs(ctx, {
+      workspaceId: workspace._id,
+      documents: progDocs,
+    });
 
     // 4. Unlink scholarships and notes rather than destroying user records
     const linkedScholarships = await ctx.db
@@ -365,7 +363,9 @@ export const remove = mutation({
       .withIndex("by_program", (q) => q.eq("program_id", id))
       .collect();
     for (const sch of linkedScholarships) {
-      await ctx.db.patch(sch._id, { program_id: undefined });
+      if (sch.workspace_id === workspace._id) {
+        await ctx.db.patch(sch._id, { program_id: undefined });
+      }
     }
 
     const mastersNotes = await ctx.db

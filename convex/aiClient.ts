@@ -1,6 +1,6 @@
-import { ActionCtx } from "./_generated/server";
+import type { ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 
 export type AiProviderId = "openrouter" | "openai" | "gemini" | "custom";
 

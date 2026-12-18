@@ -1,0 +1,342 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  filterOpenings,
+  loadBoardOpenings,
+  loadMultipleBoards,
+  parseBoardUrl,
+  STARTER_JOB_BOARDS,
+} from "../lib/jobBoards.ts";
+import { jobSearchPayload, searchResults } from "../lib/jobSearch.ts";
+
+test("parseBoardUrl parses Greenhouse, Workday, and Lever career URLs", () => {
+  const gh = parseBoardUrl("https://job-boards.eu.greenhouse.io/isaraerospace/jobs/12345");
+  assert.deepEqual(gh, {
+    provider: "greenhouse",
+    canonicalUrl: "https://job-boards.eu.greenhouse.io/isaraerospace",
+    apiEndpoint: "https://boards-api.greenhouse.io/v1/boards/isaraerospace/jobs",
+    defaultLabel: "Isaraerospace",
+  });
+
+  const wd = parseBoardUrl("https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite");
+  assert.deepEqual(wd, {
+    provider: "workday",
+    canonicalUrl: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    apiEndpoint:
+      "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs",
+    defaultLabel: "Nvidia",
+    workdayTenant: "nvidia",
+    workdaySite: "NVIDIAExternalCareerSite",
+  });
+
+  const lv = parseBoardUrl("https://jobs.eu.lever.co/acme-corp/123e4567");
+  assert.deepEqual(lv, {
+    provider: "lever",
+    canonicalUrl: "https://jobs.eu.lever.co/acme-corp",
+    apiEndpoint: "https://api.eu.lever.co/v0/postings/acme-corp?mode=json",
+    defaultLabel: "Acme Corp",
+  });
+});
+
+test("parseBoardUrl rejects non-HTTPS, SSRF targets, and malformed paths", () => {
+  assert.throws(() => parseBoardUrl("http://boards.greenhouse.io/stripe"), /HTTPS board URL/);
+  assert.throws(() => parseBoardUrl("https://169.254.169.254/latest"), /Unsupported board host/);
+  assert.throws(() => parseBoardUrl("https://evil.example.com/stripe"), /Unsupported board host/);
+  assert.throws(() => parseBoardUrl("https://nvidia.wd5.myworkdayjobs.com/"), /Workday site path/);
+  assert.throws(() => parseBoardUrl("https://jobs.lever.co/"), /valid Lever board URL/);
+});
+
+test("loadBoardOpenings fetches Workday CXS POST feed and normalizes postings", async () => {
+  let capturedUrl = "";
+  let capturedInit = null;
+  const { jobs } = await loadBoardOpenings(
+    "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    new AbortController().signal,
+    { label: "NVIDIA", searchText: "Intern" },
+    async (url, init) => {
+      capturedUrl = String(url);
+      capturedInit = init;
+      return new Response(
+        JSON.stringify({
+          jobPostings: [
+            {
+              title: "Software Engineering Intern",
+              externalPath: "/job/Santa-Clara/Software-Intern_JR123",
+              locationsText: "Santa Clara, CA",
+              postedOn: "Posted Today",
+              bulletFields: ["JR123"],
+            },
+            {
+              title: "Systems Intern",
+              externalPath: "/job/Munich/Systems-Intern_JR456",
+              locationsText: "Munich, Germany",
+              postedOn: "Posted 3 Days Ago",
+              bulletFields: ["JR456"],
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+  );
+
+  assert.equal(
+    capturedUrl,
+    "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs"
+  );
+  assert.equal(capturedInit.method, "POST");
+  assert.deepEqual(JSON.parse(capturedInit.body), {
+    appliedFacets: {},
+    limit: 20,
+    offset: 0,
+    searchText: "Intern",
+  });
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].id, "wd:JR123");
+  assert.equal(jobs[0].employer, "NVIDIA");
+  assert.equal(jobs[0].provider, "workday");
+  assert.equal(
+    jobs[0].url,
+    "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/Santa-Clara/Software-Intern_JR123"
+  );
+  assert.match(jobs[0].published, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(jobs[1].published, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("loadBoardOpenings fetches Lever postings JSON and normalizes fields", async () => {
+  const { jobs } = await loadBoardOpenings(
+    "https://jobs.lever.co/spotify",
+    new AbortController().signal,
+    { label: "Spotify" },
+    async (url) => {
+      assert.equal(String(url), "https://api.lever.co/v0/postings/spotify?mode=json");
+      return new Response(
+        JSON.stringify([
+          {
+            id: "abc-1",
+            text: "Backend Engineer",
+            hostedUrl: "https://jobs.lever.co/spotify/abc-1",
+            createdAt: Date.parse("2026-04-01T10:00:00Z"),
+            categories: {
+              location: "Stockholm",
+              team: "Platform",
+            },
+          },
+        ]),
+        { status: 200 }
+      );
+    }
+  );
+
+  assert.deepEqual(jobs, [
+    {
+      id: "lv:abc-1",
+      title: "Backend Engineer",
+      location: "Stockholm",
+      department: "Platform",
+      url: "https://jobs.lever.co/spotify/abc-1",
+      employer: "Spotify",
+      published: "2026-04-01T10:00:00.000Z",
+      provider: "lever",
+      boardUrl: "https://jobs.lever.co/spotify",
+    },
+  ]);
+});
+
+test("loadMultipleBoards tolerates failing boards, deduplicates, and sorts newest first", async () => {
+  const boards = [
+    { id: "gh:stripe", url: "https://boards.greenhouse.io/stripe", label: "Stripe" },
+    { id: "wd:nvidia", url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite", label: "NVIDIA" },
+    { id: "lv:spotify", url: "https://jobs.lever.co/spotify", label: "Spotify" },
+  ];
+
+  const { jobs, boardStatuses } = await loadMultipleBoards(boards, new AbortController().signal, {
+    request: async (url) => {
+      const href = String(url);
+      if (href.includes("greenhouse")) {
+        return new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 1,
+                title: "Payments Engineer",
+                absolute_url: "https://boards.greenhouse.io/stripe/jobs/1",
+                location: { name: "Dublin" },
+                first_published: "2026-02-01T00:00:00Z",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (href.includes("myworkdayjobs")) {
+        return new Response("Unavailable", { status: 503 });
+      }
+      return new Response(
+        JSON.stringify([
+          {
+            id: "s1",
+            text: "ML Intern",
+            hostedUrl: "https://jobs.lever.co/spotify/s1",
+            createdAt: Date.parse("2026-03-15T12:00:00Z"),
+            categories: { location: "London", department: "Audio ML" },
+          },
+          {
+            id: "s1-dup",
+            text: "ML Intern",
+            hostedUrl: "https://jobs.lever.co/spotify/s1",
+            createdAt: Date.parse("2026-03-15T12:00:00Z"),
+          },
+        ]),
+        { status: 200 }
+      );
+    },
+  });
+
+  assert.equal(boardStatuses.length, 3);
+  assert.equal(boardStatuses[0].ok, true);
+  assert.equal(boardStatuses[1].ok, false);
+  assert.match(boardStatuses[1].error, /503/);
+  assert.equal(boardStatuses[2].ok, true);
+
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].provider, "lever");
+  assert.equal(jobs[1].provider, "greenhouse");
+
+  const filtered = filterOpenings(jobs, "audio", "", { provider: "lever", employer: "Spotify" });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].title, "ML Intern");
+});
+
+test("STARTER_JOB_BOARDS covers Greenhouse, Workday, and Lever and search supports ATS filter", () => {
+  const providers = new Set(STARTER_JOB_BOARDS.map((b) => b.provider));
+  assert.deepEqual([...providers].sort(), ["greenhouse", "lever", "workday"]);
+
+  const workdayPayload = jobSearchPayload("ML Engineer", "europe", "workday");
+  assert.deepEqual(workdayPayload.url_domain_or, ["myworkdayjobs.com"]);
+
+  const leverPayload = jobSearchPayload("ML Engineer", "europe", "lever");
+  assert.deepEqual(leverPayload.url_domain_or, ["lever.co"]);
+
+  const parsed = searchResults({
+    data: [
+      {
+        id: 7,
+        job_title: "Research Intern",
+        company: "Acme",
+        location: "Berlin",
+        url: "https://jobs.lever.co/acme/7",
+        final_url: "https://jobs.lever.co/acme/7",
+      },
+    ],
+  });
+  assert.equal(parsed[0].provider, "lever");
+});
+
+test("loadBoardOpenings supports Workday total-latching pagination, Lever skip/limit, and Greenhouse slicing", async () => {
+  const mkWorkdayItems = (start, count) =>
+    Array.from({ length: count }, (_, idx) => ({
+      title: `Role ${start + idx}`,
+      externalPath: `/job/City/Role_${start + idx}`,
+      locationsText: "Remote",
+      postedOn: "Posted Today",
+      bulletFields: [`JR${start + idx}`],
+    }));
+
+  const wdMock = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.offset === 0) {
+      return new Response(
+        JSON.stringify({ total: 45, jobPostings: mkWorkdayItems(0, 20) }),
+        { status: 200 }
+      );
+    }
+    if (body.offset === 20) {
+      // Workday returns total: 0 on offset > 0
+      return new Response(
+        JSON.stringify({ total: 0, jobPostings: mkWorkdayItems(20, 20) }),
+        { status: 200 }
+      );
+    }
+    return new Response(
+      JSON.stringify({ total: 0, jobPostings: mkWorkdayItems(40, 5) }),
+      { status: 200 }
+    );
+  };
+
+  const p1 = await loadBoardOpenings(
+    "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    new AbortController().signal,
+    { offset: 0, limit: 20 },
+    wdMock
+  );
+  assert.equal(p1.totalAvailable, 45);
+  assert.equal(p1.hasMore, true);
+  assert.equal(p1.nextOffset, 20);
+  assert.equal(p1.jobs.length, 20);
+
+  const p2 = await loadBoardOpenings(
+    "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    new AbortController().signal,
+    { offset: p1.nextOffset, limit: 20, knownTotal: p1.totalAvailable },
+    wdMock
+  );
+  assert.equal(p2.totalAvailable, 45);
+  assert.equal(p2.hasMore, true);
+  assert.equal(p2.nextOffset, 40);
+
+  const p3 = await loadBoardOpenings(
+    "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    new AbortController().signal,
+    { offset: p2.nextOffset, limit: 20, knownTotal: p2.totalAvailable },
+    wdMock
+  );
+  assert.equal(p3.hasMore, false);
+  assert.equal(p3.nextOffset, 45);
+  assert.equal(p3.jobs.length, 5);
+
+  // Lever skip & limit
+  const lvResult = await loadBoardOpenings(
+    "https://jobs.lever.co/spotify",
+    new AbortController().signal,
+    { offset: 20, limit: 20 },
+    async (url) => {
+      assert.equal(String(url), "https://api.lever.co/v0/postings/spotify?mode=json&limit=20&skip=20");
+      return new Response(
+        JSON.stringify(
+          Array.from({ length: 20 }, (_, i) => ({
+            id: `lv-${20 + i}`,
+            text: `Role ${20 + i}`,
+            hostedUrl: `https://jobs.lever.co/spotify/lv-${20 + i}`,
+          }))
+        ),
+        { status: 200 }
+      );
+    }
+  );
+  assert.equal(lvResult.hasMore, true);
+  assert.equal(lvResult.nextOffset, 40);
+
+  // Greenhouse slicing + server search
+  const ghResult = await loadBoardOpenings(
+    "https://boards.greenhouse.io/stripe",
+    new AbortController().signal,
+    { offset: 1, limit: 1, searchText: "backend" },
+    async () =>
+      new Response(
+        JSON.stringify({
+          jobs: [
+            { id: 1, title: "Frontend Eng", absolute_url: "https://boards.greenhouse.io/stripe/jobs/1" },
+            { id: 2, title: "Backend Eng 1", absolute_url: "https://boards.greenhouse.io/stripe/jobs/2" },
+            { id: 3, title: "Backend Eng 2", absolute_url: "https://boards.greenhouse.io/stripe/jobs/3" },
+          ],
+        }),
+        { status: 200 }
+      )
+  );
+  assert.equal(ghResult.totalAvailable, 2);
+  assert.equal(ghResult.jobs.length, 1);
+  assert.equal(ghResult.jobs[0].id, 3);
+  assert.equal(ghResult.hasMore, false);
+});

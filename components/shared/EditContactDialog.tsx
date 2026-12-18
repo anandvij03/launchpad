@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Dialog } from "@/components/ui/dialog";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { useFeedback } from "@/components/ui/feedback";
 
 interface EditContactDialogProps {
   contact: any;
@@ -16,6 +17,26 @@ interface EditContactDialogProps {
 }
 
 export function EditContactDialog({ contact, open, onOpenChange }: EditContactDialogProps) {
+  return (
+    <Dialog
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="Edit Contact"
+      className="max-w-md"
+    >
+      {open ? (
+        <EditContactForm
+          key={contact._id}
+          contact={contact}
+          onClose={() => onOpenChange(false)}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+function EditContactForm({ contact, onClose }: { contact: any; onClose: () => void }) {
+  const { toast, confirm } = useFeedback();
   const updateContact = useWorkspaceMutation(api.persons.update);
   const removeContact = useWorkspaceMutation(api.persons.remove);
   const orgs = useWorkspaceQuery(api.organizations.list);
@@ -37,29 +58,11 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
   const [isSubmitting, setIsSubmitting] = useState(false);
   const createOrg = useWorkspaceMutation(api.organizations.create);
 
-  useEffect(() => {
-    if (open) {
-      setFormData({
-        name: contact.name || "",
-        role: contact.role || "other",
-        orgId: contact.organization_id || "",
-        orgName: "",
-        email: contact.email || "",
-        linkedin_url: contact.linkedin_url || "",
-        profile_url: contact.profile_url || "",
-        relationship_type: contact.relationship_type || "cold",
-        notes: contact.notes || "",
-        research_areas: contact.research_areas ? contact.research_areas.join(", ") : "",
-      });
-      setIsCreatingOrg(false);
-    }
-  }, [open, contact]);
-
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
       if (!formData.name) {
-        alert("Name is required");
+        toast.error("Name is required");
         setIsSubmitting(false);
         return;
       }
@@ -91,21 +94,15 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
         research_areas: researchAreas,
       });
 
-      onOpenChange(false);
+      onClose();
     } catch (e: any) {
-      alert("Failed to update contact: " + e.message);
+      toast.error("Failed to update contact: " + e.message);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Dialog 
-      open={open} 
-      onClose={() => onOpenChange(false)}
-      title="Edit Contact"
-      className="max-w-md"
-    >
       <div className="space-y-4 pt-2">
         
         <div>
@@ -236,22 +233,27 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
             variant="destructive"
             size="sm"
             onClick={async () => {
-              if (
-                confirm(
-                  `Are you sure you want to delete "${formData.name}"? This will permanently delete this contact and remove any LOR or advisor assignments.`
-                )
-              ) {
+              const ok = await confirm({
+                title: `Delete "${formData.name}"?`,
+                description:
+                  "This will permanently delete this contact and remove any LOR or advisor assignments.",
+                confirmLabel: "Delete Contact",
+                destructive: true,
+              });
+              if (ok) {
                 setIsSubmitting(true);
                 try {
                   await removeContact({ id: contact._id });
-                  onOpenChange(false);
+                  onClose();
                 } catch (err: any) {
                   if (err?.message?.includes("Could not find public function")) {
                     await updateContact({ id: contact._id, role: "professor_pi" });
-                    alert(`"${formData.name}" has been unassigned from recommender slots. To permanently delete contacts, run \`npx convex dev\` in your terminal.`);
-                    onOpenChange(false);
+                    toast.info(
+                      `"${formData.name}" was unassigned from recommender slots. Deploy the latest Convex functions to permanently delete contacts.`
+                    );
+                    onClose();
                   } else {
-                    alert("Failed to delete contact: " + err.message);
+                    toast.error("Failed to delete contact: " + err.message);
                   }
                 } finally {
                   setIsSubmitting(false);
@@ -263,13 +265,12 @@ export function EditContactDialog({ contact, open, onOpenChange }: EditContactDi
             Delete Contact
           </Button>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
             <Button onClick={handleSubmit} disabled={isSubmitting}>
               {isSubmitting ? "Saving..." : "Save Changes"}
             </Button>
           </div>
         </div>
       </div>
-    </Dialog>
   );
 }

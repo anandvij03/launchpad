@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useConvex, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
@@ -29,6 +30,7 @@ interface ImportPreviewSummary {
 }
 
 export function DataPrivacySection() {
+  const router = useRouter();
   const convex = useConvex();
   const { activeWorkspace, activeWorkspaceId, isOwner } = useWorkspace();
   const deleteOwnedWorkspace = useMutation(api.workspaces.deleteOwnedWorkspace);
@@ -250,7 +252,7 @@ export function DataPrivacySection() {
         // ignore storage errors
       }
 
-      window.location.assign("/sign-in?deleted=1");
+      router.push("/sign-in?deleted=1");
     } catch (err: any) {
       setDeleteError(err?.message || "Failed to delete workspace and account.");
       setIsDeleting(false);

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { useFeedback } from "@/components/ui/feedback";
 
 export function AddContactDialog({ 
   children, 
@@ -16,6 +17,7 @@ export function AddContactDialog({
   children: React.ReactNode, 
   defaultRole?: "recruiter" | "professor_pi" | "alumnus" | "hr_contact" | "recommender" | "other" 
 }) {
+  const { toast } = useFeedback();
   const [open, setOpen] = useState(false);
   
   const orgs = useWorkspaceQuery(api.organizations.list);
@@ -44,7 +46,7 @@ export function AddContactDialog({
     setIsSubmitting(true);
     try {
       if (!formData.name) {
-        alert("Name is required");
+        toast.error("Name is required");
         setIsSubmitting(false);
         return;
       }
@@ -52,7 +54,7 @@ export function AddContactDialog({
       let finalOrgId = formData.orgId;
       if (isCreatingOrg || !finalOrgId) {
         if (!formData.orgName) {
-          alert("Organization name is required");
+          toast.error("Organization name is required");
           setIsSubmitting(false);
           return;
         }
@@ -90,7 +92,7 @@ export function AddContactDialog({
         linked_program_id: "",
       });
     } catch (e: any) {
-      alert("Failed to create contact: " + e.message);
+      toast.error("Failed to create contact: " + e.message);
     } finally {
       setIsSubmitting(false);
     }

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { useNow } from "@/lib/hooks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -42,18 +43,15 @@ export function WorkspaceAccessSection() {
   const revokeMember = useMutation(api.workspaces.revokeWhitelistMember);
   const removeMember = useMutation(api.workspaces.removeWhitelistMember);
 
-  const [wsName, setWsName] = useState("");
+  const now = useNow();
+  const [wsNameDraft, setWsNameDraft] = useState<string | null>(null);
+  const wsName = wsNameDraft ?? activeWorkspace?.name ?? "";
+  const setWsName = (value: string) => setWsNameDraft(value);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"viewer" | "editor">("viewer");
   const [isSavingName, setIsSavingName] = useState(false);
   const [isInviting, setIsInviting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  useEffect(() => {
-    if (activeWorkspace?.name) {
-      setWsName(activeWorkspace.name);
-    }
-  }, [activeWorkspace?.name]);
 
   const handleRename = async () => {
     if (!activeWorkspaceId || !wsName.trim()) return;
@@ -264,14 +262,14 @@ export function WorkspaceAccessSection() {
               </Button>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Anyone who signs up with an email not listed here gets their own separate workspace and cannot access yours.
+              New invitations expire after seven days. The recipient must sign in with the verified email address. Submit the address again to renew a pending invitation.
             </p>
           </form>
 
           {/* Existing Whitelist Entries */}
           <div className="space-y-2 pt-2">
             <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Whitelisted Accounts ({members.filter((m) => m.status === "active").length} active)
+              Whitelisted Accounts ({members.filter((m) => m.status === "active" && m.user_id).length} active)
             </div>
             {members.length === 0 ? (
               <div className="text-xs text-muted-foreground italic py-3 px-3 rounded-lg bg-secondary/20 border border-border/40">
@@ -297,7 +295,7 @@ export function WorkspaceAccessSection() {
                           </span>
                         ) : (
                           <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                            Pending Sign-In
+                            {(m.invite_expires_at ?? 0) > now ? "Pending sign-in" : "Renew invitation"}
                           </span>
                         )}
                       </div>

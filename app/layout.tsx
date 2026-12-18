@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ConvexClientProvider } from "@/components/providers/ConvexClientProvider";
+import { FeedbackProvider } from "@/components/ui/feedback";
 
 export const metadata: Metadata = {
   title: "Launchpad — Grad School & Career CRM",
@@ -30,7 +31,9 @@ export default function RootLayout({
       </head>
       <body>
         <ConvexClientProvider>
-          {children}
+          <FeedbackProvider>
+            {children}
+          </FeedbackProvider>
         </ConvexClientProvider>
       </body>
     </html>

@@ -19,6 +19,8 @@ import {
   Search
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/lib/hooks";
+import { useFeedback } from "@/components/ui/feedback";
 
 type ExportFormat = "markdown" | "csv" | "json";
 
@@ -36,6 +38,8 @@ function formatReqFlag(val: unknown) {
 }
 
 export function SalientExportTool() {
+  const { toast } = useFeedback();
+  const now = useNow();
   const exportData = useWorkspaceQuery(api.programs.getSalientExportData);
 
   const [format, setFormat] = useState<ExportFormat>("markdown");
@@ -143,7 +147,7 @@ export function SalientExportTool() {
         dateParts.push(`**Priority / Scholarship:** ${formatDate(p.scholarship_deadline)}`);
       }
       if (p.application_opening_date) {
-        const isOpened = Date.now() >= p.application_opening_date;
+        const isOpened = now >= p.application_opening_date;
         dateParts.push(`**Opens:** ${formatDate(p.application_opening_date)}${isOpened ? " *(Open Now)*" : ""}`);
       }
       lines.push(`- ${dateParts.join(" · ")}`);
@@ -272,7 +276,7 @@ export function SalientExportTool() {
     });
 
     return lines.join("\n");
-  }, [filteredData, includeAddenda, includeFees, includeTestScores]);
+  }, [filteredData, includeAddenda, includeFees, includeTestScores, now]);
 
   // Generate CSV
   const csvContent = useMemo(() => {
@@ -502,8 +506,8 @@ export function SalientExportTool() {
       await navigator.clipboard.writeText(activeExportText);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } catch (err) {
-      alert("Failed to copy text to clipboard.");
+    } catch {
+      toast.error("Failed to copy text to clipboard.");
     }
   };
 

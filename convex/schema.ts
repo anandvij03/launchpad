@@ -155,7 +155,9 @@ export default defineSchema({
     fit_rationale: v.optional(v.string()),
     profile_url: v.optional(v.string()),
     is_starred: v.optional(v.boolean()),
-    portal_token: v.optional(v.string()),
+    portal_token: v.optional(v.string()), // Legacy field. Never accepted for access.
+    portal_digest: v.optional(v.string()),
+    portal_expires_at: v.optional(v.number()),
     portal_token_created_at: v.optional(v.number()),
     portal_enabled: v.optional(v.boolean()),
     recommender_packet_notes: v.optional(v.string()),
@@ -163,7 +165,7 @@ export default defineSchema({
     .index("by_role", ["role"])
     .index("by_organization", ["organization_id"])
     .index("by_follow_up_at", ["follow_up_at"])
-    .index("by_portal_token", ["portal_token"])
+    .index("by_portal_digest", ["portal_digest"])
     .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
@@ -483,6 +485,42 @@ export default defineSchema({
     .index("by_workspace_target", ["workspace_id", "target_type", "target_id"])
     .index("by_storage_id", ["storage_id"]),
 
+  // Server-issued single-use upload tickets bound to caller workspace and identity
+  upload_tickets: defineTable({
+    token_hash: v.string(),
+    workspace_id: v.id("workspaces"),
+    uploaded_by: v.string(),
+    expires_at: v.number(),
+    consumed_at: v.optional(v.number()),
+    storage_id: v.optional(v.id("_storage")),
+  })
+    .index("by_token_hash", ["token_hash"])
+    .index("by_workspace", ["workspace_id"]),
+
+  // Server-recorded ownership ledger for uploaded storage blobs
+  storage_uploads: defineTable({
+    storage_id: v.id("_storage"),
+    workspace_id: v.id("workspaces"),
+    uploaded_by: v.string(),
+    created_at: v.number(),
+    attached_at: v.optional(v.number()),
+  })
+    .index("by_storage_id", ["storage_id"])
+    .index("by_workspace", ["workspace_id"]),
+
+  // Explicit per-recommender, per-document-version sharing grants for recommender portal access
+  recommender_document_shares: defineTable({
+    workspace_id: v.id("workspaces"),
+    recommender_id: v.id("persons"),
+    document_id: v.id("documents"),
+    shared_by: v.string(),
+    shared_at: v.number(),
+  })
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_recommender", ["workspace_id", "recommender_id"])
+    .index("by_recommender_document", ["recommender_id", "document_id"])
+    .index("by_document", ["document_id"]),
+
   // -------------------------------------------------------------------------
   // DeadlineEvent — shared (doc 01, doc 06)
   // One record per important deadline; drives urgency scoring + calendar sync.
@@ -685,6 +723,7 @@ export default defineSchema({
     status: v.union(v.literal("active"), v.literal("revoked")),
     invited_by: v.string(),
     invited_at: v.number(),
+    invite_expires_at: v.optional(v.number()),
     updated_at: v.number(),
   })
     .index("by_workspace", ["workspace_id"])

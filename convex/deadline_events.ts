@@ -26,7 +26,9 @@ export const recomputeUrgencyScores = internalMutation({
       else if (daysLeft < 7) score = 80;
       else if (daysLeft < 14) score = 50;
       else score = 20;
-      await ctx.db.patch(event._id, { urgency_score: score });
+      if (event.urgency_score !== score) {
+        await ctx.db.patch(event._id, { urgency_score: score });
+      }
     }
   },
 });

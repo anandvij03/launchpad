@@ -14,9 +14,11 @@ import type * as aiClient from "../aiClient.js";
 import type * as aiSettings from "../aiSettings.js";
 import type * as applications from "../applications.js";
 import type * as authHelpers from "../authHelpers.js";
+import type * as contactFields from "../contactFields.js";
 import type * as crons from "../crons.js";
 import type * as data_import from "../data_import.js";
 import type * as deadline_events from "../deadline_events.js";
+import type * as documentHelpers from "../documentHelpers.js";
 import type * as documents from "../documents.js";
 import type * as gradApplications from "../gradApplications.js";
 import type * as http from "../http.js";
@@ -33,6 +35,7 @@ import type * as seed from "../seed.js";
 import type * as sopDrafts from "../sopDrafts.js";
 import type * as systemMap from "../systemMap.js";
 import type * as testPreps from "../testPreps.js";
+import type * as tokenHelpers from "../tokenHelpers.js";
 import type * as workspaces from "../workspaces.js";
 
 import type {
@@ -48,9 +51,11 @@ declare const fullApi: ApiFromModules<{
   aiSettings: typeof aiSettings;
   applications: typeof applications;
   authHelpers: typeof authHelpers;
+  contactFields: typeof contactFields;
   crons: typeof crons;
   data_import: typeof data_import;
   deadline_events: typeof deadline_events;
+  documentHelpers: typeof documentHelpers;
   documents: typeof documents;
   gradApplications: typeof gradApplications;
   http: typeof http;
@@ -67,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   sopDrafts: typeof sopDrafts;
   systemMap: typeof systemMap;
   testPreps: typeof testPreps;
+  tokenHelpers: typeof tokenHelpers;
   workspaces: typeof workspaces;
 }>;
 
