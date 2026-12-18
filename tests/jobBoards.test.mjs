@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  ALL_BOARD_PROVIDERS,
+  ALL_DIRECTORY_BOARDS,
+  CURATED_BOARD_PACKS,
   filterOpenings,
   loadBoardOpenings,
   loadMultipleBoards,
@@ -209,29 +212,39 @@ test("loadMultipleBoards tolerates failing boards, deduplicates, and sorts newes
   assert.equal(filtered[0].title, "ML Intern");
 });
 
-test("STARTER_JOB_BOARDS covers Greenhouse, Workday, and Lever and search supports ATS filter", () => {
+test("STARTER_JOB_BOARDS & curated packs expand multi-company coverage and search supports all ATS filters", () => {
   const providers = new Set(STARTER_JOB_BOARDS.map((b) => b.provider));
-  assert.deepEqual([...providers].sort(), ["greenhouse", "lever", "workday"]);
+  assert.deepEqual(
+    [...providers].sort(),
+    ["ashby", "greenhouse", "lever", "smartrecruiters", "workday"]
+  );
+  assert.ok(STARTER_JOB_BOARDS.length >= 20);
+  assert.ok(ALL_DIRECTORY_BOARDS.length >= 30);
+  assert.ok(CURATED_BOARD_PACKS.length >= 4);
+  assert.equal(ALL_BOARD_PROVIDERS.length, 6);
 
   const workdayPayload = jobSearchPayload("ML Engineer", "europe", "workday");
   assert.deepEqual(workdayPayload.url_domain_or, ["myworkdayjobs.com"]);
 
-  const leverPayload = jobSearchPayload("ML Engineer", "europe", "lever");
-  assert.deepEqual(leverPayload.url_domain_or, ["lever.co"]);
+  const ashbyPayload = jobSearchPayload("ML Engineer", "europe", "ashby");
+  assert.deepEqual(ashbyPayload.url_domain_or, ["ashbyhq.com"]);
+
+  const srPayload = jobSearchPayload("ML Engineer", "europe", "smartrecruiters");
+  assert.deepEqual(srPayload.url_domain_or, ["smartrecruiters.com"]);
 
   const parsed = searchResults({
     data: [
       {
         id: 7,
         job_title: "Research Intern",
-        company: "Acme",
-        location: "Berlin",
-        url: "https://jobs.lever.co/acme/7",
-        final_url: "https://jobs.lever.co/acme/7",
+        company: "OpenAI",
+        location: "San Francisco",
+        url: "https://jobs.ashbyhq.com/openai/7",
+        final_url: "https://jobs.ashbyhq.com/openai/7",
       },
     ],
   });
-  assert.equal(parsed[0].provider, "lever");
+  assert.equal(parsed[0].provider, "ashby");
 });
 
 test("loadBoardOpenings supports Workday total-latching pagination, Lever skip/limit, and Greenhouse slicing", async () => {
@@ -339,4 +352,122 @@ test("loadBoardOpenings supports Workday total-latching pagination, Lever skip/l
   assert.equal(ghResult.jobs.length, 1);
   assert.equal(ghResult.jobs[0].id, 3);
   assert.equal(ghResult.hasMore, false);
+});
+
+test("parseBoardUrl and loadBoardOpenings support Ashby, SmartRecruiters pagination, and Workable", async () => {
+  const abTarget = parseBoardUrl("https://jobs.ashbyhq.com/openai");
+  assert.equal(abTarget.provider, "ashby");
+  assert.equal(
+    abTarget.apiEndpoint,
+    "https://api.ashbyhq.com/posting-api/job-board/openai?includeCompensation=true"
+  );
+
+  const srTarget = parseBoardUrl("https://careers.smartrecruiters.com/BoschGroup/engineering");
+  assert.equal(srTarget.provider, "smartrecruiters");
+  assert.equal(srTarget.canonicalUrl, "https://jobs.smartrecruiters.com/BoschGroup");
+
+  const wkTarget = parseBoardUrl("https://apply.workable.com/acme-labs/");
+  assert.equal(wkTarget.provider, "workable");
+  assert.equal(wkTarget.apiEndpoint, "https://apply.workable.com/api/v1/widget/accounts/acme-labs");
+
+  // Ashby mock (skips unlisted, slices offset/limit)
+  const abRes = await loadBoardOpenings(
+    "https://jobs.ashbyhq.com/openai",
+    new AbortController().signal,
+    { label: "OpenAI", offset: 0, limit: 1 },
+    async () =>
+      new Response(
+        JSON.stringify({
+          jobs: [
+            {
+              id: "hidden",
+              title: "Hidden Role",
+              isListed: false,
+              jobUrl: "https://jobs.ashbyhq.com/openai/hidden",
+            },
+            {
+              id: "a1",
+              title: "Research Engineer",
+              location: "San Francisco, CA",
+              department: "Research",
+              publishedAt: "2026-04-02T12:00:00Z",
+              jobUrl: "https://jobs.ashbyhq.com/openai/a1",
+            },
+            {
+              id: "a2",
+              title: "Systems Engineer",
+              isRemote: true,
+              jobUrl: "https://jobs.ashbyhq.com/openai/a2",
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+  );
+  assert.equal(abRes.totalAvailable, 2);
+  assert.equal(abRes.hasMore, true);
+  assert.equal(abRes.jobs.length, 1);
+  assert.equal(abRes.jobs[0].title, "Research Engineer");
+  assert.equal(abRes.jobs[0].provider, "ashby");
+
+  // SmartRecruiters mock with native offset/limit/q
+  const srRes = await loadBoardOpenings(
+    "https://jobs.smartrecruiters.com/Visa",
+    new AbortController().signal,
+    { offset: 20, limit: 20, searchText: "platform" },
+    async (url) => {
+      assert.equal(
+        String(url),
+        "https://api.smartrecruiters.com/v1/companies/Visa/postings?limit=20&offset=20&q=platform"
+      );
+      return new Response(
+        JSON.stringify({
+          totalFound: 64,
+          content: [
+            {
+              id: "9001",
+              name: "Platform Security Engineer",
+              releasedDate: "2026-04-01T09:00:00Z",
+              company: { identifier: "Visa", name: "Visa" },
+              department: { label: "Security" },
+              location: { city: "Austin", region: "TX", country: "us", remote: true },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+  );
+  assert.equal(srRes.totalAvailable, 64);
+  assert.equal(srRes.hasMore, true);
+  assert.equal(srRes.nextOffset, 21);
+  assert.equal(srRes.jobs[0].url, "https://jobs.smartrecruiters.com/Visa/9001");
+  assert.equal(srRes.jobs[0].location, "Austin, TX, US (Remote)");
+
+  // Workable mock
+  const wkRes = await loadBoardOpenings(
+    "https://apply.workable.com/acme-labs",
+    new AbortController().signal,
+    { limit: 10 },
+    async () =>
+      new Response(
+        JSON.stringify({
+          name: "Acme Labs",
+          jobs: [
+            {
+              title: "Robotics Engineer",
+              shortcode: "R123",
+              department: "Hardware",
+              published_on: "2026-03-20",
+              city: "Munich",
+              country: "Germany",
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+  );
+  assert.equal(wkRes.hasMore, false);
+  assert.equal(wkRes.jobs[0].employer, "Acme Labs");
+  assert.equal(wkRes.jobs[0].url, "https://apply.workable.com/acme-labs/j/R123");
 });

@@ -1,13 +1,14 @@
 import { withAuth } from "@workos-inc/authkit-nextjs";
 import {
+  ALL_BOARD_PROVIDERS,
   loadMultipleBoards,
   parseBoardUrl,
   STARTER_JOB_BOARDS,
   type BoardProvider,
 } from "@/lib/jobBoards";
 
-const MAX_BOARDS_PER_REQUEST = 25;
-const VALID_PROVIDERS = new Set<BoardProvider>(["greenhouse", "workday", "lever"]);
+const MAX_BOARDS_PER_REQUEST = 40;
+const VALID_PROVIDERS = new Set<BoardProvider>(ALL_BOARD_PROVIDERS);
 
 export async function POST(request: Request) {
   const { user } = await withAuth();

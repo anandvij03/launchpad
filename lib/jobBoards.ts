@@ -1,4 +1,19 @@
-export type BoardProvider = "greenhouse" | "workday" | "lever";
+export type BoardProvider =
+  | "greenhouse"
+  | "workday"
+  | "lever"
+  | "ashby"
+  | "smartrecruiters"
+  | "workable";
+
+export const ALL_BOARD_PROVIDERS: BoardProvider[] = [
+  "greenhouse",
+  "workday",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+  "workable",
+];
 
 export type Opening = {
   id: number | string;
@@ -17,6 +32,13 @@ export interface JobBoardConfig {
   provider: BoardProvider;
   label: string;
   url: string;
+}
+
+export interface BoardDirectoryPack {
+  id: string;
+  name: string;
+  description: string;
+  boards: JobBoardConfig[];
 }
 
 export interface BoardStatus {
@@ -53,6 +75,7 @@ export interface ParsedBoardTarget {
   canonicalUrl: string;
   apiEndpoint: string;
   defaultLabel: string;
+  slug?: string;
   workdayTenant?: string;
   workdaySite?: string;
 }
@@ -72,6 +95,18 @@ export const BOARD_PROVIDER_META: Record<
   lever: {
     label: "Lever",
     exampleUrl: "https://jobs.lever.co/spotify",
+  },
+  ashby: {
+    label: "Ashby",
+    exampleUrl: "https://jobs.ashbyhq.com/openai",
+  },
+  smartrecruiters: {
+    label: "SmartRecruiters",
+    exampleUrl: "https://jobs.smartrecruiters.com/Visa",
+  },
+  workable: {
+    label: "Workable",
+    exampleUrl: "https://apply.workable.com/acme",
   },
 };
 
@@ -96,16 +131,59 @@ export const STARTER_JOB_BOARDS: JobBoardConfig[] = [
     url: "https://job-boards.greenhouse.io/anthropic",
   },
   {
+    id: "gh:cloudflare",
+    provider: "greenhouse",
+    label: "Cloudflare",
+    url: "https://boards.greenhouse.io/cloudflare",
+  },
+  {
     id: "gh:figma",
     provider: "greenhouse",
     label: "Figma",
     url: "https://job-boards.greenhouse.io/figma",
   },
   {
+    id: "gh:scaleai",
+    provider: "greenhouse",
+    label: "Scale AI",
+    url: "https://boards.greenhouse.io/scaleai",
+  },
+  {
     id: "gh:isaraerospace",
     provider: "greenhouse",
     label: "Isar Aerospace",
     url: "https://job-boards.eu.greenhouse.io/isaraerospace",
+  },
+  // Ashby
+  {
+    id: "ab:openai",
+    provider: "ashby",
+    label: "OpenAI",
+    url: "https://jobs.ashbyhq.com/openai",
+  },
+  {
+    id: "ab:notion",
+    provider: "ashby",
+    label: "Notion",
+    url: "https://jobs.ashbyhq.com/notion",
+  },
+  {
+    id: "ab:vercel",
+    provider: "ashby",
+    label: "Vercel",
+    url: "https://jobs.ashbyhq.com/vercel",
+  },
+  {
+    id: "ab:linear",
+    provider: "ashby",
+    label: "Linear",
+    url: "https://jobs.ashbyhq.com/linear",
+  },
+  {
+    id: "ab:huggingface",
+    provider: "ashby",
+    label: "Hugging Face",
+    url: "https://jobs.ashbyhq.com/huggingface",
   },
   // Workday
   {
@@ -132,12 +210,6 @@ export const STARTER_JOB_BOARDS: JobBoardConfig[] = [
     label: "Adobe",
     url: "https://adobe.wd5.myworkdayjobs.com/external_experienced",
   },
-  {
-    id: "wd:workday:Workday_Jobs",
-    provider: "workday",
-    label: "Workday",
-    url: "https://workday.wd5.myworkdayjobs.com/Workday_Jobs",
-  },
   // Lever
   {
     id: "lv:palantir",
@@ -151,7 +223,90 @@ export const STARTER_JOB_BOARDS: JobBoardConfig[] = [
     label: "Spotify",
     url: "https://jobs.lever.co/spotify",
   },
+  // SmartRecruiters
+  {
+    id: "sr:Visa",
+    provider: "smartrecruiters",
+    label: "Visa",
+    url: "https://jobs.smartrecruiters.com/Visa",
+  },
+  {
+    id: "sr:BoschGroup",
+    provider: "smartrecruiters",
+    label: "Bosch Group",
+    url: "https://jobs.smartrecruiters.com/BoschGroup",
+  },
 ];
+
+export const CURATED_BOARD_PACKS: BoardDirectoryPack[] = [
+  {
+    id: "ai-labs",
+    name: "AI & Foundation Labs",
+    description: "OpenAI, Anthropic, Hugging Face, Scale AI, Databricks, NVIDIA",
+    boards: [
+      { id: "ab:openai", provider: "ashby", label: "OpenAI", url: "https://jobs.ashbyhq.com/openai" },
+      { id: "gh:anthropic", provider: "greenhouse", label: "Anthropic", url: "https://job-boards.greenhouse.io/anthropic" },
+      { id: "ab:huggingface", provider: "ashby", label: "Hugging Face", url: "https://jobs.ashbyhq.com/huggingface" },
+      { id: "gh:scaleai", provider: "greenhouse", label: "Scale AI", url: "https://boards.greenhouse.io/scaleai" },
+      { id: "gh:databricks", provider: "greenhouse", label: "Databricks", url: "https://boards.greenhouse.io/databricks" },
+      { id: "wd:nvidia:NVIDIAExternalCareerSite", provider: "workday", label: "NVIDIA", url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite" },
+    ],
+  },
+  {
+    id: "cloud-devtools",
+    name: "Cloud, Infra & DevTools",
+    description: "Vercel, Supabase, Linear, Retool, Cloudflare, Fivetran, Mattermost",
+    boards: [
+      { id: "ab:vercel", provider: "ashby", label: "Vercel", url: "https://jobs.ashbyhq.com/vercel" },
+      { id: "ab:supabase", provider: "ashby", label: "Supabase", url: "https://jobs.ashbyhq.com/supabase" },
+      { id: "ab:linear", provider: "ashby", label: "Linear", url: "https://jobs.ashbyhq.com/linear" },
+      { id: "ab:retool", provider: "ashby", label: "Retool", url: "https://jobs.ashbyhq.com/retool" },
+      { id: "gh:cloudflare", provider: "greenhouse", label: "Cloudflare", url: "https://boards.greenhouse.io/cloudflare" },
+      { id: "lv:fivetran", provider: "lever", label: "Fivetran", url: "https://jobs.lever.co/fivetran" },
+      { id: "lv:mattermost", provider: "lever", label: "Mattermost", url: "https://jobs.lever.co/mattermost" },
+    ],
+  },
+  {
+    id: "enterprise-brands",
+    name: "Enterprise & Global Tech",
+    description: "Salesforce, Intel, Adobe, Workday, LinkedIn, Bosch Group, Adidas",
+    boards: [
+      { id: "wd:salesforce:External_Career_Site", provider: "workday", label: "Salesforce", url: "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site" },
+      { id: "wd:intel:External", provider: "workday", label: "Intel", url: "https://intel.wd1.myworkdayjobs.com/External" },
+      { id: "wd:adobe:external_experienced", provider: "workday", label: "Adobe", url: "https://adobe.wd5.myworkdayjobs.com/external_experienced" },
+      { id: "wd:workday:Workday_Jobs", provider: "workday", label: "Workday", url: "https://workday.wd5.myworkdayjobs.com/Workday_Jobs" },
+      { id: "sr:LinkedIn", provider: "smartrecruiters", label: "LinkedIn", url: "https://jobs.smartrecruiters.com/LinkedIn" },
+      { id: "sr:BoschGroup", provider: "smartrecruiters", label: "Bosch Group", url: "https://jobs.smartrecruiters.com/BoschGroup" },
+      { id: "sr:adidas", provider: "smartrecruiters", label: "Adidas", url: "https://jobs.smartrecruiters.com/adidas" },
+    ],
+  },
+  {
+    id: "fintech-product",
+    name: "Fintech, Product & Media",
+    description: "Stripe, Ramp, Coinbase, Visa, Notion, Figma, Spotify, Reddit, Discord, Palantir, Isar Aerospace",
+    boards: [
+      { id: "gh:stripe", provider: "greenhouse", label: "Stripe", url: "https://boards.greenhouse.io/stripe" },
+      { id: "ab:ramp", provider: "ashby", label: "Ramp", url: "https://jobs.ashbyhq.com/ramp" },
+      { id: "gh:coinbase", provider: "greenhouse", label: "Coinbase", url: "https://boards.greenhouse.io/coinbase" },
+      { id: "sr:Visa", provider: "smartrecruiters", label: "Visa", url: "https://jobs.smartrecruiters.com/Visa" },
+      { id: "ab:notion", provider: "ashby", label: "Notion", url: "https://jobs.ashbyhq.com/notion" },
+      { id: "gh:figma", provider: "greenhouse", label: "Figma", url: "https://job-boards.greenhouse.io/figma" },
+      { id: "lv:spotify", provider: "lever", label: "Spotify", url: "https://jobs.lever.co/spotify" },
+      { id: "gh:reddit", provider: "greenhouse", label: "Reddit", url: "https://boards.greenhouse.io/reddit" },
+      { id: "gh:discord", provider: "greenhouse", label: "Discord", url: "https://boards.greenhouse.io/discord" },
+      { id: "lv:palantir", provider: "lever", label: "Palantir", url: "https://jobs.lever.co/palantir" },
+      { id: "gh:isaraerospace", provider: "greenhouse", label: "Isar Aerospace", url: "https://job-boards.eu.greenhouse.io/isaraerospace" },
+    ],
+  },
+];
+
+export const ALL_DIRECTORY_BOARDS: JobBoardConfig[] = (() => {
+  const seen = new Map<string, JobBoardConfig>();
+  for (const board of [...STARTER_JOB_BOARDS, ...CURATED_BOARD_PACKS.flatMap((p) => p.boards)]) {
+    if (!seen.has(board.url)) seen.set(board.url, board);
+  }
+  return [...seen.values()];
+})();
 
 function humanizeSlug(slug: string): string {
   return slug
@@ -163,12 +318,14 @@ function humanizeSlug(slug: string): string {
 export function parseBoardUrl(input: string): ParsedBoardTarget {
   const value = input.trim();
   if (!value) {
-    throw new Error("Enter a Greenhouse, Workday, or Lever careers URL.");
+    throw new Error(
+      "Enter a Greenhouse, Workday, Lever, Ashby, SmartRecruiters, or Workable careers URL."
+    );
   }
 
   const parsed = URL.parse(value.includes("://") ? value : `https://${value}`);
   if (!parsed || parsed.protocol !== "https:") {
-    throw new Error("Enter an HTTPS board URL for Greenhouse, Workday, or Lever.");
+    throw new Error("Enter an HTTPS board URL for a supported career board.");
   }
 
   const host = parsed.hostname.toLowerCase();
@@ -234,8 +391,60 @@ export function parseBoardUrl(input: string): ParsedBoardTarget {
     };
   }
 
+  // 4. Ashby (jobs.ashbyhq.com/<slug>)
+  if (host === "jobs.ashbyhq.com") {
+    const match = /^\/([\w.-]+)(?:\/[\w.-]+)*\/?$/.exec(parsed.pathname);
+    if (!match) {
+      throw new Error("Enter a valid Ashby board URL, such as https://jobs.ashbyhq.com/openai.");
+    }
+    const slug = match[1];
+    return {
+      provider: "ashby",
+      canonicalUrl: `https://jobs.ashbyhq.com/${slug}`,
+      apiEndpoint: `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}?includeCompensation=true`,
+      defaultLabel: humanizeSlug(slug),
+      slug,
+    };
+  }
+
+  // 5. SmartRecruiters (jobs.smartrecruiters.com/<company> or careers.smartrecruiters.com/<company>)
+  if (/^(?:jobs|careers|www)\.smartrecruiters\.com$/.test(host)) {
+    const match = /^\/([\w.-]+)(?:\/.*)?$/.exec(parsed.pathname);
+    if (!match) {
+      throw new Error(
+        "Enter a valid SmartRecruiters board URL, such as https://jobs.smartrecruiters.com/Visa."
+      );
+    }
+    const slug = match[1];
+    return {
+      provider: "smartrecruiters",
+      canonicalUrl: `https://jobs.smartrecruiters.com/${slug}`,
+      apiEndpoint: `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(slug)}/postings`,
+      defaultLabel: humanizeSlug(slug),
+      slug,
+    };
+  }
+
+  // 6. Workable (apply.workable.com/<slug>)
+  if (host === "apply.workable.com") {
+    const match = /^\/([\w-]+)(?:\/j\/[\w-]+)?\/?$/.exec(parsed.pathname);
+    if (!match) {
+      throw new Error(
+        "Enter a valid Workable board URL, such as https://apply.workable.com/acme."
+      );
+    }
+    const slug = match[1];
+    return {
+      provider: "workable",
+      canonicalUrl: `https://apply.workable.com/${slug}`,
+      apiEndpoint: `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(slug)}`,
+      defaultLabel: humanizeSlug(slug),
+      slug,
+    };
+  }
+
   throw new Error(
-    "Unsupported board host. Use a Greenhouse (boards.greenhouse.io), Workday (*.myworkdayjobs.com), or Lever (jobs.lever.co) URL."
+    "Unsupported board host. Supports Greenhouse, Workday, Lever, Ashby, SmartRecruiters, and Workable URLs."
   );
 }
 
@@ -299,6 +508,29 @@ function matchesSearchText(job: Opening, searchText?: string): boolean {
   return haystack.includes(term);
 }
 
+function sliceBoardListResult(
+  board: ParsedBoardTarget,
+  allJobs: Opening[],
+  searchText: string | undefined,
+  offset: number,
+  limit: number | undefined
+): LoadBoardResult {
+  const filtered = searchText?.trim()
+    ? allJobs.filter((job) => matchesSearchText(job, searchText))
+    : allJobs;
+  const totalAvailable = filtered.length;
+  const jobs = limit !== undefined ? filtered.slice(offset, offset + limit) : filtered;
+  const nextOffset = offset + jobs.length;
+
+  return {
+    board,
+    jobs,
+    totalAvailable,
+    hasMore: nextOffset < totalAvailable,
+    nextOffset,
+  };
+}
+
 export async function loadBoardOpenings(
   input: string,
   signal: AbortSignal,
@@ -309,10 +541,10 @@ export async function loadBoardOpenings(
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
   const hasExplicitLimit = typeof options.limit === "number" && Number.isFinite(options.limit);
   const limit = hasExplicitLimit ? Math.max(1, Math.min(100, Math.floor(options.limit!))) : undefined;
+  const employerOverride = options.label?.trim() || "";
+  const cacheKey = `${target.apiEndpoint}::${employerOverride}`;
 
   if (target.provider === "greenhouse") {
-    const employerOverride = options.label?.trim() || "";
-    const cacheKey = `${target.apiEndpoint}::${employerOverride}`;
     const cachedJobs = request === fetch ? readGreenhouseCache(cacheKey) : null;
     let resolvedJobs: Opening[];
 
@@ -371,20 +603,225 @@ export async function loadBoardOpenings(
       resolvedJobs = parsedJobs;
     }
 
-    const filtered = options.searchText?.trim()
-      ? resolvedJobs.filter((job) => matchesSearchText(job, options.searchText))
-      : resolvedJobs;
-    const totalAvailable = filtered.length;
-    const jobs = limit !== undefined ? filtered.slice(offset, offset + limit) : filtered;
-    const nextOffset = offset + jobs.length;
+    return sliceBoardListResult(target, resolvedJobs, options.searchText, offset, limit);
+  }
+
+  if (target.provider === "ashby") {
+    const cachedJobs = request === fetch ? readGreenhouseCache(cacheKey) : null;
+    let resolvedJobs: Opening[];
+
+    if (cachedJobs) {
+      resolvedJobs = cachedJobs;
+    } else {
+      const response = await request(target.apiEndpoint, {
+        signal,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+      if (response.status === 404) {
+        throw new Error("Ashby job board not found.");
+      }
+      if (!response.ok) {
+        throw new Error(`Ashby could not load this board (${response.status}).`);
+      }
+      const data = await response.json();
+      if (!Array.isArray(data?.jobs)) {
+        throw new Error("Ashby returned an unreadable board.");
+      }
+      const employer = employerOverride || target.defaultLabel;
+      const parsedJobs: Opening[] = [];
+      for (const item of data.jobs as Array<{
+        id?: string;
+        title?: string;
+        location?: string;
+        department?: string;
+        team?: string;
+        isListed?: boolean;
+        isRemote?: boolean;
+        workplaceType?: string;
+        publishedAt?: string;
+        jobUrl?: string;
+        applyUrl?: string;
+      }>) {
+        if (item?.isListed === false || typeof item?.title !== "string") continue;
+        const parsedUrl = URL.parse(item.jobUrl || item.applyUrl || "");
+        if (!parsedUrl || parsedUrl.protocol !== "https:") continue;
+        const loc =
+          item.location?.trim() ||
+          (item.isRemote ? "Remote" : item.workplaceType || "");
+        parsedJobs.push({
+          id: `ab:${item.id || parsedUrl.pathname}`,
+          title: item.title,
+          location: loc,
+          department: item.department || item.team || undefined,
+          url: parsedUrl.href,
+          employer,
+          published: item.publishedAt,
+          provider: "ashby",
+          boardUrl: target.canonicalUrl,
+        });
+      }
+      if (request === fetch) {
+        writeGreenhouseCache(cacheKey, parsedJobs);
+      }
+      resolvedJobs = parsedJobs;
+    }
+
+    return sliceBoardListResult(target, resolvedJobs, options.searchText, offset, limit);
+  }
+
+  if (target.provider === "smartrecruiters") {
+    const srUrl = new URL(target.apiEndpoint);
+    const effectiveLimit = limit ?? 20;
+    srUrl.searchParams.set("limit", String(effectiveLimit));
+    srUrl.searchParams.set("offset", String(offset));
+    if (options.searchText?.trim()) {
+      srUrl.searchParams.set("q", options.searchText.trim());
+    }
+
+    const response = await request(srUrl.toString(), {
+      signal,
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    if (response.status === 404) {
+      throw new Error("SmartRecruiters career site not found.");
+    }
+    if (!response.ok) {
+      throw new Error(`SmartRecruiters returned status ${response.status}.`);
+    }
+    const data = await response.json();
+    if (!Array.isArray(data?.content)) {
+      throw new Error("SmartRecruiters returned an unreadable job feed.");
+    }
+    const slug = target.slug || "";
+    const jobs: Opening[] = [];
+    for (const item of data.content as Array<{
+      id?: string;
+      name?: string;
+      releasedDate?: string;
+      company?: { identifier?: string; name?: string };
+      department?: { label?: string };
+      location?: { city?: string; region?: string; country?: string; remote?: boolean };
+    }>) {
+      if (typeof item?.id !== "string" || typeof item?.name !== "string") continue;
+      const companyId = item.company?.identifier || slug;
+      const postingUrl = URL.parse(
+        `https://jobs.smartrecruiters.com/${encodeURIComponent(companyId)}/${encodeURIComponent(item.id)}`
+      );
+      if (!postingUrl) continue;
+      const locParts = [
+        item.location?.city,
+        item.location?.region,
+        item.location?.country?.toUpperCase(),
+      ].filter(Boolean);
+      const locationStr =
+        locParts.length > 0
+          ? item.location?.remote
+            ? `${locParts.join(", ")} (Remote)`
+            : locParts.join(", ")
+          : item.location?.remote
+            ? "Remote"
+            : "";
+      jobs.push({
+        id: `sr:${item.id}`,
+        title: item.name,
+        location: locationStr,
+        department: item.department?.label || undefined,
+        url: postingUrl.href,
+        employer: employerOverride || item.company?.name?.trim() || target.defaultLabel,
+        published: item.releasedDate,
+        provider: "smartrecruiters",
+        boardUrl: target.canonicalUrl,
+      });
+    }
+    const rawCount = data.content.length;
+    const totalAvailable =
+      typeof data.totalFound === "number" && Number.isFinite(data.totalFound)
+        ? data.totalFound
+        : options.knownTotal;
+    const nextOffset = offset + rawCount;
+    const hasMore =
+      rawCount > 0 &&
+      (totalAvailable !== undefined ? nextOffset < totalAvailable : rawCount >= effectiveLimit);
 
     return {
       board: target,
       jobs,
       totalAvailable,
-      hasMore: nextOffset < totalAvailable,
+      hasMore,
       nextOffset,
     };
+  }
+
+  if (target.provider === "workable") {
+    const cachedJobs = request === fetch ? readGreenhouseCache(cacheKey) : null;
+    let resolvedJobs: Opening[];
+
+    if (cachedJobs) {
+      resolvedJobs = cachedJobs;
+    } else {
+      const response = await request(target.apiEndpoint, {
+        signal,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+      if (response.status === 404) {
+        throw new Error("Workable career board not found.");
+      }
+      if (!response.ok) {
+        throw new Error(`Workable returned status ${response.status}.`);
+      }
+      const data = await response.json();
+      if (!Array.isArray(data?.jobs)) {
+        throw new Error("Workable returned an unreadable job feed.");
+      }
+      const employer = employerOverride || data.name?.trim() || target.defaultLabel;
+      const slug = target.slug || "";
+      const parsedJobs: Opening[] = [];
+      for (const item of data.jobs as Array<{
+        title?: string;
+        shortcode?: string;
+        url?: string;
+        department?: string;
+        published_on?: string;
+        telecommuting?: boolean;
+        city?: string;
+        state?: string;
+        country?: string;
+        location?: { city?: string; region?: string; country?: string };
+      }>) {
+        if (typeof item?.title !== "string") continue;
+        const fallbackUrl = item.shortcode
+          ? `https://apply.workable.com/${encodeURIComponent(slug)}/j/${encodeURIComponent(item.shortcode)}`
+          : "";
+        const parsedUrl = URL.parse(item.url || fallbackUrl);
+        if (!parsedUrl || parsedUrl.protocol !== "https:") continue;
+        const city = item.city || item.location?.city;
+        const region = item.state || item.location?.region;
+        const country = item.country || item.location?.country;
+        const locParts = [city, region, country].filter(Boolean);
+        const locationStr =
+          locParts.length > 0 ? locParts.join(", ") : item.telecommuting ? "Remote" : "";
+        parsedJobs.push({
+          id: `wk:${item.shortcode || parsedUrl.pathname}`,
+          title: item.title,
+          location: locationStr,
+          department: item.department || undefined,
+          url: parsedUrl.href,
+          employer,
+          published: item.published_on,
+          provider: "workable",
+          boardUrl: target.canonicalUrl,
+        });
+      }
+      if (request === fetch) {
+        writeGreenhouseCache(cacheKey, parsedJobs);
+      }
+      resolvedJobs = parsedJobs;
+    }
+
+    return sliceBoardListResult(target, resolvedJobs, options.searchText, offset, limit);
   }
 
   if (target.provider === "workday") {

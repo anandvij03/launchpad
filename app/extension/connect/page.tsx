@@ -89,7 +89,7 @@ function ExtensionConnectContent() {
               return;
             }
             const ok =
-              Boolean(response) &&
+              response !== null &&
               typeof response === "object" &&
               "ok" in response &&
               (response as { ok?: unknown }).ok === true;
@@ -148,7 +148,7 @@ function ExtensionConnectContent() {
       <div className="w-full max-w-lg bg-card border border-border rounded-2xl p-7 shadow-sm space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <BrandLogo size={36} />
+            <BrandLogo size="lg" showWordmark={false} />
             <div>
               <h1 className="text-lg font-bold tracking-tight">Connect Launchpad Extension</h1>
               <p className="text-xs text-muted-foreground">

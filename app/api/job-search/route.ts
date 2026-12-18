@@ -1,5 +1,8 @@
 import { withAuth } from "@workos-inc/authkit-nextjs";
+import { ALL_BOARD_PROVIDERS, type BoardProvider } from "@/lib/jobBoards";
 import { jobSearchPayload, searchResults } from "@/lib/jobSearch";
+
+const VALID_BOARDS = new Set<BoardProvider>(ALL_BOARD_PROVIDERS);
 
 export async function POST(request: Request) {
   const { user } = await withAuth();
@@ -7,9 +10,9 @@ export async function POST(request: Request) {
   const key = process.env.THEIRSTACK_API_KEY;
   if (!key) return Response.json({ error: "Cross-company search needs a TheirStack connection. Company boards are available." }, { status: 503 });
   const body = await request.json().catch(() => null);
-  const board =
-    body?.board === "greenhouse" || body?.board === "workday" || body?.board === "lever"
-      ? body.board
+  const board: "all" | BoardProvider =
+    typeof body?.board === "string" && VALID_BOARDS.has(body.board as BoardProvider)
+      ? (body.board as BoardProvider)
       : "all";
   if (typeof body?.title !== "string" || body.title.trim().length < 2 || body.title.length > 100 ||
     typeof body.region !== "string" || !/^(?:europe|[A-Z]{2})?$/.test(body.region)) {

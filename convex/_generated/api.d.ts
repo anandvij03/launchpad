@@ -20,6 +20,7 @@ import type * as data_import from "../data_import.js";
 import type * as deadline_events from "../deadline_events.js";
 import type * as documentHelpers from "../documentHelpers.js";
 import type * as documents from "../documents.js";
+import type * as extension from "../extension.js";
 import type * as gradApplications from "../gradApplications.js";
 import type * as http from "../http.js";
 import type * as ingestion from "../ingestion.js";
@@ -57,6 +58,7 @@ declare const fullApi: ApiFromModules<{
   deadline_events: typeof deadline_events;
   documentHelpers: typeof documentHelpers;
   documents: typeof documents;
+  extension: typeof extension;
   gradApplications: typeof gradApplications;
   http: typeof http;
   ingestion: typeof ingestion;

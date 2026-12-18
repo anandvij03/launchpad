@@ -6,6 +6,9 @@ const PROVIDER_DOMAINS: Record<BoardProvider, string[]> = {
   greenhouse: ["greenhouse.io"],
   workday: ["myworkdayjobs.com"],
   lever: ["lever.co"],
+  ashby: ["ashbyhq.com"],
+  smartrecruiters: ["smartrecruiters.com"],
+  workable: ["workable.com"],
 };
 
 export function jobSearchPayload(
@@ -48,6 +51,9 @@ function inferProviderFromUrl(href: string): BoardProvider | undefined {
   if (lower.includes("greenhouse.io")) return "greenhouse";
   if (lower.includes("myworkdayjobs.com")) return "workday";
   if (lower.includes("lever.co")) return "lever";
+  if (lower.includes("ashbyhq.com")) return "ashby";
+  if (lower.includes("smartrecruiters.com")) return "smartrecruiters";
+  if (lower.includes("workable.com")) return "workable";
   return undefined;
 }
 

@@ -29,6 +29,18 @@ const PROVIDER_BADGE: Record<BoardProvider, { label: string; className: string }
     label: "Lever",
     className: "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/25",
   },
+  ashby: {
+    label: "Ashby",
+    className: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/25",
+  },
+  smartrecruiters: {
+    label: "SmartRecruiters",
+    className: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/25",
+  },
+  workable: {
+    label: "Workable",
+    className: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25",
+  },
 };
 
 function inferRoleType(title: string): "internship" | "job" {

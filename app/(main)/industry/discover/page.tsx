@@ -31,7 +31,10 @@ import { IndustryHeaderNav } from "@/components/industry/IndustryHeaderNav";
 import { OpeningCards } from "@/components/industry/OpeningCards";
 import { cn } from "@/lib/utils";
 import {
+  ALL_BOARD_PROVIDERS,
+  ALL_DIRECTORY_BOARDS,
   BOARD_PROVIDER_META,
+  CURATED_BOARD_PACKS,
   filterOpenings,
   parseBoardUrl,
   STARTER_JOB_BOARDS,
@@ -41,31 +44,26 @@ import {
   type Opening,
 } from "@/lib/jobBoards";
 
-const BOARDS_STORAGE_KEY = "launchpad_discover_job_boards_v1";
+const BOARDS_STORAGE_KEY = "launchpad_discover_job_boards_v2";
 const BOARDS_CHANGE_EVENT = "launchpad:discover-boards-change";
 const BOARD_BATCH_SIZE = 4;
 const BOARD_PAGE_LIMIT = 20;
+const MAX_MONITORED_BOARDS = 100;
 const UI_PAGE_SIZE_OPTIONS = [24, 48, 96] as const;
 
 function interleaveBoardsByProvider(boards: JobBoardConfig[]): JobBoardConfig[] {
-  const buckets: Record<BoardProvider, JobBoardConfig[]> = {
-    greenhouse: [],
-    workday: [],
-    lever: [],
-  };
+  const buckets = new Map<BoardProvider, JobBoardConfig[]>();
+  for (const p of ALL_BOARD_PROVIDERS) buckets.set(p, []);
   for (const board of boards) {
-    buckets[board.provider].push(board);
+    buckets.get(board.provider)?.push(board);
   }
   const ordered: JobBoardConfig[] = [];
-  const maxLen = Math.max(
-    buckets.greenhouse.length,
-    buckets.workday.length,
-    buckets.lever.length
-  );
+  const maxLen = Math.max(...ALL_BOARD_PROVIDERS.map((p) => buckets.get(p)?.length ?? 0), 0);
   for (let i = 0; i < maxLen; i += 1) {
-    if (buckets.greenhouse[i]) ordered.push(buckets.greenhouse[i]);
-    if (buckets.lever[i]) ordered.push(buckets.lever[i]);
-    if (buckets.workday[i]) ordered.push(buckets.workday[i]);
+    for (const p of ALL_BOARD_PROVIDERS) {
+      const candidate = buckets.get(p)?.[i];
+      if (candidate) ordered.push(candidate);
+    }
   }
   return ordered;
 }
@@ -295,6 +293,9 @@ export default function DiscoverPage() {
       greenhouse: 0,
       workday: 0,
       lever: 0,
+      ashby: 0,
+      smartrecruiters: 0,
+      workable: 0,
     };
     for (const job of jobs) {
       if (job.provider) counts[job.provider] += 1;
@@ -449,8 +450,10 @@ export default function DiscoverPage() {
         setAddBoardError("This company board is already in your Discover feed.");
         return;
       }
-      if (boards.length >= 25) {
-        setAddBoardError("Maximum 25 active company boards per feed. Remove one before adding more.");
+      if (boards.length >= MAX_MONITORED_BOARDS) {
+        setAddBoardError(
+          `Maximum ${MAX_MONITORED_BOARDS} active company boards per feed. Remove one before adding more.`
+        );
         return;
       }
       const next: JobBoardConfig[] = [
@@ -484,7 +487,26 @@ export default function DiscoverPage() {
 
   const handleResetBoards = () => {
     persistBoards(STARTER_JOB_BOARDS);
-    toast.success("Restored starter Greenhouse, Workday, and Lever boards.");
+    setCurrentPage(1);
+    toast.success("Restored starter company boards across Greenhouse, Workday, Lever, Ashby & SmartRecruiters.");
+  };
+
+  const handleAddBoardPack = (packBoards: JobBoardConfig[], packName: string) => {
+    const existingUrls = new Set(boards.map((b) => b.url.toLowerCase()));
+    const additions = packBoards.filter((b) => !existingUrls.has(b.url.toLowerCase()));
+    if (additions.length === 0) {
+      toast.success(`All ${packName} boards are already in your feed.`);
+      return;
+    }
+    const availableSlots = Math.max(0, MAX_MONITORED_BOARDS - boards.length);
+    const toAdd = additions.slice(0, availableSlots);
+    if (toAdd.length === 0) {
+      toast.error(`Limit of ${MAX_MONITORED_BOARDS} active boards reached.`);
+      return;
+    }
+    persistBoards([...toAdd, ...boards]);
+    setCurrentPage(1);
+    toast.success(`Added ${toAdd.length} company boards from ${packName}.`);
   };
 
   const hasFilters = Boolean(
@@ -524,11 +546,11 @@ export default function DiscoverPage() {
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight">Discover Openings</h1>
               <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-industry/15 text-industry border border-industry/30">
-                Greenhouse · Workday · Lever
+                Multi-ATS Live Index
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Aggregate live engineering &amp; career roles across company ATS boards and save leads directly to your shortlist
+              Powered by Greenhouse · Workday · Lever · Ashby · SmartRecruiters · Workable
             </p>
           </div>
         </div>
@@ -562,29 +584,41 @@ export default function DiscoverPage() {
       {/* Main Scrollable Area */}
       <main className="flex-1 overflow-y-auto p-4 md:p-6">
         <div className="max-w-7xl mx-auto space-y-6">
-          {/* Summary KPI Row matching Launchpad Analytics */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-card border border-border/50 rounded-xl p-4 shadow-2xs">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          {/* Summary KPI + Powered-By ATS Selector Row */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setProviderFilter("all");
+                setCurrentPage(1);
+              }}
+              className={cn(
+                "col-span-2 sm:col-span-3 lg:col-span-1 text-left bg-card border rounded-xl p-3.5 shadow-2xs transition-all cursor-pointer",
+                providerFilter === "all"
+                  ? "border-industry ring-1 ring-industry/30"
+                  : "border-border/50 hover:border-border"
+              )}
+            >
+              <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <Compass className="h-3.5 w-3.5 text-industry" />
-                <span>Live Openings</span>
+                <span>All Openings</span>
               </div>
-              <div className="mt-1.5 text-2xl font-bold tracking-tight font-mono">
+              <div className="mt-1 text-xl font-bold tracking-tight font-mono">
                 {isLoading && jobs.length === 0 ? "—" : jobs.length}
                 {totalKnownAcrossBoards > jobs.length && (
-                  <span className="text-xs font-normal text-muted-foreground ml-1.5">
+                  <span className="text-[11px] font-normal text-muted-foreground ml-1">
                     / {totalKnownAcrossBoards}+
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">
+              <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
                 {isStreamingWaves
-                  ? `Loading boards (${feedState.waveCompleted}/${feedState.waveTotal})...`
-                  : `Across ${healthyBoardsCount || boards.length} active company boards`}
+                  ? `Wave ${feedState.waveCompleted}/${feedState.waveTotal}`
+                  : `${healthyBoardsCount || boards.length} companies`}
               </div>
-            </div>
+            </button>
 
-            {(["greenhouse", "workday", "lever"] as const).map((provider) => {
+            {ALL_BOARD_PROVIDERS.map((provider) => {
               const activeCount = boards.filter((b) => b.provider === provider).length;
               const isSelected = providerFilter === provider;
               return (
@@ -596,23 +630,27 @@ export default function DiscoverPage() {
                     setCurrentPage(1);
                   }}
                   className={cn(
-                    "text-left bg-card border rounded-xl p-4 shadow-2xs transition-all cursor-pointer",
+                    "text-left bg-card border rounded-xl p-3.5 shadow-2xs transition-all cursor-pointer",
                     isSelected
                       ? "border-industry ring-1 ring-industry/30"
                       : "border-border/50 hover:border-border"
                   )}
                 >
-                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between gap-1.5">
-                    <span>{BOARD_PROVIDER_META[provider].label}</span>
-                    <span className="text-[10px] font-normal normal-case">
-                      {activeCount} {activeCount === 1 ? "board" : "boards"}
+                  <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between gap-1">
+                    <span className="truncate">{BOARD_PROVIDER_META[provider].label}</span>
+                    <span className="text-[10px] font-normal normal-case shrink-0">
+                      {activeCount}
                     </span>
                   </div>
-                  <div className="mt-1.5 text-2xl font-bold tracking-tight font-mono">
+                  <div className="mt-1 text-xl font-bold tracking-tight font-mono">
                     {isLoading && jobs.length === 0 ? "—" : countsByProvider[provider]}
                   </div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">
-                    {isSelected ? "Filtered · click to show all" : "Click to filter"}
+                  <div className="text-[10px] text-muted-foreground mt-0.5 truncate">
+                    {activeCount === 0
+                      ? "Add board URL"
+                      : isSelected
+                        ? "Filtered"
+                        : `${activeCount} board${activeCount === 1 ? "" : "s"}`}
                   </div>
                 </button>
               );
@@ -661,9 +699,11 @@ export default function DiscoverPage() {
                   className="h-9 text-xs lg:w-40"
                 >
                   <option value="all">All ATS Boards</option>
-                  <option value="greenhouse">Greenhouse ({countsByProvider.greenhouse})</option>
-                  <option value="workday">Workday ({countsByProvider.workday})</option>
-                  <option value="lever">Lever ({countsByProvider.lever})</option>
+                  {ALL_BOARD_PROVIDERS.map((p) => (
+                    <option key={p} value={p}>
+                      {BOARD_PROVIDER_META[p].label} ({countsByProvider[p]})
+                    </option>
+                  ))}
                 </Select>
 
                 <Select
@@ -756,6 +796,20 @@ export default function DiscoverPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {boards.length < ALL_DIRECTORY_BOARDS.length && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      handleAddBoardPack(ALL_DIRECTORY_BOARDS, "Full Company Directory")
+                    }
+                    className="h-7 px-2.5 text-xs gap-1 border-industry/30 text-industry hover:bg-industry/10"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Add All {ALL_DIRECTORY_BOARDS.length} Companies</span>
+                  </Button>
+                )}
                 {boardsWithMore.length > 0 && !isLoading && (
                   loadingMode === "idle" ? (
                     <>
@@ -940,6 +994,40 @@ export default function DiscoverPage() {
               </div>
             </div>
           )}
+
+          {/* Powered-by ATS Attribution Strip */}
+          <div className="pt-2 pb-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground border-t border-border/40">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium text-foreground/80">Powered by</span>
+              {ALL_BOARD_PROVIDERS.map((p, idx) => (
+                <span key={p} className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProviderFilter(p);
+                      setCurrentPage(1);
+                    }}
+                    className="hover:text-industry transition-colors font-medium"
+                  >
+                    {BOARD_PROVIDER_META[p].label}
+                  </button>
+                  {idx < ALL_BOARD_PROVIDERS.length - 1 && (
+                    <span className="opacity-40">·</span>
+                  )}
+                </span>
+              ))}
+            </div>
+            <span>
+              Add any company career link in{" "}
+              <button
+                type="button"
+                onClick={() => setBoardsModalOpen(true)}
+                className="text-industry hover:underline font-medium"
+              >
+                Boards ({boards.length})
+              </button>
+            </span>
+          </div>
         </div>
       </main>
 
@@ -948,7 +1036,7 @@ export default function DiscoverPage() {
         open={boardsModalOpen}
         onClose={() => setBoardsModalOpen(false)}
         title="Manage Company Career Boards"
-        description="Add any Greenhouse, Workday, or Lever company career URL to aggregate its live openings into Launchpad."
+        description="Add any Greenhouse, Workday, Lever, Ashby, SmartRecruiters, or Workable URL—or enable curated packs below."
         className="max-w-2xl"
       >
         <div className="space-y-5">
@@ -960,7 +1048,7 @@ export default function DiscoverPage() {
                   Career Board URL
                 </label>
                 <Input
-                  placeholder="https://boards.greenhouse.io/..., *.myworkdayjobs.com/..., or https://jobs.lever.co/..."
+                  placeholder="https://boards.greenhouse.io/..., https://jobs.ashbyhq.com/..., *.myworkdayjobs.com/..., or https://jobs.smartrecruiters.com/..."
                   value={newBoardUrl}
                   onChange={(e) => {
                     setNewBoardUrl(e.target.value);
@@ -990,7 +1078,7 @@ export default function DiscoverPage() {
                   </span>
                 ) : (
                   <span>
-                    Supports Greenhouse, Workday (myworkdayjobs.com), and Lever
+                    Supports Greenhouse, Workday, Lever, Ashby, SmartRecruiters, and Workable
                   </span>
                 )}
               </div>
@@ -1010,12 +1098,64 @@ export default function DiscoverPage() {
             )}
           </form>
 
+          {/* Curated Directory Packs */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Curated Company Packs
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  handleAddBoardPack(ALL_DIRECTORY_BOARDS, "Full Company Directory")
+                }
+                className="h-7 text-xs gap-1"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Add All Directory ({ALL_DIRECTORY_BOARDS.length})</span>
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {CURATED_BOARD_PACKS.map((pack) => {
+                const activeUrls = new Set(boards.map((b) => b.url.toLowerCase()));
+                const remainingCount = pack.boards.filter(
+                  (b) => !activeUrls.has(b.url.toLowerCase())
+                ).length;
+                return (
+                  <div
+                    key={pack.id}
+                    className="p-2.5 rounded-lg border border-border/60 bg-card flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-foreground">{pack.name}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {pack.description}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant={remainingCount > 0 ? "secondary" : "ghost"}
+                      size="sm"
+                      disabled={remainingCount === 0}
+                      onClick={() => handleAddBoardPack(pack.boards, pack.name)}
+                      className="h-7 px-2 text-[11px] shrink-0"
+                    >
+                      {remainingCount > 0 ? `+ Add ${remainingCount}` : "Added"}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Active Boards List */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5" />
-                Monitored Boards ({boards.length} / 25)
+                Monitored Boards ({boards.length} / {MAX_MONITORED_BOARDS})
               </span>
               <Button
                 type="button"

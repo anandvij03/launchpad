@@ -9,7 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { IndustryHeaderNav } from "@/components/industry/IndustryHeaderNav";
 import { OpeningCards } from "@/components/industry/OpeningCards";
-import type { BoardProvider, Opening } from "@/lib/jobBoards";
+import {
+  ALL_BOARD_PROVIDERS,
+  BOARD_PROVIDER_META,
+  type BoardProvider,
+  type Opening,
+} from "@/lib/jobBoards";
 
 export default function SearchPage() {
   const router = useRouter();
@@ -89,7 +94,7 @@ export default function SearchPage() {
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Query indexed openings across Greenhouse, Workday, and Lever career sites
+              Query indexed openings across Greenhouse, Workday, Lever, Ashby, SmartRecruiters, and Workable
             </p>
           </div>
         </div>
@@ -144,9 +149,11 @@ export default function SearchPage() {
                   className="h-9 text-xs text-foreground"
                 >
                   <option value="all">All Boards</option>
-                  <option value="greenhouse">Greenhouse</option>
-                  <option value="workday">Workday</option>
-                  <option value="lever">Lever</option>
+                  {ALL_BOARD_PROVIDERS.map((p) => (
+                    <option key={p} value={p}>
+                      {BOARD_PROVIDER_META[p].label}
+                    </option>
+                  ))}
                 </Select>
               </label>
 
