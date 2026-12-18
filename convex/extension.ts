@@ -32,15 +32,27 @@ function normalizeComparableUrl(raw?: string | null): string {
   }
 }
 
+function normalizeComparableText(raw?: string | null): string {
+  return (raw || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 export const checkTrackedUrl = query({
   args: {
     workspace_id: v.optional(v.id("workspaces")),
     url: v.string(),
+    title: v.optional(v.string()),
+    organizationName: v.optional(v.string()),
   },
-  handler: async (ctx, { workspace_id, url }) => {
+  handler: async (ctx, { workspace_id, url, title, organizationName }) => {
     const { workspace, role } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
-    const target = normalizeComparableUrl(url);
-    if (!target) {
+    const targetUrl = normalizeComparableUrl(url);
+    const targetTitle = normalizeComparableText(title);
+    const targetOrg = normalizeComparableText(organizationName);
+
+    if (!targetUrl && !targetTitle) {
       return {
         workspace_id: workspace._id,
         role,
@@ -50,7 +62,7 @@ export const checkTrackedUrl = query({
       };
     }
 
-    const [opps, programs, persons] = await Promise.all([
+    const [opps, programs, persons, orgs] = await Promise.all([
       ctx.db
         .query("opportunities")
         .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
@@ -63,29 +75,147 @@ export const checkTrackedUrl = query({
         .query("persons")
         .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
         .collect(),
+      ctx.db
+        .query("organizations")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
     ]);
+
+    const orgNameById = new Map(orgs.map((o) => [String(o._id), normalizeComparableText(o.name)]));
+
+    const matchedOpportunities: Array<{
+      _id: (typeof opps)[number]["_id"];
+      title: string;
+      status: string;
+      matchType: "url" | "title_org";
+    }> = [];
+
+    for (const opp of opps) {
+      if (targetUrl && normalizeComparableUrl(opp.website) === targetUrl) {
+        matchedOpportunities.push({
+          _id: opp._id,
+          title: opp.title,
+          status: opp.status,
+          matchType: "url",
+        });
+        continue;
+      }
+
+      if (targetTitle && targetOrg) {
+        const oppTitle = normalizeComparableText(opp.title);
+        const oppOrg = orgNameById.get(String(opp.organization_id)) || "";
+        if (
+          oppTitle === targetTitle &&
+          oppOrg &&
+          (oppOrg === targetOrg || oppOrg.includes(targetOrg) || targetOrg.includes(oppOrg))
+        ) {
+          matchedOpportunities.push({
+            _id: opp._id,
+            title: opp.title,
+            status: opp.status,
+            matchType: "title_org",
+          });
+        }
+      }
+    }
+
+    const matchedPrograms: Array<{
+      _id: (typeof programs)[number]["_id"];
+      university: string;
+      program_name?: string;
+      tier: string;
+      matchType: "url" | "title_org";
+    }> = [];
+
+    for (const prog of programs) {
+      if (targetUrl && normalizeComparableUrl(prog.website) === targetUrl) {
+        matchedPrograms.push({
+          _id: prog._id,
+          university: prog.university,
+          program_name: prog.program_name,
+          tier: prog.tier,
+          matchType: "url",
+        });
+        continue;
+      }
+
+      if (targetTitle && targetOrg) {
+        const progUni = normalizeComparableText(prog.university);
+        const progName = normalizeComparableText(prog.program_name);
+        if (
+          progUni &&
+          (progUni === targetOrg || progUni.includes(targetOrg) || targetOrg.includes(progUni)) &&
+          progName &&
+          progName === targetTitle
+        ) {
+          matchedPrograms.push({
+            _id: prog._id,
+            university: prog.university,
+            program_name: prog.program_name,
+            tier: prog.tier,
+            matchType: "title_org",
+          });
+        }
+      }
+    }
 
     return {
       workspace_id: workspace._id,
       role,
+      opportunities: matchedOpportunities,
+      programs: matchedPrograms,
+      persons: targetUrl
+        ? persons
+            .filter(
+              (p) =>
+                normalizeComparableUrl(p.linkedin_url) === targetUrl ||
+                normalizeComparableUrl(p.profile_url) === targetUrl
+            )
+            .map((p) => ({ _id: p._id, name: p.name, role: p.role }))
+        : [],
+    };
+  },
+});
+
+export const listLinkTargets = query({
+  args: {
+    workspace_id: v.optional(v.id("workspaces")),
+  },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "viewer");
+    const [opps, programs, orgs] = await Promise.all([
+      ctx.db
+        .query("opportunities")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .order("desc")
+        .collect(),
+      ctx.db
+        .query("programs")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .order("desc")
+        .collect(),
+      ctx.db
+        .query("organizations")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+    ]);
+
+    const orgNameById = new Map(orgs.map((o) => [String(o._id), o.name]));
+
+    return {
       opportunities: opps
-        .filter((o) => normalizeComparableUrl(o.website) === target)
-        .map((o) => ({ _id: o._id, title: o.title, status: o.status })),
-      programs: programs
-        .filter((p) => normalizeComparableUrl(p.website) === target)
-        .map((p) => ({
-          _id: p._id,
-          university: p.university,
-          program_name: p.program_name,
-          tier: p.tier,
+        .filter((o) => o.status !== "archived")
+        .slice(0, 60)
+        .map((o) => ({
+          _id: o._id,
+          title: o.title,
+          organizationName: orgNameById.get(String(o.organization_id)),
         })),
-      persons: persons
-        .filter(
-          (p) =>
-            normalizeComparableUrl(p.linkedin_url) === target ||
-            normalizeComparableUrl(p.profile_url) === target
-        )
-        .map((p) => ({ _id: p._id, name: p.name, role: p.role })),
+      programs: programs.slice(0, 60).map((p) => ({
+        _id: p._id,
+        university: p.university,
+        program_name: p.program_name,
+      })),
     };
   },
 });
