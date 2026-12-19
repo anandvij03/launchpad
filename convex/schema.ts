@@ -473,8 +473,17 @@ export default defineSchema({
     // target_id is null when target_type === "master_template"
     target_id: v.optional(v.string()),          // doc 01: "ref? — null if master template"
     version: v.number(),
+    title: v.optional(v.string()),
+    file_name: v.optional(v.string()),
+    mime_type: v.optional(v.string()),
     storage_id: v.optional(v.id("_storage")),
     file_url: v.string(),
+    extracted_text: v.optional(v.string()),
+    ai_summary: v.optional(v.string()),
+    ai_skills: v.optional(v.array(v.string())),
+    ai_highlights: v.optional(v.array(v.string())),
+    ai_last_analyzed_at: v.optional(v.number()),
+    is_primary: v.optional(v.boolean()),
     diff_summary: v.optional(v.string()),       // what changed from master (SOP reuse, doc 05)
     created_at: v.number(),                     // Unix ms timestamp
     shared_with_recommenders: v.optional(v.boolean()),

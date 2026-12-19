@@ -8,6 +8,7 @@ import {
   formatAiProviderError,
   performChatCompletion,
   resolveChatCompletionsEndpoint,
+  resolvePlatformAiFromEnv,
 } from "./aiClient";
 
 export const DEFAULT_FREE_AI_CREDITS = 25;
@@ -54,7 +55,7 @@ export const getAiAccessStatus = query({
       credits_total_included: DEFAULT_FREE_AI_CREDITS,
       credits_used: record?.credits_used ?? 0,
       is_unlimited: isUnlimited,
-      platform_ai_available: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+      platform_ai_available: Boolean(resolvePlatformAiFromEnv()),
     };
   },
 });

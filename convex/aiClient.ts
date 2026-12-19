@@ -16,6 +16,41 @@ const PLATFORM_FALLBACK_OPENROUTER_MODELS = [
   "google/gemini-3.5-flash-lite",
 ] as const;
 
+export function resolvePlatformAiFromEnv(): {
+  provider: AiProviderId;
+  apiKey: string;
+  model: string;
+} | null {
+  const openrouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (openrouterKey) {
+    return {
+      provider: "openrouter",
+      apiKey: openrouterKey,
+      model: process.env.OPENROUTER_MODEL?.trim() || DEFAULT_MODEL_BY_PROVIDER.openrouter,
+    };
+  }
+  const geminiKey =
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+    process.env.GOOGLE_API_KEY?.trim();
+  if (geminiKey) {
+    return {
+      provider: "gemini",
+      apiKey: geminiKey,
+      model: process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL_BY_PROVIDER.gemini,
+    };
+  }
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  if (openaiKey) {
+    return {
+      provider: "openai",
+      apiKey: openaiKey,
+      model: process.env.OPENAI_MODEL?.trim() || DEFAULT_MODEL_BY_PROVIDER.openai,
+    };
+  }
+  return null;
+}
+
 export type AiMessageContent =
   | string
   | Array<
@@ -297,12 +332,16 @@ export async function runWorkspaceAiJson<T = any>(
   );
 
   const isByok = exec.mode === "byok";
-  const provider: AiProviderId = exec.provider;
+  const platformEnv = !isByok ? resolvePlatformAiFromEnv() : null;
+  const provider: AiProviderId = isByok
+    ? exec.provider
+    : (platformEnv?.provider ?? exec.provider);
   const endpoint = resolveChatCompletionsEndpoint(provider, exec.baseUrl);
-  const apiKey = isByok ? exec.apiKey : process.env.OPENROUTER_API_KEY;
+  const apiKey = isByok ? exec.apiKey : platformEnv?.apiKey;
   const primaryModel =
-    (isByok ? exec.model : modelOverride) || DEFAULT_MODEL_BY_PROVIDER[provider];
-  const openrouterRequireZdr = isByok ? exec.openrouterRequireZdr : true;
+    (isByok ? exec.model : modelOverride || platformEnv?.model) ||
+    DEFAULT_MODEL_BY_PROVIDER[provider];
+  const openrouterRequireZdr = isByok ? exec.openrouterRequireZdr : provider === "openrouter";
 
   if (!apiKey && provider !== "custom") {
     if (exec.deductedCredits > 0) {

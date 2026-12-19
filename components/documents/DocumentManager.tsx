@@ -54,6 +54,9 @@ export function DocumentManager({ targetType, targetId }: { targetType: "opportu
         target_id: targetId,
         storage_id: storageId,
         external_url: uploadMode === "link" ? linkUrl : undefined,
+        title: file ? file.name.replace(/\.[^.]+$/, "") : undefined,
+        file_name: file?.name,
+        mime_type: file?.type || undefined,
       });
 
       setFile(null);
@@ -140,11 +143,11 @@ export function DocumentManager({ targetType, targetId }: { targetType: "opportu
                 <div>
                   {toSafeExternalUrl(doc.file_url) ? (
                     <a href={toSafeExternalUrl(doc.file_url)} target="_blank" rel="noopener noreferrer" className="text-sm font-medium hover:underline text-primary">
-                      {doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
+                      {doc.title || doc.file_name || doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
                     </a>
                   ) : (
                     <span className="text-sm font-medium text-muted-foreground">
-                      {doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
+                      {doc.title || doc.file_name || doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
                     </span>
                   )}
                   {doc.diff_summary && (
