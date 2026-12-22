@@ -29,6 +29,7 @@ import type * as notes from "../notes.js";
 import type * as opportunities from "../opportunities.js";
 import type * as organizations from "../organizations.js";
 import type * as persons from "../persons.js";
+import type * as piiScrub from "../piiScrub.js";
 import type * as programs from "../programs.js";
 import type * as recommenderPortal from "../recommenderPortal.js";
 import type * as scholarships from "../scholarships.js";
@@ -67,6 +68,7 @@ declare const fullApi: ApiFromModules<{
   opportunities: typeof opportunities;
   organizations: typeof organizations;
   persons: typeof persons;
+  piiScrub: typeof piiScrub;
   programs: typeof programs;
   recommenderPortal: typeof recommenderPortal;
   scholarships: typeof scholarships;

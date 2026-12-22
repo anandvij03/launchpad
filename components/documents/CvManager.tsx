@@ -28,6 +28,7 @@ import {
   KeyRound,
   Link as LinkIcon,
   Loader2,
+  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
@@ -76,6 +77,7 @@ export function CvManager() {
   const [isSaving, setIsSaving] = useState(false);
 
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+  const [imageConfirmDocId, setImageConfirmDocId] = useState<Id<"documents"> | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
 
   // Inspect / Edit CV modal
@@ -198,15 +200,31 @@ export function CvManager() {
     }
   };
 
-  const handleRunAnalyze = async (docId: Id<"documents">) => {
+  const handleRunAnalyze = async (
+    docId: Id<"documents">,
+    allowUnredactedImage = false
+  ) => {
     setAnalyzingId(String(docId));
     try {
-      const res = await analyzeCvDocument({ documentId: docId });
+      const res = await analyzeCvDocument({
+        documentId: docId,
+        allowUnredactedImage,
+      });
+      setImageConfirmDocId(null);
+      const piiNote =
+        res.piiScrubbedCount > 0
+          ? ` · ${res.piiScrubbedCount} private item${res.piiScrubbedCount === 1 ? "" : "s"} stripped before AI`
+          : "";
       toast.success(
-        `AI analyzed "${res.recommended_title}" (${res.skills.length} skills extracted).`
+        `AI analyzed "${res.recommended_title}" (${res.skills.length} skills extracted${piiNote}).`
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "AI CV analysis failed.");
+      const msg = err instanceof Error ? err.message : "AI CV analysis failed.";
+      if (msg.includes("UNREDACTED_IMAGE_CONFIRM_REQUIRED")) {
+        setImageConfirmDocId(docId);
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setAnalyzingId(null);
     }
@@ -271,7 +289,11 @@ export function CvManager() {
         customInstructions: tailorInstructions.trim() || undefined,
       });
       setTailorResult(res);
-      toast.success(`Saved tailored CV "${res.title}" to your library.`);
+      const piiNote =
+        res.piiScrubbedCount > 0
+          ? ` (${res.piiScrubbedCount} private item${res.piiScrubbedCount === 1 ? "" : "s"} stripped before AI)`
+          : "";
+      toast.success(`Saved tailored CV "${res.title}"${piiNote}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "AI CV tailoring failed.");
     } finally {
@@ -337,6 +359,13 @@ export function CvManager() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-secondary text-muted-foreground border border-border/60"
+            title="Names, emails, phone numbers, addresses, LinkedIn URLs, DOBs, IDs, and secret tokens are stripped before sending text to AI"
+          >
+            <ShieldCheck className="h-3 w-3 text-emerald-500" />
+            <span>PII Stripped Before AI</span>
+          </span>
           {aiStatus && (
             <Link
               href="/settings"
@@ -994,6 +1023,28 @@ export function CvManager() {
             onClick={handleDelete}
           >
             {isDeleting ? "Deleting..." : "Delete CV"}
+          </Button>
+        </div>
+      </Dialog>
+
+      {/* Unredacted Image Privacy Confirmation Dialog */}
+      <Dialog
+        open={Boolean(imageConfirmDocId)}
+        onClose={() => setImageConfirmDocId(null)}
+        title="Image Privacy Notice"
+        description="Uploaded PNG/JPG CV images cannot be automatically scrubbed of names, emails, or phone numbers before being sent to AI Vision. For full PII redaction, paste the CV text or upload a .txt / .md / .tex file instead."
+        className="max-w-md"
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="outline" size="sm" onClick={() => setImageConfirmDocId(null)}>
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            disabled={Boolean(analyzingId)}
+            onClick={() => imageConfirmDocId && handleRunAnalyze(imageConfirmDocId, true)}
+          >
+            {analyzingId ? "Analyzing..." : "Analyze Image Anyway"}
           </Button>
         </div>
       </Dialog>

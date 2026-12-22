@@ -5,7 +5,11 @@ import {
   resolveDocumentWorkspace,
   resolveTargetWorkspace,
 } from "./authHelpers";
-import { runWorkspaceAiJson } from "./aiClient";
+import {
+  runWorkspaceAiJson,
+  runWorkspaceAiJsonWithPrivacy,
+} from "./aiClient";
+import { scrubPrivateInfo } from "./piiScrub";
 
 export const verifyWorkspaceEditor = internalQuery({
   args: { workspace_id: v.optional(v.id("workspaces")) },
@@ -373,6 +377,7 @@ export const analyzeCvDocument = action({
     workspace_id: v.optional(v.id("workspaces")),
     documentId: v.id("documents"),
     cvTextOverride: v.optional(v.string()),
+    allowUnredactedImage: v.optional(v.boolean()),
   },
   handler: async (
     ctx,
@@ -383,6 +388,7 @@ export const analyzeCvDocument = action({
     skills: string[];
     highlights: string[];
     cleaned_text?: string;
+    piiScrubbedCount: number;
   }> => {
     const { doc, workspaceId } = await ctx.runQuery(
       internal.documents.getDocumentForAi,
@@ -426,13 +432,20 @@ export const analyzeCvDocument = action({
       );
     }
 
+    if (visionDataUrl && !cvText && !args.allowUnredactedImage) {
+      throw new Error(
+        "UNREDACTED_IMAGE_CONFIRM_REQUIRED: Image-based CVs cannot have private contact details automatically stripped. Paste CV text for automatic redaction, or confirm to analyze the image."
+      );
+    }
+
     const systemPrompt = `You are a principal technical recruiter and graduate admissions advisor.
 Analyze the candidate's CV and extract clean, accurate metadata strictly from what is present in the CV (never invent experience or skills).
+Any [REDACTED_*] tokens are intentional privacy placeholders; never attempt to guess or invent personal names, emails, phones, or addresses.
 
 Respond strictly in valid JSON with no markdown code fences:
 {
   "recommended_title": "<concise 3-6 word label for this CV version, e.g. 'ML Systems Engineer CV'>",
-  "summary": "<2-3 crisp sentences summarizing the candidate's level, core technical strengths, and domain focus>",
+  "summary": "<2-3 crisp sentences summarizing the candidate's level, core technical strengths, and domain focus without repeating redacted PII>",
   "skills": ["<up to 15 concrete skills, languages, frameworks, or research areas found in the CV>"],
   "highlights": ["<3-5 concrete strengths or high-impact bullet improvement tips grounded in the CV>"],
   "cleaned_text": "<clean structured Markdown version of the CV text>"
@@ -442,13 +455,13 @@ Respond strictly in valid JSON with no markdown code fences:
       ? [
           {
             type: "text" as const,
-            text: "Extract the CV content, skills, summary, and actionable review highlights from this CV image.",
+            text: "Extract the CV content, skills, summary, and actionable review highlights from this CV image without copying personal contact details like email, phone, or street address.",
           },
           { type: "image_url" as const, image_url: { url: visionDataUrl } },
         ]
       : `CV Text:\n\n${cvText.slice(0, 28_000)}`;
 
-    const parsed = await runWorkspaceAiJson<{
+    const aiRes = await runWorkspaceAiJsonWithPrivacy<{
       recommended_title?: string;
       summary?: string;
       skills?: unknown[];
@@ -460,8 +473,10 @@ Respond strictly in valid JSON with no markdown code fences:
       systemPrompt,
       userContent,
       creditCost: 1,
+      scrubLeadingCvName: !visionDataUrl,
     });
 
+    const parsed = aiRes.data;
     const skills = Array.isArray(parsed.skills)
       ? parsed.skills.filter((s): s is string => typeof s === "string").slice(0, 20)
       : [];
@@ -491,6 +506,7 @@ Respond strictly in valid JSON with no markdown code fences:
       skills,
       highlights,
       cleaned_text: cleanedText || undefined,
+      piiScrubbedCount: aiRes.piiScrubbedCount,
     };
   },
 });
@@ -514,6 +530,7 @@ export const tailorCvForTarget = action({
     missing_keywords: string[];
     tailored_bullets: string[];
     tailored_cv_markdown: string;
+    piiScrubbedCount: number;
   }> => {
     const { doc, workspaceId } = await ctx.runQuery(
       internal.documents.getDocumentForAi,
@@ -542,8 +559,14 @@ export const tailorCvForTarget = action({
       );
     }
 
+    const preScrubCv = scrubPrivateInfo(sourceCvText.slice(0, 20_000), undefined, {
+      scrubLeadingCvName: true,
+    });
+
     const systemPrompt = `You are a precision CV strategist helping a candidate tailor an existing CV for a specific target application.
-Strict honesty rule: ONLY reorder, emphasize, and sharpen experience, metrics, projects, and skills that already exist in the candidate's CV. NEVER fabricate employers, degrees, titles, or fake metrics.
+Strict honesty & privacy rules:
+- ONLY reorder, emphasize, and sharpen experience, metrics, projects, and skills that already exist in the candidate's CV. NEVER fabricate employers, degrees, titles, or fake metrics.
+- Any [REDACTED_*] tokens (like [REDACTED_NAME], [REDACTED_EMAIL], [REDACTED_PHONE], [REDACTED_ADDRESS], [REDACTED_LINKEDIN]) are intentional privacy placeholders. Preserve them as placeholders; NEVER invent personal names, emails, or contact info.
 
 Respond strictly in valid JSON with no markdown code fences:
 {
@@ -560,12 +583,12 @@ Respond strictly in valid JSON with no markdown code fences:
       args.customInstructions?.trim()
         ? `User Tailoring Instructions:\n${args.customInstructions.trim()}`
         : null,
-      `Candidate Master CV:\n${sourceCvText.slice(0, 20_000)}`,
+      `Candidate Master CV:\n${preScrubCv.text}`,
     ]
       .filter(Boolean)
       .join("\n\n---\n\n");
 
-    const result = await runWorkspaceAiJson<{
+    const aiRes = await runWorkspaceAiJsonWithPrivacy<{
       title?: string;
       diff_summary?: string;
       matched_keywords?: unknown[];
@@ -580,6 +603,8 @@ Respond strictly in valid JSON with no markdown code fences:
       creditCost: 1,
     });
 
+    const result = aiRes.data;
+    const totalScrubbed = preScrubCv.redactedCount + aiRes.piiScrubbedCount;
     const title =
       typeof result.title === "string" && result.title.trim()
         ? result.title.trim()
@@ -600,7 +625,7 @@ Respond strictly in valid JSON with no markdown code fences:
     const tailoredMarkdown =
       typeof result.tailored_cv_markdown === "string" && result.tailored_cv_markdown.trim()
         ? result.tailored_cv_markdown.trim()
-        : sourceCvText;
+        : preScrubCv.text;
 
     const createdDocumentId = await ctx.runMutation(
       internal.documents.saveTailoredCvVersion,
@@ -626,6 +651,7 @@ Respond strictly in valid JSON with no markdown code fences:
       missing_keywords: missingKeywords,
       tailored_bullets: tailoredBullets,
       tailored_cv_markdown: tailoredMarkdown,
+      piiScrubbedCount: totalScrubbed,
     };
   },
 });

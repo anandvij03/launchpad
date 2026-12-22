@@ -1,6 +1,7 @@
 import type { ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { scrubAiPayload } from "./piiScrub";
 
 export type AiProviderId = "openrouter" | "openai" | "gemini" | "custom";
 
@@ -305,7 +306,13 @@ export async function performChatCompletion({
   }
 }
 
-export async function runWorkspaceAiJson<T = any>(
+export interface AiRunResult<T> {
+  data: T;
+  piiScrubbedCount: number;
+  piiCategories: string[];
+}
+
+export async function runWorkspaceAiJsonWithPrivacy<T = any>(
   ctx: ActionCtx,
   {
     workspace_id,
@@ -314,6 +321,7 @@ export async function runWorkspaceAiJson<T = any>(
     userContent,
     creditCost = 1,
     modelOverride,
+    scrubLeadingCvName = false,
   }: {
     workspace_id?: Id<"workspaces">;
     title: string;
@@ -321,8 +329,9 @@ export async function runWorkspaceAiJson<T = any>(
     userContent: AiMessageContent;
     creditCost?: number;
     modelOverride?: string;
+    scrubLeadingCvName?: boolean;
   }
-): Promise<T> {
+): Promise<AiRunResult<T>> {
   const exec = await ctx.runMutation(
     internal.aiSettings.resolveAndConsumeAiExecution,
     {
@@ -330,6 +339,10 @@ export async function runWorkspaceAiJson<T = any>(
       creditCost,
     }
   );
+
+  const scrubbed = scrubAiPayload(systemPrompt, userContent, exec.piiHints, {
+    scrubLeadingCvName,
+  });
 
   const isByok = exec.mode === "byok";
   const platformEnv = !isByok ? resolvePlatformAiFromEnv() : null;
@@ -377,8 +390,8 @@ export async function runWorkspaceAiJson<T = any>(
         model: activeModel,
         provider,
         title,
-        systemPrompt,
-        userContent,
+        systemPrompt: scrubbed.systemPrompt,
+        userContent: scrubbed.userContent,
         includeResponseFormat: true,
         openrouterRequireZdr,
       });
@@ -391,8 +404,8 @@ export async function runWorkspaceAiJson<T = any>(
           model: activeModel,
           provider,
           title,
-          systemPrompt,
-          userContent,
+          systemPrompt: scrubbed.systemPrompt,
+          userContent: scrubbed.userContent,
           includeResponseFormat: false,
           openrouterRequireZdr,
         });
@@ -415,8 +428,8 @@ export async function runWorkspaceAiJson<T = any>(
           model: activeModel,
           provider,
           title,
-          systemPrompt,
-          userContent,
+          systemPrompt: scrubbed.systemPrompt,
+          userContent: scrubbed.userContent,
           includeResponseFormat: provider !== "custom",
           openrouterRequireZdr,
         });
@@ -452,16 +465,24 @@ export async function runWorkspaceAiJson<T = any>(
     }
 
     const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    let parsedJson: T;
     try {
-      return JSON.parse(cleaned) as T;
+      parsedJson = JSON.parse(cleaned) as T;
     } catch {
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]) as T;
+        parsedJson = JSON.parse(jsonMatch[0]) as T;
+      } else {
+        console.error(`Invalid JSON from AI (${title}):`, content);
+        throw new Error("AI model did not return valid JSON.");
       }
-      console.error(`Invalid JSON from AI (${title}):`, content);
-      throw new Error("AI model did not return valid JSON.");
     }
+
+    return {
+      data: parsedJson,
+      piiScrubbedCount: scrubbed.redactedCount,
+      piiCategories: scrubbed.categories,
+    };
   } catch (err) {
     if (exec.deductedCredits > 0) {
       await ctx.runMutation(internal.aiSettings.refundAiCredits, {
@@ -471,4 +492,20 @@ export async function runWorkspaceAiJson<T = any>(
     }
     throw err;
   }
+}
+
+export async function runWorkspaceAiJson<T = any>(
+  ctx: ActionCtx,
+  args: {
+    workspace_id?: Id<"workspaces">;
+    title: string;
+    systemPrompt: string;
+    userContent: AiMessageContent;
+    creditCost?: number;
+    modelOverride?: string;
+    scrubLeadingCvName?: boolean;
+  }
+): Promise<T> {
+  const result = await runWorkspaceAiJsonWithPrivacy<T>(ctx, args);
+  return result.data;
 }

@@ -189,6 +189,16 @@ export const resolveAndConsumeAiExecution = internalMutation({
       record = (await ctx.db.get(id))!;
     }
 
+    const userSettings = await ctx.db
+      .query("userSettings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .first();
+    const piiHints = {
+      fullName: userSettings?.full_name,
+      email: userSettings?.email,
+      phone: userSettings?.phone,
+    };
+
     const provider: AiProviderId = record.byok_provider ?? "openrouter";
     const byokReady =
       record.mode === "byok" &&
@@ -205,6 +215,7 @@ export const resolveAndConsumeAiExecution = internalMutation({
         model: record.byok_model || DEFAULT_MODEL_BY_PROVIDER[provider],
         openrouterRequireZdr: record.byok_openrouter_zdr ?? true,
         deductedCredits: 0,
+        piiHints,
       };
     }
 
@@ -232,6 +243,7 @@ export const resolveAndConsumeAiExecution = internalMutation({
       model: DEFAULT_MODEL_BY_PROVIDER.openrouter,
       openrouterRequireZdr: true,
       deductedCredits: cost,
+      piiHints,
     };
   },
 });

@@ -128,6 +128,14 @@ export default function PrivacyPolicyPage() {
             You should avoid entering sensitive credentials, financial account
             numbers, or government identification numbers into AI prompts.
           </li>
+          <li>
+            <strong>Optional Chrome Extension (Launchpad Clipper):</strong> When
+            you pair and trigger the optional Launchpad Chrome extension, it
+            reads the active tab&apos;s URL, visible text, highlighted selection,
+            or (only when you click Vision) a screenshot of the active tab and
+            sends that data solely to your connected Launchpad workspace and
+            configured AI provider.
+          </li>
         </ul>
       </section>
 

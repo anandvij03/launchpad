@@ -15,6 +15,7 @@ import {
   markStorageUploadAttached,
   requireWorkspaceStorageUpload,
 } from "./documentHelpers";
+import { scrubPrivateInfo } from "./piiScrub";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CURRENT_POLICY_VERSION = "2026-12-11";
@@ -1032,9 +1033,7 @@ export const importWorkspaceData = mutation({
 
 function redactPiiText(value?: string | null): string | undefined {
   if (!value) return value ?? undefined;
-  return value
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[REDACTED EMAIL]")
-    .replace(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}/g, "[REDACTED PHONE]");
+  return scrubPrivateInfo(value).text;
 }
 
 /**
