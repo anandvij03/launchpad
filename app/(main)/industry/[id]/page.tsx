@@ -13,8 +13,10 @@ import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { formatDate, cn, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
+import { useFeedback } from "@/components/ui/feedback";
 
 export default function ApplicationDetailPage() {
+  const { toast, confirm } = useFeedback();
   const params = useParams();
   const router = useRouter();
   const oppId = params.id as Id<"opportunities">;
@@ -94,14 +96,21 @@ export default function ApplicationDetailPage() {
         opportunityId: appDetails.opportunity._id,
       });
     } catch (e: any) {
-      alert(e.message || "Failed to calculate score.");
+      toast.error(e.message || "Failed to calculate score.");
     } finally {
       setIsScoring(false);
     }
   };
 
   const handleDelete = async () => {
-    if (confirm("Are you sure you want to delete this opportunity and its associated application? This action cannot be undone.")) {
+    if (
+      await confirm({
+        title: "Delete this opportunity?",
+        description: "This will delete the opportunity and its associated application. This action cannot be undone.",
+        confirmLabel: "Delete Opportunity",
+        destructive: true,
+      })
+    ) {
       await deleteOpp({ id: oppId });
       router.push('/industry');
     }
@@ -114,7 +123,13 @@ export default function ApplicationDetailPage() {
 
   const handleDiscard = async () => {
     if (!appDetails?.opportunity) return;
-    if (confirm("Are you sure you want to discard this draft?")) {
+    if (
+      await confirm({
+        title: "Discard this draft?",
+        confirmLabel: "Discard",
+        destructive: true,
+      })
+    ) {
       await discardDraft({ id: appDetails.opportunity._id });
       router.push('/industry');
     }

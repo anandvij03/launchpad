@@ -1,13 +1,20 @@
-import { mutation, query, MutationCtx } from "./_generated/server";
+import { contactFields } from "./contactFields";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import {
   normalizeEmail,
   requireAuthenticatedIdentity,
   requireWorkspaceRole,
   resolveTargetWorkspace,
-  WorkspaceRole,
+  type WorkspaceRole,
 } from "./authHelpers";
+
+import {
+  deleteDocumentsAndUnreferencedBlobs,
+  markStorageUploadAttached,
+  requireWorkspaceStorageUpload,
+} from "./documentHelpers";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CURRENT_POLICY_VERSION = "2026-12-11";
@@ -19,7 +26,6 @@ const WORKSPACE_SCOPED_TABLES = [
   "applications",
   "programs",
   "grad_applications",
-  "documents",
   "deadline_events",
   "test_preps",
   "notes",
@@ -27,22 +33,39 @@ const WORKSPACE_SCOPED_TABLES = [
   "scholarships",
   "recommender_messages",
   "essay_drafts",
+  "workspace_ai_settings",
+  "recommender_document_shares",
+  "upload_tickets",
 ] as const;
 
 async function purgeWorkspaceAndData(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
-  const docStorageIds = new Set<Id<"_storage">>();
-
   const docs = await ctx.db
     .query("documents")
     .withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId))
     .collect();
-  for (const doc of docs) {
-    if (doc.storage_id) {
-      docStorageIds.add(doc.storage_id);
+
+  const { deletedCount } = await deleteDocumentsAndUnreferencedBlobs(ctx, {
+    workspaceId,
+    documents: docs,
+  });
+
+  // Clean up any unattached storage uploads that belong to this workspace
+  const workspaceUploads = await ctx.db
+    .query("storage_uploads")
+    .withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId))
+    .collect();
+  for (const upload of workspaceUploads) {
+    const stillReferencedGlobally = await ctx.db
+      .query("documents")
+      .withIndex("by_storage_id", (q) => q.eq("storage_id", upload.storage_id))
+      .first();
+    await ctx.db.delete(upload._id);
+    if (!stillReferencedGlobally) {
+      await ctx.storage.delete(upload.storage_id).catch(() => {});
     }
   }
 
-  let deletedRecords = 0;
+  let deletedRecords = deletedCount;
   for (const table of WORKSPACE_SCOPED_TABLES) {
     const rows = await ctx.db
       .query(table)
@@ -51,19 +74,6 @@ async function purgeWorkspaceAndData(ctx: MutationCtx, workspaceId: Id<"workspac
     for (const row of rows) {
       await ctx.db.delete(row._id);
       deletedRecords++;
-    }
-  }
-
-  // Delete unreferenced storage blobs after document rows are removed
-  if (docStorageIds.size > 0) {
-    for (const storageId of docStorageIds) {
-      const stillReferenced = await ctx.db
-        .query("documents")
-        .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
-        .first();
-      if (!stillReferenced) {
-        await ctx.storage.delete(storageId);
-      }
     }
   }
 
@@ -107,25 +117,10 @@ export const ensurePersonalWorkspace = mutation({
     }
     const now = Date.now();
 
-    // 1. Find existing personal workspace by user_id, falling back to email claim
     let personalWorkspace = await ctx.db
       .query("workspaces")
       .withIndex("by_owner_user", (q) => q.eq("owner_user_id", user.subject))
       .first();
-
-    if (!personalWorkspace && user.email) {
-      const byEmail = await ctx.db
-        .query("workspaces")
-        .withIndex("by_owner_email", (q) => q.eq("owner_email", user.email))
-        .first();
-      if (byEmail) {
-        await ctx.db.patch(byEmail._id, {
-          owner_user_id: user.subject,
-          owner_username: user.username || byEmail.owner_username,
-        });
-        personalWorkspace = { ...byEmail, owner_user_id: user.subject };
-      }
-    }
 
     if (!personalWorkspace) {
       const policyVer = args.acceptedPolicyVersion?.trim() || CURRENT_POLICY_VERSION;
@@ -167,17 +162,18 @@ export const ensurePersonalWorkspace = mutation({
       });
     }
 
-    // 2. Bind auth user_id & profile metadata onto any active email whitelist rows for this user
-    if (user.email) {
+    if (user.emailVerified) {
       const emailInvites = await ctx.db
         .query("workspace_members")
         .withIndex("by_email", (q) => q.eq("email", user.email))
         .collect();
 
       for (const invite of emailInvites) {
-        if (invite.status === "active" && (!invite.user_id || invite.user_id !== user.subject)) {
+        if (invite.status === "active" && !invite.user_id && invite.role !== "owner" &&
+            (invite.invite_expires_at ?? 0) > now) {
           await ctx.db.patch(invite._id, {
             user_id: user.subject,
+            invite_expires_at: undefined,
             display_name: user.name || user.username || invite.display_name,
             updated_at: now,
           });
@@ -235,39 +231,27 @@ export const listAccessibleWorkspaces = query({
       });
     }
 
-    const memberRows = [
-      ...(await ctx.db
-        .query("workspace_members")
-        .withIndex("by_user", (q) => q.eq("user_id", user.subject))
-        .collect()),
-      ...(user.email
-        ? await ctx.db
-            .query("workspace_members")
-            .withIndex("by_email", (q) => q.eq("email", user.email))
-            .collect()
-        : []),
-    ];
+    const memberRows = await ctx.db
+      .query("workspace_members")
+      .withIndex("by_user", (q) => q.eq("user_id", user.subject))
+      .collect();
 
     for (const row of memberRows) {
       if (row.status !== "active") continue;
       const ws = await ctx.db.get(row.workspace_id);
       if (!ws) continue;
 
-      const isOwner =
-        ws.owner_user_id === user.subject ||
-        (user.email && normalizeEmail(ws.owner_email) === user.email);
-      const effectiveRole: WorkspaceRole = isOwner ? "owner" : row.role;
+      if (row.role === "owner") continue;
       const existing = workspaceMap.get(String(ws._id));
-
-      if (!existing || effectiveRole === "owner") {
+      if (!existing || (existing.role === "viewer" && row.role === "editor")) {
         workspaceMap.set(String(ws._id), {
           _id: ws._id,
           name: ws.name,
           owner_user_id: ws.owner_user_id,
           owner_email: ws.owner_email,
           owner_username: ws.owner_username,
-          role: effectiveRole,
-          isPersonal: Boolean(isOwner),
+          role: row.role,
+          isPersonal: false,
           created_at: ws.created_at,
           terms_accepted_at: ws.terms_accepted_at,
           policy_version: ws.policy_version,
@@ -369,10 +353,13 @@ export const addOrUpdateWhitelistMember = mutation({
       )
       .first();
 
+    const expiresAt = now + 7 * 24 * 60 * 60 * 1000;
     if (existing) {
+      if (existing.role === "owner") throw new Error("Cannot modify the workspace owner.");
       await ctx.db.patch(existing._id, {
         role,
         status: "active",
+        ...(existing.user_id ? {} : { invited_at: now, invite_expires_at: expiresAt }),
         invited_by: user.subject,
         updated_at: now,
       });
@@ -386,6 +373,7 @@ export const addOrUpdateWhitelistMember = mutation({
       status: "active",
       invited_by: user.subject,
       invited_at: now,
+      invite_expires_at: expiresAt,
       updated_at: now,
     });
   },
@@ -489,7 +477,7 @@ export const exportWorkspaceData = query({
       workspace,
       userSettings,
       organizations,
-      persons,
+      persons: persons.map(contactFields),
       programs,
       grad_applications,
       opportunities,
@@ -545,6 +533,7 @@ export const importWorkspaceData = mutation({
 
     const blobMap = new Map<string, Id<"_storage">>();
     for (const item of reloadedBlobs || []) {
+      await requireWorkspaceStorageUpload(ctx, workspaceId, item.storage_id);
       blobMap.set(item.old_doc_id, item.storage_id);
     }
 
@@ -676,28 +665,15 @@ export const importWorkspaceData = mutation({
         continue;
       }
 
-      // Avoid portal_token collision or low-entropy tokens in Prod
-      let portalToken = p.portal_token;
-      if (portalToken) {
-        const isWeakToken = typeof portalToken !== "string" || portalToken.length < 16;
-        const tokenCollision = isWeakToken
-          ? true
-          : await ctx.db
-              .query("persons")
-              .withIndex("by_portal_token", (q) => q.eq("portal_token", portalToken))
-              .first();
-        if (tokenCollision) {
-          const randomBytes = new Uint8Array(16);
-          crypto.getRandomValues(randomBytes);
-          portalToken = `rec_${Array.from(randomBytes).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
-        }
-      }
-
       const clean = stripSystemFields(p);
       const newId = await ctx.db.insert("persons", {
         ...clean,
         organization_id: remappedOrgId,
-        portal_token: portalToken,
+        portal_token: undefined,
+        portal_digest: undefined,
+        portal_token_created_at: undefined,
+        portal_expires_at: undefined,
+        portal_enabled: false,
         linked_opportunity_ids: undefined,
         linked_program_ids: undefined,
         workspace_id: workspaceId,
@@ -797,9 +773,11 @@ export const importWorkspaceData = mutation({
     for (const doc of incomingDocs) {
       const oldId = String(doc._id || doc.id || "");
       const remappedTargetId =
-        doc.target_type === "master_template"
-          ? undefined
-          : mapId(doc.target_id) || doc.target_id;
+        doc.target_type === "master_template" ? undefined : mapId(doc.target_id);
+      if (doc.target_type !== "master_template" && !remappedTargetId) {
+        bump("documents", "skipped");
+        continue;
+      }
       const dedupKey = `${doc.type}|${doc.target_type}|${remappedTargetId || ""}|${doc.version}|${doc.created_at}`;
       if (docLookup.has(dedupKey)) {
         bump("documents", "skipped");
@@ -809,12 +787,16 @@ export const importWorkspaceData = mutation({
       const reuploadedUrl = reuploadedStorageId
         ? await ctx.storage.getUrl(reuploadedStorageId)
         : null;
+      if (reuploadedStorageId) {
+        await markStorageUploadAttached(ctx, workspaceId, reuploadedStorageId);
+      }
       const clean = stripSystemFields(doc);
       const newId = await ctx.db.insert("documents", {
         ...clean,
         target_id: remappedTargetId,
         storage_id: reuploadedStorageId,
         file_url: reuploadedUrl || doc.file_url || "",
+        shared_with_recommenders: undefined,
         workspace_id: workspaceId,
       });
       docLookup.add(dedupKey);
@@ -1136,7 +1118,6 @@ export const exportRedactedWorkspaceData = query({
         fit_score: p.fit_score,
         fit_rationale: redactPiiText(p.fit_rationale),
         profile_url: p.profile_url,
-        portal_token: p.portal_token ? "[REDACTED TOKEN]" : undefined,
         recommender_packet_notes: redactPiiText(p.recommender_packet_notes),
       })),
       programs: programs.map((p) => ({
@@ -1324,21 +1305,8 @@ export const deleteOwnedWorkspace = mutation({
         .query("workspaces")
         .withIndex("by_owner_user", (q) => q.eq("owner_user_id", user.subject))
         .collect();
-      const ownedByEmail = user.email
-        ? await ctx.db
-            .query("workspaces")
-            .withIndex("by_owner_email", (q) => q.eq("owner_email", user.email))
-            .collect()
-        : [];
-
-      const ownedMap = new Map<string, Id<"workspaces">>();
-      ownedMap.set(String(workspaceId), workspaceId);
-      for (const ws of [...ownedBySubject, ...ownedByEmail]) {
-        ownedMap.set(String(ws._id), ws._id);
-      }
-
-      for (const wsId of ownedMap.values()) {
-        deletedRecords += await purgeWorkspaceAndData(ctx, wsId);
+      for (const workspace of ownedBySubject) {
+        deletedRecords += await purgeWorkspaceAndData(ctx, workspace._id);
       }
 
       // Remove caller's memberships in any other shared workspaces
@@ -1346,23 +1314,9 @@ export const deleteOwnedWorkspace = mutation({
         .query("workspace_members")
         .withIndex("by_user", (q) => q.eq("user_id", user.subject))
         .collect();
-      const byEmailMemberships = user.email
-        ? await ctx.db
-            .query("workspace_members")
-            .withIndex("by_email", (q) => q.eq("email", user.email))
-            .collect()
-        : [];
-
-      const memberIds = new Set<Id<"workspace_members">>();
-      for (const m of [...byUserMemberships, ...byEmailMemberships]) {
-        memberIds.add(m._id);
-      }
-      for (const memberId of memberIds) {
-        const existing = await ctx.db.get(memberId);
-        if (existing) {
-          await ctx.db.delete(memberId);
-          deletedRecords++;
-        }
+      for (const member of byUserMemberships) {
+        await ctx.db.delete(member._id);
+        deletedRecords++;
       }
     } else {
       deletedRecords = await purgeWorkspaceAndData(ctx, workspaceId);

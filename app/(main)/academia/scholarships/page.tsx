@@ -11,8 +11,10 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { useFeedback } from "@/components/ui/feedback";
 
 export default function ScholarshipsPage() {
+  const { confirm } = useFeedback();
   const scholarships = useWorkspaceQuery(api.scholarships.listAll);
   const createScholarship = useWorkspaceMutation(api.scholarships.create);
   const updateScholarship = useWorkspaceMutation(api.scholarships.update);
@@ -92,7 +94,6 @@ export default function ScholarshipsPage() {
     await updateScholarshipStatus({
       id,
       status: newStatus as any,
-      applied_at: newStatus === "applied" ? Date.now() : undefined,
     });
   };
 
@@ -126,7 +127,13 @@ export default function ScholarshipsPage() {
   };
 
   const handleDelete = async (id: Id<"scholarships">) => {
-    if (confirm("Are you sure you want to delete this scholarship?")) {
+    if (
+      await confirm({
+        title: "Delete this scholarship?",
+        confirmLabel: "Delete",
+        destructive: true,
+      })
+    ) {
       await deleteScholarship({ id });
     }
   };

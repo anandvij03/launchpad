@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useWorkspaceAction, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useAuth } from "@workos-inc/authkit-nextjs/components";
 import { 
   Dialog 
@@ -24,9 +24,9 @@ import {
   Clock, 
   RefreshCw,
   Lock,
-  Unlock
 } from "lucide-react";
 import { cn, formatDate, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { useFeedback } from "@/components/ui/feedback";
 
 interface RecommenderPortalModalProps {
   open: boolean;
@@ -43,22 +43,25 @@ export function RecommenderPortalModal({
   assignedApps,
   initialTab,
 }: RecommenderPortalModalProps) {
+  const { toast } = useFeedback();
   const [copied, setCopied] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<"link" | "packet_notes" | "focus_points" | "email_draft" | "messages">(
-    initialTab || "link"
-  );
+  const tabResetKey = `${recommender?._id ?? "none"}-${initialTab || "link"}-${open}`;
+  const [tabOverride, setTabOverride] = useState<{
+    key: string;
+    value: "link" | "packet_notes" | "focus_points" | "documents" | "email_draft" | "messages";
+  } | null>(null);
+  const activeTab =
+    tabOverride?.key === tabResetKey ? tabOverride.value : initialTab || "link";
+  const setActiveTab = (
+    value: "link" | "packet_notes" | "focus_points" | "documents" | "email_draft" | "messages"
+  ) => setTabOverride({ key: tabResetKey, value });
 
-  React.useEffect(() => {
-    if (initialTab && open) {
-      setActiveTab(initialTab);
-    }
-  }, [initialTab, open]);
-
-  const generateToken = useWorkspaceMutation(api.recommenderPortal.generatePortalToken);
+  const generateToken = useWorkspaceAction(api.recommenderPortal.generatePortalToken);
   const togglePortal = useWorkspaceMutation(api.recommenderPortal.togglePortalAccess);
   const updatePacketNotes = useWorkspaceMutation(api.recommenderPortal.updateRecommenderPacketNotes);
   const updateFocusPoints = useWorkspaceMutation(api.recommenderPortal.updateLetterFocusPoints);
+  const toggleDocSharing = useWorkspaceMutation(api.recommenderPortal.toggleDocumentSharing);
   const updateProgram = useWorkspaceMutation(api.programs.update);
 
   const { user } = useAuth();
@@ -67,6 +70,11 @@ export function RecommenderPortalModal({
     api.recommenderPortal.getRecommenderMessages,
     recommender?._id ? { recommender_id: recommender._id } : "skip"
   );
+  const shareableDocs = useWorkspaceQuery(
+    api.recommenderPortal.listRecommenderDocumentShares,
+    recommender?._id ? { recommender_id: recommender._id } : "skip"
+  );
+  const [togglingDocId, setTogglingDocId] = useState<string | null>(null);
   const applicantName =
     userSettings?.full_name?.trim() ||
     [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() ||
@@ -75,6 +83,7 @@ export function RecommenderPortalModal({
   const [notes, setNotes] = useState(recommender?.recommender_packet_notes || "");
   const [isSavingNotes, setIsSavingNotes] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [issuedToken, setIssuedToken] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
 
   // Focus points per program state
@@ -131,8 +140,8 @@ export function RecommenderPortalModal({
   if (!recommender) return null;
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const portalUrl = recommender.portal_token
-    ? `${origin}/portal/recommender/${recommender.portal_token}`
+  const portalUrl = issuedToken && recommender.portal_enabled
+    ? `${origin}/portal/recommender/${issuedToken}`
     : "";
 
   const handleCopyLink = () => {
@@ -145,9 +154,9 @@ export function RecommenderPortalModal({
   const handleGenerateToken = async () => {
     setIsGenerating(true);
     try {
-      await generateToken({ person_id: recommender._id });
+      setIssuedToken(await generateToken({ person_id: recommender._id }));
     } catch (err: any) {
-      alert("Failed to generate link: " + err.message);
+      toast.error("Failed to generate link: " + err.message);
     } finally {
       setIsGenerating(false);
     }
@@ -157,9 +166,9 @@ export function RecommenderPortalModal({
     setIsSavingNotes(true);
     try {
       await updatePacketNotes({ person_id: recommender._id, notes });
-      alert("Packet guidance note saved successfully!");
+      toast.success("Packet guidance note saved successfully!");
     } catch (err: any) {
-      alert("Failed to save note: " + err.message);
+      toast.error("Failed to save note: " + err.message);
     } finally {
       setIsSavingNotes(false);
     }
@@ -177,7 +186,7 @@ export function RecommenderPortalModal({
       setSavedChannelProgId(programId);
       setTimeout(() => setSavedChannelProgId(null), 2500);
     } catch (err: any) {
-      alert("Failed to update submission method: " + err.message);
+      toast.error("Failed to update submission method: " + err.message);
     } finally {
       setSavingChannelProgId(null);
     }
@@ -193,7 +202,7 @@ export function RecommenderPortalModal({
       setSavedUrlProgId(programId);
       setTimeout(() => setSavedUrlProgId(null), 2500);
     } catch (err: any) {
-      alert("Failed to save portal URL: " + err.message);
+      toast.error("Failed to save portal URL: " + err.message);
     } finally {
       setSavingUrlProgId(null);
     }
@@ -211,7 +220,7 @@ export function RecommenderPortalModal({
       setSavedFocusProgId(programId);
       setTimeout(() => setSavedFocusProgId(null), 2500);
     } catch (err: any) {
-      alert("Failed to save note: " + err.message);
+      toast.error("Failed to save note: " + err.message);
     } finally {
       setSavingFocusProgId(null);
     }
@@ -229,7 +238,7 @@ export function RecommenderPortalModal({
       setSavedDateProgId(programId);
       setTimeout(() => setSavedDateProgId(null), 2500);
     } catch (err: any) {
-      alert("Failed to update portal date: " + err.message);
+      toast.error("Failed to update portal date: " + err.message);
     } finally {
       setSavingDateProgId(null);
     }
@@ -319,6 +328,17 @@ ${applicantName || "[Your Name]"}`;
             Submission Method & Notes ({assignedApps.length})
           </button>
           <button
+            onClick={() => setActiveTab("documents")}
+            className={cn(
+              "px-3 py-1.5 rounded-md font-medium transition-colors shrink-0",
+              activeTab === "documents"
+                ? "bg-academia/15 text-academia border border-academia/30 font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Shared Docs ({shareableDocs ? shareableDocs.filter((d: any) => d.shared).length : 0})
+          </button>
+          <button
             onClick={() => setActiveTab("email_draft")}
             className={cn(
               "px-3 py-1.5 rounded-md font-medium transition-colors shrink-0",
@@ -357,31 +377,29 @@ ${applicantName || "[Your Name]"}`;
                     Public Portal Access URL
                   </h4>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    No account or password required for {recommender.name}.
+                    Copy the link before closing. It expires after 30 days.
                   </p>
                 </div>
 
-                {recommender.portal_token && (
+                {recommender.portal_enabled && (
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => togglePortal({ person_id: recommender._id, enabled: recommender.portal_enabled === false })}
-                    className="h-7 text-xs flex items-center gap-1.5"
+                    onClick={async () => {
+                      try {
+                        await togglePortal({ person_id: recommender._id, enabled: false });
+                        setIssuedToken("");
+                      } catch {
+                        toast.error("Could not revoke the link. Please try again.");
+                      }
+                    }}
                   >
-                    {recommender.portal_enabled === false ? (
-                      <>
-                        <Unlock className="w-3 h-3 text-emerald-500" /> Enable Access
-                      </>
-                    ) : (
-                      <>
-                        <Lock className="w-3 h-3 text-muted-foreground" /> Disable Access
-                      </>
-                    )}
+                    <Lock className="w-3 h-3 mr-1" /> Revoke link
                   </Button>
                 )}
               </div>
 
-              {recommender.portal_token ? (
+              {portalUrl ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <Input
@@ -448,14 +466,16 @@ ${applicantName || "[Your Name]"}`;
               ) : (
                 <div className="py-4 text-center space-y-3">
                   <p className="text-xs text-muted-foreground">
-                    A secure public URL has not been generated for this recommender yet.
+                    {recommender.portal_enabled
+                      ? "A link is active. Generating a replacement will immediately revoke it."
+                      : "Generate a link to give this recommender portal access."}
                   </p>
                   <Button
                     onClick={handleGenerateToken}
                     disabled={isGenerating}
                     className="bg-academia hover:bg-academia/90 text-white text-xs h-8"
                   >
-                    {isGenerating ? "Generating..." : "Generate Portal Link"}
+                    {isGenerating ? "Generating..." : recommender.portal_enabled ? "Replace active link" : "Generate portal link"}
                   </Button>
                 </div>
               )}
@@ -464,7 +484,7 @@ ${applicantName || "[Your Name]"}`;
             <div className="p-3.5 rounded-lg bg-secondary/10 border border-border/40 text-xs text-muted-foreground space-y-1">
               <span className="font-semibold text-foreground">Security Note:</span>
               <p>
-                The professor will only see programs assigned specifically to them, their deadlines, focus notes, and documents you have uploaded (CV/SOP). They cannot see notes or ratings for other professors.
+                The professor will only see programs assigned specifically to them, their deadlines, focus notes, and the exact document versions you explicitly enable under Shared Docs. Uploaded documents can be revoked at any time.
               </p>
             </div>
           </div>
@@ -693,7 +713,74 @@ ${applicantName || "[Your Name]"}`;
           </div>
         )}
 
-        {/* ─── TAB 4: EMAIL DRAFT ────────────────────────────────────────────── */}
+        {/* ─── TAB 4: EXPLICIT SHARED DOCUMENTS ─────────────────────────────── */}
+        {activeTab === "documents" && (
+          <div className="space-y-3">
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p>
+                Documents are private by default. Toggle individual document versions below to grant or revoke access specifically for <strong className="text-foreground">{recommender.name}</strong>.
+              </p>
+              <p className="text-[11px] text-amber-500/90">
+                Uploaded files are served through a revocable portal endpoint and stop loading immediately once revoked. External links (such as Google Drive URLs) cannot be revoked by Launchpad after a copy is saved.
+              </p>
+            </div>
+
+            {!shareableDocs || shareableDocs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-muted-foreground italic bg-secondary/10 rounded-lg">
+                No documents uploaded in this workspace yet.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                {shareableDocs.map((doc: any) => (
+                  <div
+                    key={doc._id}
+                    className="p-3 rounded-lg bg-secondary/15 border border-border/60 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-foreground truncate capitalize">
+                        {doc.type.replace(/_/g, " ")} · v{doc.version}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {doc.target_label} · {doc.has_storage_blob ? "Uploaded file (revocable)" : "External link"}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={doc.shared ? "default" : "outline"}
+                      disabled={togglingDocId === doc._id}
+                      onClick={async () => {
+                        setTogglingDocId(doc._id);
+                        try {
+                          await toggleDocSharing({
+                            document_id: doc._id,
+                            recommender_id: recommender._id,
+                            shared: !doc.shared,
+                          });
+                        } catch (err: any) {
+                          toast.error("Failed to update sharing: " + (err?.message || "Unknown error"));
+                        } finally {
+                          setTogglingDocId(null);
+                        }
+                      }}
+                      className={cn(
+                        "h-7 text-[11px] px-3 shrink-0",
+                        doc.shared && "bg-academia hover:bg-academia/90 text-white"
+                      )}
+                    >
+                      {togglingDocId === doc._id
+                        ? "Saving..."
+                        : doc.shared
+                        ? "Shared (Revoke)"
+                        : "Share"}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ─── TAB 5: EMAIL DRAFT ────────────────────────────────────────────── */}
         {activeTab === "email_draft" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">

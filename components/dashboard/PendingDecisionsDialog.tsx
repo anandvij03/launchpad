@@ -18,6 +18,7 @@ import {
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn, formatDate, toSafeExternalUrl } from "@/lib/utils";
+import { useNow } from "@/lib/hooks";
 import { PendingDecisionItem } from "@/convex/systemMap";
 
 interface PendingDecisionsDialogProps {
@@ -32,6 +33,7 @@ export function PendingDecisionsDialog({
   items,
 }: PendingDecisionsDialogProps) {
   const [filterType, setFilterType] = useState<"all" | "programs" | "scholarships" | "industry">("all");
+  const now = useNow();
 
   const filteredItems = items.filter((item) => {
     if (filterType === "all") return true;
@@ -129,9 +131,8 @@ export function PendingDecisionsDialog({
         ) : (
           <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
             {filteredItems.map((item) => {
-              const now = Date.now();
-              const daysLeft = item.decisionDate 
-                ? Math.ceil((item.decisionDate - now) / (1000 * 60 * 60 * 24)) 
+              const daysLeft = item.decisionDate
+                ? Math.ceil((item.decisionDate - now) / (1000 * 60 * 60 * 24))
                 : null;
 
               return (

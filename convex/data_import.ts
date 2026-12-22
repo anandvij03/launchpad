@@ -184,7 +184,7 @@ export const upsertProgram = mutation({
       // Create new
       return await ctx.db.insert("programs", {
         workspace_id: workspace._id,
-        university: "Resolved via Org ID", // Will rely on organization lookup in UI
+        university: org.name,
         department: args.department,
         degree_type: args.degree_type,
         organization_id: args.university_id,
@@ -204,5 +204,88 @@ export const upsertProgram = mutation({
         ],
       });
     }
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Upsert Opportunity with Deduplication
+// ---------------------------------------------------------------------------
+export const upsertOpportunity = mutation({
+  args: {
+    workspace_id: v.optional(v.id("workspaces")),
+    organization_id: v.id("organizations"),
+    title: v.string(),
+    type: v.union(
+      v.literal("internship"),
+      v.literal("job"),
+      v.literal("capstone"),
+      v.literal("undergrad_thesis")
+    ),
+    source: v.union(
+      v.literal("career_page"),
+      v.literal("linkedin"),
+      v.literal("professor_outreach"),
+      v.literal("iaeste_daad_program"),
+      v.literal("cold_email"),
+      v.literal("manual_other")
+    ),
+    application_deadline: v.optional(v.number()),
+    website: v.optional(v.string()),
+    jd_text: v.string(),
+    ingestion_method: v.optional(
+      v.union(
+        v.literal("manual_paste"),
+        v.literal("screenshot_vision_api"),
+        v.literal("pdf_vision_api"),
+        v.literal("scraped")
+      )
+    ),
+  },
+  handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
+    const org = await ctx.db.get(args.organization_id);
+    if (!org || org.workspace_id !== workspace._id) {
+      throw new Error("Organization does not belong to this workspace.");
+    }
+
+    const existing = (
+      await ctx.db
+        .query("opportunities")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect()
+    ).filter((o) => o.organization_id === args.organization_id);
+
+    const matched = existing.find((o) => isSimilar(o.title, args.title));
+    if (matched) {
+      const patch: Record<string, unknown> = {};
+      if (args.application_deadline && !matched.application_deadline) {
+        patch.application_deadline = args.application_deadline;
+      }
+      if (args.website && !matched.website) {
+        patch.website = args.website;
+      }
+      if (args.jd_text.trim().length > matched.jd_text.trim().length) {
+        patch.jd_text = args.jd_text;
+      }
+      if (Object.keys(patch).length > 0) {
+        await ctx.db.patch(matched._id, patch);
+      }
+      return { id: matched._id, deduplicated: true };
+    }
+
+    const id = await ctx.db.insert("opportunities", {
+      workspace_id: workspace._id,
+      organization_id: args.organization_id,
+      title: args.title,
+      type: args.type,
+      source: args.source,
+      application_deadline: args.application_deadline,
+      website: args.website,
+      jd_text: args.jd_text,
+      ingestion_method: args.ingestion_method ?? "manual_paste",
+      status: "draft",
+    });
+
+    return { id, deduplicated: false };
   },
 });

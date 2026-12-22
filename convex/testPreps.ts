@@ -1,6 +1,10 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
+import {
+  assertRecordsInWorkspace,
+  resolveDocumentWorkspace,
+  resolveTargetWorkspace,
+} from "./authHelpers";
 
 export const listAll = query({
   args: { workspace_id: v.optional(v.id("workspaces")) },
@@ -168,7 +172,25 @@ export const update = mutation({
   handler: async (ctx, { id, workspace_id, ...fields }) => {
     const existing = await ctx.db.get(id);
     if (!existing) throw new Error("Test prep record not found");
-    await resolveDocumentWorkspace(ctx, existing.workspace_id, workspace_id, "editor");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      existing.workspace_id,
+      workspace_id,
+      "editor"
+    );
+
+    await assertRecordsInWorkspace(
+      ctx,
+      workspace._id,
+      fields.score_sent_programs,
+      "Program"
+    );
+    await assertRecordsInWorkspace(
+      ctx,
+      workspace._id,
+      fields.cleared_programs,
+      "Program"
+    );
 
     const patch = Object.fromEntries(
       Object.entries(fields).filter(([_, val]) => val !== undefined)
@@ -201,7 +223,13 @@ export const toggleScoreSent = mutation({
   handler: async (ctx, args) => {
     const testPrep = await ctx.db.get(args.testPrepId);
     if (!testPrep) throw new Error("Test prep record not found");
-    await resolveDocumentWorkspace(ctx, testPrep.workspace_id, args.workspace_id, "editor");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      testPrep.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
+    await assertRecordsInWorkspace(ctx, workspace._id, [args.programId], "Program");
 
     const currentList = testPrep.score_sent_programs || [];
     const exists = currentList.includes(args.programId);
@@ -247,7 +275,13 @@ export const toggleProgramCleared = mutation({
   handler: async (ctx, args) => {
     const testPrep = await ctx.db.get(args.testPrepId);
     if (!testPrep) throw new Error("Test prep record not found");
-    await resolveDocumentWorkspace(ctx, testPrep.workspace_id, args.workspace_id, "editor");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      testPrep.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
+    await assertRecordsInWorkspace(ctx, workspace._id, [args.programId], "Program");
 
     const currentList = testPrep.cleared_programs || [];
     const exists = currentList.includes(args.programId);

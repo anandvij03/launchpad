@@ -7,8 +7,10 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { useFeedback } from "@/components/ui/feedback";
 
 export function MastersNoteModal({ children }: { children: React.ReactNode }) {
+  const { toast } = useFeedback();
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -23,7 +25,7 @@ export function MastersNoteModal({ children }: { children: React.ReactNode }) {
 
   const handleSubmit = async () => {
     if (!formData.content) {
-      alert("Please enter note content.");
+      toast.error("Please enter note content.");
       return;
     }
     setIsSubmitting(true);
@@ -36,7 +38,7 @@ export function MastersNoteModal({ children }: { children: React.ReactNode }) {
       setOpen(false);
       setFormData({ type: "general_log", content: "", programId: "" });
     } catch (e: any) {
-      alert("Error saving note: " + e.message);
+      toast.error("Error saving note: " + e.message);
     } finally {
       setIsSubmitting(false);
     }

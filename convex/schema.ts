@@ -155,7 +155,9 @@ export default defineSchema({
     fit_rationale: v.optional(v.string()),
     profile_url: v.optional(v.string()),
     is_starred: v.optional(v.boolean()),
-    portal_token: v.optional(v.string()),
+    portal_token: v.optional(v.string()), // Legacy field. Never accepted for access.
+    portal_digest: v.optional(v.string()),
+    portal_expires_at: v.optional(v.number()),
     portal_token_created_at: v.optional(v.number()),
     portal_enabled: v.optional(v.boolean()),
     recommender_packet_notes: v.optional(v.string()),
@@ -163,7 +165,7 @@ export default defineSchema({
     .index("by_role", ["role"])
     .index("by_organization", ["organization_id"])
     .index("by_follow_up_at", ["follow_up_at"])
-    .index("by_portal_token", ["portal_token"])
+    .index("by_portal_digest", ["portal_digest"])
     .index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
@@ -471,8 +473,17 @@ export default defineSchema({
     // target_id is null when target_type === "master_template"
     target_id: v.optional(v.string()),          // doc 01: "ref? — null if master template"
     version: v.number(),
+    title: v.optional(v.string()),
+    file_name: v.optional(v.string()),
+    mime_type: v.optional(v.string()),
     storage_id: v.optional(v.id("_storage")),
     file_url: v.string(),
+    extracted_text: v.optional(v.string()),
+    ai_summary: v.optional(v.string()),
+    ai_skills: v.optional(v.array(v.string())),
+    ai_highlights: v.optional(v.array(v.string())),
+    ai_last_analyzed_at: v.optional(v.number()),
+    is_primary: v.optional(v.boolean()),
     diff_summary: v.optional(v.string()),       // what changed from master (SOP reuse, doc 05)
     created_at: v.number(),                     // Unix ms timestamp
     shared_with_recommenders: v.optional(v.boolean()),
@@ -482,6 +493,42 @@ export default defineSchema({
     .index("by_workspace", ["workspace_id"])
     .index("by_workspace_target", ["workspace_id", "target_type", "target_id"])
     .index("by_storage_id", ["storage_id"]),
+
+  // Server-issued single-use upload tickets bound to caller workspace and identity
+  upload_tickets: defineTable({
+    token_hash: v.string(),
+    workspace_id: v.id("workspaces"),
+    uploaded_by: v.string(),
+    expires_at: v.number(),
+    consumed_at: v.optional(v.number()),
+    storage_id: v.optional(v.id("_storage")),
+  })
+    .index("by_token_hash", ["token_hash"])
+    .index("by_workspace", ["workspace_id"]),
+
+  // Server-recorded ownership ledger for uploaded storage blobs
+  storage_uploads: defineTable({
+    storage_id: v.id("_storage"),
+    workspace_id: v.id("workspaces"),
+    uploaded_by: v.string(),
+    created_at: v.number(),
+    attached_at: v.optional(v.number()),
+  })
+    .index("by_storage_id", ["storage_id"])
+    .index("by_workspace", ["workspace_id"]),
+
+  // Explicit per-recommender, per-document-version sharing grants for recommender portal access
+  recommender_document_shares: defineTable({
+    workspace_id: v.id("workspaces"),
+    recommender_id: v.id("persons"),
+    document_id: v.id("documents"),
+    shared_by: v.string(),
+    shared_at: v.number(),
+  })
+    .index("by_workspace", ["workspace_id"])
+    .index("by_workspace_recommender", ["workspace_id", "recommender_id"])
+    .index("by_recommender_document", ["recommender_id", "document_id"])
+    .index("by_document", ["document_id"]),
 
   // -------------------------------------------------------------------------
   // DeadlineEvent — shared (doc 01, doc 06)
@@ -685,10 +732,35 @@ export default defineSchema({
     status: v.union(v.literal("active"), v.literal("revoked")),
     invited_by: v.string(),
     invited_at: v.number(),
+    invite_expires_at: v.optional(v.number()),
     updated_at: v.number(),
   })
     .index("by_workspace", ["workspace_id"])
     .index("by_email", ["email"])
     .index("by_user", ["user_id"])
     .index("by_workspace_email", ["workspace_id", "email"]),
+
+  // -------------------------------------------------------------------------
+  // Workspace AI Config & Credits (Server-guarded BYOK + Included Credits)
+  // -------------------------------------------------------------------------
+  workspace_ai_settings: defineTable({
+    workspace_id: v.id("workspaces"),
+    mode: v.union(v.literal("credits"), v.literal("byok")),
+    byok_provider: v.optional(
+      v.union(
+        v.literal("openrouter"),
+        v.literal("openai"),
+        v.literal("gemini"),
+        v.literal("custom")
+      )
+    ),
+    byok_api_key: v.optional(v.string()),
+    byok_key_preview: v.optional(v.string()),
+    byok_base_url: v.optional(v.string()),
+    byok_model: v.optional(v.string()),
+    byok_openrouter_zdr: v.optional(v.boolean()),
+    credits_remaining: v.number(),
+    credits_used: v.number(),
+    updated_at: v.number(),
+  }).index("by_workspace", ["workspace_id"]),
 });

@@ -28,12 +28,11 @@ export function PublicLandingView() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
       {/* Minimal Header */}
-      <header className="border-b border-border/50 bg-card/40 backdrop-blur-sm">
+      <header className="border-b border-border/50 bg-card/80">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
           <Link href="/" className="group">
             <BrandLogo
               size="md"
-              subtitle="Two-track career CRM"
               wordmarkClassName="group-hover:text-primary transition-colors"
             />
           </Link>
@@ -46,7 +45,7 @@ export function PublicLandingView() {
               onClick={() => openModal("sign-in")}
               className="text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              Sign In
+              Sign in
             </Button>
             <Button
               type="button"
@@ -54,7 +53,7 @@ export function PublicLandingView() {
               onClick={() => openModal("sign-up")}
               className="text-xs font-medium gap-1.5"
             >
-              <span>Get Started</span>
+              <span>Get started</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -65,18 +64,14 @@ export function PublicLandingView() {
       <main className="flex-1 flex items-center justify-center px-6 py-16">
         <div className="max-w-4xl w-full space-y-12">
           <div className="space-y-5 max-w-2xl">
-            <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-              Admissions &amp; Career Command Center
-            </p>
-            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.12]">
+            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.1]">
               One workspace for{" "}
-              <span className="text-academia">Grad School</span> and{" "}
-              <span className="text-industry">Industry</span> pipelines.
+              <span className="text-academia">grad school</span> and{" "}
+              <span className="text-industry">job recruiting</span>.
             </h1>
-            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-              Launchpad unifies graduate program shortlisting, Statement of
-              Purpose drafting, recommender portals, and internship or full-time
-              recruiting inside one private, isolated workspace.
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
+              Shortlist MS/PhD programs, draft SOPs, coordinate recommenders,
+              and track internship or full-time pipelines side by side.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -85,7 +80,7 @@ export function PublicLandingView() {
                 onClick={() => openModal("sign-up")}
                 className="h-10 px-5 text-sm font-medium gap-2"
               >
-                <span>Create Workspace</span>
+                <span>Create workspace</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
               <Button
@@ -94,54 +89,53 @@ export function PublicLandingView() {
                 onClick={() => openModal("sign-in")}
                 className="h-10 px-5 text-sm font-medium border-border/70 bg-card/60"
               >
-                Sign In
+                Sign in
               </Button>
             </div>
           </div>
 
           {/* Minimal Feature Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-border/60 bg-card/60 p-5 space-y-2">
+            <div className="rounded-xl border border-border/60 bg-card/60 p-5 space-y-1.5">
               <div className="flex items-center gap-2 text-sm font-semibold text-academia">
                 <GraduationCap className="h-4 w-4" />
-                <span>Academia Track</span>
+                <span>Academia</span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Compare MS/PhD shortlists, track GRE/TOEFL cutoffs and
-                scholarships, draft essays in SOP Studio, and share token-gated
-                recommender schedules.
+                Program shortlists, exam cutoffs, scholarships, SOP versions,
+                and recommender links.
               </p>
             </div>
 
-            <div className="rounded-xl border border-border/60 bg-card/60 p-5 space-y-2">
+            <div className="rounded-xl border border-border/60 bg-card/60 p-5 space-y-1.5">
               <div className="flex items-center gap-2 text-sm font-semibold text-industry">
                 <Briefcase className="h-4 w-4" />
-                <span>Industry Applications Track</span>
+                <span>Industry</span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Manage job and internship leads, Kanban stages, interview
-                timelines, referrals, and optional AI role-fit evaluation.
+                Roles, referrals, Kanban stages, interview dates, and follow-up
+                reminders.
               </p>
             </div>
           </div>
 
           {/* Shared Spine Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs text-muted-foreground">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span>Unified Deadline Map</span>
+              <span>Shared deadlines</span>
             </div>
             <div className="flex items-center gap-2">
               <Users className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span>Shared Contact Graph</span>
+              <span>Advisors &amp; recruiters</span>
             </div>
             <div className="flex items-center gap-2">
               <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span>Versioned CVs &amp; SOPs</span>
+              <span>CV &amp; SOP versions</span>
             </div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span>Isolated Workspaces</span>
+              <span>Private by default</span>
             </div>
           </div>
         </div>
@@ -149,27 +143,21 @@ export function PublicLandingView() {
 
       {/* Footer */}
       <footer className="border-t border-border/40 py-4 px-6 text-center text-[11px] text-muted-foreground flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        <span>LAUNCHPAD · Two-track Grad School &amp; Career CRM</span>
+        <span>Launchpad</span>
         <Link href="/privacy" className="hover:text-foreground underline-offset-4 hover:underline">
-          Privacy Policy
+          Privacy
         </Link>
         <Link href="/terms" className="hover:text-foreground underline-offset-4 hover:underline">
-          Terms of Service
+          Terms
         </Link>
-        <a
-          href="mailto:technespark@gmail.com"
-          className="hover:text-foreground underline-offset-4 hover:underline"
-        >
-          technespark@gmail.com
-        </a>
       </footer>
 
       {/* In-Page Login / Create Account Modal */}
       <Dialog
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        title={authMode === "sign-up" ? "Create Launchpad Account" : "Sign In to Launchpad"}
-        description="Access your personal workspace or shared collaborator workspaces."
+        title={authMode === "sign-up" ? "Create account" : "Sign in"}
+        description="Access your personal or shared workspace."
         className="max-w-md"
       >
         <AuthCard

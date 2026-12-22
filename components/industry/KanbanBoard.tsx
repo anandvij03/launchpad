@@ -6,6 +6,7 @@ import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { DndContext, DragEndEvent, closestCorners, useDroppable, useDraggable } from "@dnd-kit/core";
 import { useRouter } from "next/navigation";
+import { useNow } from "@/lib/hooks";
 import { 
   Building, 
   Calendar, 
@@ -136,8 +137,8 @@ function ApplicationCard({
       }
     : undefined;
 
+  const now = useNow();
   const isSubmitted = app.status !== "preparing_materials" && app.status !== "identified" && app.status !== "researching";
-  const now = Date.now();
   const oaDaysLeft = app.oa_date ? Math.ceil((app.oa_date - now) / (1000 * 60 * 60 * 24)) : null;
   const isInterview = ["interview_or_proposal", "interview_scheduled", "interview_complete"].includes(app.status);
   const isOffer = app.status === "offer" || app.status === "offer_or_accepted";
@@ -614,33 +615,52 @@ function BranchOutcomeModal({
     }
   ) => Promise<void>;
 }) {
-  const [selectedBranch, setSelectedBranch] = useState<"selected" | "not_selected">("selected");
-  const [notSelectedType, setNotSelectedType] = useState<"rejected" | "ghosted" | "declined" | "not_proceeded" | "withdrawn">("rejected");
-  const [decisionDate, setDecisionDate] = useState("");
-  const [outcomeNotes, setOutcomeNotes] = useState("");
+  if (!app || !isOpen) return null;
 
-  useEffect(() => {
-    if (app) {
-      const isOffer = app.status === "offer" || app.status === "offer_or_accepted";
-      const isClosed = ["rejected", "ghosted", "withdrawn", "declined", "refused", "not_proceeded"].includes(app.status);
+  return (
+    <OutcomeModalBody
+      key={app._id}
+      app={app}
+      isOpen={isOpen}
+      onClose={onClose}
+      onSaveOutcome={onSaveOutcome}
+    />
+  );
+}
 
-      if (isOffer) {
-        setSelectedBranch("selected");
-      } else if (isClosed) {
-        setSelectedBranch("not_selected");
-        setNotSelectedType(app.status === "refused" ? "declined" : (app.status as any));
-      } else {
-        setSelectedBranch("selected"); // Default to selected when coming from interview
-      }
-
-      setDecisionDate(
-        toDateInputValue(app.decision_date || Date.now())
-      );
-      setOutcomeNotes(app.follow_up_notes || "");
+function OutcomeModalBody({
+  app,
+  isOpen,
+  onClose,
+  onSaveOutcome,
+}: {
+  app: any;
+  isOpen: boolean;
+  onClose: () => void;
+  onSaveOutcome: (
+    appId: Id<"applications">,
+    data: {
+      status: "offer_or_accepted" | "rejected" | "ghosted" | "declined" | "refused" | "not_proceeded" | "withdrawn";
+      decision_date?: number;
+      follow_up_notes?: string;
     }
-  }, [app]);
+  ) => Promise<void>;
+}) {
+  const isOffer = app.status === "offer" || app.status === "offer_or_accepted";
+  const isClosed = ["rejected", "ghosted", "withdrawn", "declined", "refused", "not_proceeded"].includes(app.status);
 
-  if (!app) return null;
+  const [selectedBranch, setSelectedBranch] = useState<"selected" | "not_selected">(() =>
+    isClosed && !isOffer ? "not_selected" : "selected"
+  );
+  const [notSelectedType, setNotSelectedType] = useState<
+    "rejected" | "ghosted" | "declined" | "not_proceeded" | "withdrawn"
+  >(() =>
+    isClosed ? (app.status === "refused" ? "declined" : (app.status as any)) : "rejected"
+  );
+  const [decisionDate, setDecisionDate] = useState(() =>
+    toDateInputValue(app.decision_date || Date.now())
+  );
+  const [outcomeNotes, setOutcomeNotes] = useState(() => app.follow_up_notes || "");
 
   const handleConfirm = async () => {
     const finalStatus = selectedBranch === "selected" ? "offer_or_accepted" : notSelectedType;

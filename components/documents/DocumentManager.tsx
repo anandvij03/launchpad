@@ -8,8 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileText, Link as LinkIcon, Upload, Trash2 } from "lucide-react";
 import { toSafeExternalUrl } from "@/lib/utils";
+import { useFeedback } from "@/components/ui/feedback";
 
 export function DocumentManager({ targetType, targetId }: { targetType: "opportunity" | "program" | "master_template", targetId?: string }) {
+  const { toast } = useFeedback();
   const documents = useWorkspaceQuery(api.documents.listByTarget, { target_type: targetType, target_id: targetId });
   const generateUploadUrl = useWorkspaceMutation(api.documents.generateUploadUrl);
   const saveDocument = useWorkspaceMutation(api.documents.saveDocument);
@@ -35,9 +37,12 @@ export function DocumentManager({ targetType, targetId }: { targetType: "opportu
         // 2. POST the file to the URL
         const result = await fetch(postUrl, {
           method: "POST",
-          headers: { "Content-Type": file.type },
+          headers: { "Content-Type": file.type || "application/octet-stream" },
           body: file,
         });
+        if (!result.ok) {
+          throw new Error("Failed to upload file.");
+        }
         const { storageId: returnedStorageId } = await result.json();
         storageId = returnedStorageId;
       }
@@ -49,13 +54,16 @@ export function DocumentManager({ targetType, targetId }: { targetType: "opportu
         target_id: targetId,
         storage_id: storageId,
         external_url: uploadMode === "link" ? linkUrl : undefined,
+        title: file ? file.name.replace(/\.[^.]+$/, "") : undefined,
+        file_name: file?.name,
+        mime_type: file?.type || undefined,
       });
 
       setFile(null);
       setLinkUrl("");
     } catch (e) {
       console.error("Failed to upload document", e);
-      alert("Upload failed. See console.");
+      toast.error("Upload failed. Please check the file and try again.");
     } finally {
       setIsUploading(false);
     }
@@ -135,11 +143,11 @@ export function DocumentManager({ targetType, targetId }: { targetType: "opportu
                 <div>
                   {toSafeExternalUrl(doc.file_url) ? (
                     <a href={toSafeExternalUrl(doc.file_url)} target="_blank" rel="noopener noreferrer" className="text-sm font-medium hover:underline text-primary">
-                      {doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
+                      {doc.title || doc.file_name || doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
                     </a>
                   ) : (
                     <span className="text-sm font-medium text-muted-foreground">
-                      {doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
+                      {doc.title || doc.file_name || doc.type.replace(/_/g, " ").toUpperCase()} v{doc.version}
                     </span>
                   )}
                   {doc.diff_summary && (

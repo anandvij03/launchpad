@@ -5,6 +5,7 @@ import {
   resolveDocumentWorkspace,
   resolveTargetWorkspace,
 } from "./authHelpers";
+import { runWorkspaceAiJson } from "./aiClient";
 
 export const verifyWorkspaceEditor = internalQuery({
   args: { workspace_id: v.optional(v.id("workspaces")) },
@@ -94,73 +95,6 @@ export const saveScoreToPerson = mutation({
   },
 });
 
-// ---------------------------------------------------------------------------
-// OpenRouter AI Helper (ZDR + Data-Collection Opt-Out)
-// ---------------------------------------------------------------------------
-async function callOpenRouterJson<T = any>({
-  title,
-  systemPrompt,
-  userPrompt,
-  modelId = "openai/gpt-4o-mini",
-}: {
-  title: string;
-  systemPrompt: string;
-  userPrompt: string;
-  modelId?: string;
-}): Promise<T> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error("OPENROUTER_API_KEY environment variable not set.");
-  }
-
-  const referer =
-    process.env.OPENROUTER_SITE_URL?.trim() ||
-    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    "https://launchpad.app";
-
-  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-      "HTTP-Referer": referer,
-      "X-Title": title,
-    },
-    body: JSON.stringify({
-      model: modelId,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      response_format: { type: "json_object" },
-      provider: {
-        data_collection: "deny",
-        zdr: true,
-      },
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error(`OpenRouter API Error (${title}):`, errorText);
-    throw new Error("Failed to get response from OpenRouter.");
-  }
-
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content?.trim();
-  if (!content) {
-    throw new Error("LLM returned an empty response.");
-  }
-
-  try {
-    const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    return JSON.parse(cleaned) as T;
-  } catch {
-    console.error(`Failed to parse JSON from LLM (${title})`, content);
-    throw new Error("LLM did not return valid JSON.");
-  }
-}
-
 export const scoreFit = action({
   args: {
     workspace_id: v.optional(v.id("workspaces")),
@@ -198,12 +132,17 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
 
     const userPrompt = `Text to evaluate:\n\n${args.textToScore}`;
 
-    // 3. Call OpenRouter
-    const result = await callOpenRouterJson<{ score: number; rationale: string }>({
-      title: "Launchpad Agent",
-      systemPrompt,
-      userPrompt,
-    });
+    // 3. Call Workspace AI Runner (BYOK or included workspace credits)
+    const result = await runWorkspaceAiJson<{ score: number; rationale: string }>(
+      ctx,
+      {
+        workspace_id: args.workspace_id,
+        title: "Launchpad Agent",
+        systemPrompt,
+        userContent: userPrompt,
+        creditCost: 1,
+      }
+    );
 
     // 4. Save to Database
     if (args.opportunityId) {
@@ -303,10 +242,12 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
 
     const userPrompt = `Essay Prompt:\n"${args.prompt}"`;
 
-    return await callOpenRouterJson({
+    return await runWorkspaceAiJson(ctx, {
+      workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
-      userPrompt,
+      userContent: userPrompt,
+      creditCost: 1,
     });
   },
 });
@@ -352,10 +293,12 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
   "actionable_suggestions": ["<concrete edit advice 1>", "<concrete edit advice 2>", "<concrete edit advice 3>"]
 }`;
 
-    return await callOpenRouterJson({
+    return await runWorkspaceAiJson(ctx, {
+      workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
-      userPrompt: `Draft to evaluate:\n\n${args.draftText}`,
+      userContent: `Draft to evaluate:\n\n${args.draftText}`,
+      creditCost: 1,
     });
   },
 });
@@ -392,10 +335,297 @@ Research Areas: ${args.researchAreas || "N/A"}
 Student Background / Interests: ${args.studentInterests || "Engineering & Applied Research"}
 Current Section Context: ${args.currentSectionDraft || "None"}`;
 
-    return await callOpenRouterJson({
+    return await runWorkspaceAiJson(ctx, {
+      workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
-      userPrompt,
+      userContent: userPrompt,
+      creditCost: 1,
     });
+  },
+});
+
+// ---------------------------------------------------------------------------
+// CV Intelligence & Tailoring Actions (AI Cred System)
+// ---------------------------------------------------------------------------
+
+const CV_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+]);
+
+function bufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+export const analyzeCvDocument = action({
+  args: {
+    workspace_id: v.optional(v.id("workspaces")),
+    documentId: v.id("documents"),
+    cvTextOverride: v.optional(v.string()),
+  },
+  handler: async (
+    ctx,
+    args
+  ): Promise<{
+    recommended_title: string;
+    summary: string;
+    skills: string[];
+    highlights: string[];
+    cleaned_text?: string;
+  }> => {
+    const { doc, workspaceId } = await ctx.runQuery(
+      internal.documents.getDocumentForAi,
+      {
+        id: args.documentId,
+        workspace_id: args.workspace_id,
+      }
+    );
+
+    let cvText = args.cvTextOverride?.trim() || doc.extracted_text?.trim() || "";
+    let visionDataUrl: string | null = null;
+
+    if (!cvText && doc.storage_id) {
+      const blobUrl = await ctx.storage.getUrl(doc.storage_id);
+      if (blobUrl) {
+        const res = await fetch(blobUrl);
+        if (res.ok) {
+          const mime = (res.headers.get("content-type") || doc.mime_type || "")
+            .split(";")[0]
+            .trim()
+            .toLowerCase();
+          if (CV_IMAGE_MIMES.has(mime)) {
+            const bytes = await res.arrayBuffer();
+            if (bytes.byteLength <= 8 * 1024 * 1024) {
+              visionDataUrl = `data:${mime};base64,${bufferToBase64(bytes)}`;
+            }
+          } else if (
+            mime.startsWith("text/") ||
+            mime.includes("json") ||
+            /\.(txt|md|tex|csv)$/i.test(doc.file_name || "")
+          ) {
+            cvText = (await res.text()).slice(0, 32_000).trim();
+          }
+        }
+      }
+    }
+
+    if (!cvText && !visionDataUrl) {
+      throw new Error(
+        "No readable text found for this CV yet. Paste your CV text (or upload a TXT/Markdown/LaTeX file or PNG/JPG export) and run AI Analyze again."
+      );
+    }
+
+    const systemPrompt = `You are a principal technical recruiter and graduate admissions advisor.
+Analyze the candidate's CV and extract clean, accurate metadata strictly from what is present in the CV (never invent experience or skills).
+
+Respond strictly in valid JSON with no markdown code fences:
+{
+  "recommended_title": "<concise 3-6 word label for this CV version, e.g. 'ML Systems Engineer CV'>",
+  "summary": "<2-3 crisp sentences summarizing the candidate's level, core technical strengths, and domain focus>",
+  "skills": ["<up to 15 concrete skills, languages, frameworks, or research areas found in the CV>"],
+  "highlights": ["<3-5 concrete strengths or high-impact bullet improvement tips grounded in the CV>"],
+  "cleaned_text": "<clean structured Markdown version of the CV text>"
+}`;
+
+    const userContent = visionDataUrl
+      ? [
+          {
+            type: "text" as const,
+            text: "Extract the CV content, skills, summary, and actionable review highlights from this CV image.",
+          },
+          { type: "image_url" as const, image_url: { url: visionDataUrl } },
+        ]
+      : `CV Text:\n\n${cvText.slice(0, 28_000)}`;
+
+    const parsed = await runWorkspaceAiJson<{
+      recommended_title?: string;
+      summary?: string;
+      skills?: unknown[];
+      highlights?: unknown[];
+      cleaned_text?: string;
+    }>(ctx, {
+      workspace_id: workspaceId,
+      title: "Launchpad CV Intelligence",
+      systemPrompt,
+      userContent,
+      creditCost: 1,
+    });
+
+    const skills = Array.isArray(parsed.skills)
+      ? parsed.skills.filter((s): s is string => typeof s === "string").slice(0, 20)
+      : [];
+    const highlights = Array.isArray(parsed.highlights)
+      ? parsed.highlights.filter((s): s is string => typeof s === "string").slice(0, 8)
+      : [];
+    const summary = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
+    const recommendedTitle =
+      typeof parsed.recommended_title === "string" && parsed.recommended_title.trim()
+        ? parsed.recommended_title.trim()
+        : doc.title || "Master CV";
+    const cleanedText =
+      cvText || (typeof parsed.cleaned_text === "string" ? parsed.cleaned_text.trim() : "");
+
+    await ctx.runMutation(internal.documents.applyAiCvAnalysis, {
+      id: doc._id,
+      title: recommendedTitle,
+      extracted_text: cleanedText || undefined,
+      ai_summary: summary,
+      ai_skills: skills,
+      ai_highlights: highlights,
+    });
+
+    return {
+      recommended_title: recommendedTitle,
+      summary,
+      skills,
+      highlights,
+      cleaned_text: cleanedText || undefined,
+    };
+  },
+});
+
+export const tailorCvForTarget = action({
+  args: {
+    workspace_id: v.optional(v.id("workspaces")),
+    documentId: v.id("documents"),
+    target_type: v.union(v.literal("opportunity"), v.literal("program")),
+    target_id: v.string(),
+    customInstructions: v.optional(v.string()),
+  },
+  handler: async (
+    ctx,
+    args
+  ): Promise<{
+    createdDocumentId: string;
+    title: string;
+    diff_summary: string;
+    matched_keywords: string[];
+    missing_keywords: string[];
+    tailored_bullets: string[];
+    tailored_cv_markdown: string;
+  }> => {
+    const { doc, workspaceId } = await ctx.runQuery(
+      internal.documents.getDocumentForAi,
+      {
+        id: args.documentId,
+        workspace_id: args.workspace_id,
+      }
+    );
+    const target = await ctx.runQuery(internal.documents.getTargetForAiTailor, {
+      workspace_id: workspaceId,
+      target_type: args.target_type,
+      target_id: args.target_id,
+    });
+
+    const sourceCvText = [
+      doc.extracted_text?.trim(),
+      doc.ai_summary ? `Profile Summary: ${doc.ai_summary}` : "",
+      doc.ai_skills?.length ? `Skills: ${doc.ai_skills.join(", ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    if (!sourceCvText) {
+      throw new Error(
+        "This CV has no text or AI summary yet. Paste the CV text or run AI Analyze first before tailoring."
+      );
+    }
+
+    const systemPrompt = `You are a precision CV strategist helping a candidate tailor an existing CV for a specific target application.
+Strict honesty rule: ONLY reorder, emphasize, and sharpen experience, metrics, projects, and skills that already exist in the candidate's CV. NEVER fabricate employers, degrees, titles, or fake metrics.
+
+Respond strictly in valid JSON with no markdown code fences:
+{
+  "title": "<short tailored CV title, e.g. 'Tailored CV — Role @ Company'>",
+  "diff_summary": "<1-2 concise sentences summarizing what was tailored or emphasized>",
+  "matched_keywords": ["<skills/terms present in both the CV and target>"],
+  "missing_keywords": ["<important target requirements missing from the CV so the candidate knows the gaps>"],
+  "tailored_bullets": ["<3-5 rewritten high-impact bullets tailored to this target>"],
+  "tailored_cv_markdown": "<complete tailored CV in clean Markdown>"
+}`;
+
+    const userContent = [
+      `Target Application (${target.label}):\n${target.context.slice(0, 12_000)}`,
+      args.customInstructions?.trim()
+        ? `User Tailoring Instructions:\n${args.customInstructions.trim()}`
+        : null,
+      `Candidate Master CV:\n${sourceCvText.slice(0, 20_000)}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n---\n\n");
+
+    const result = await runWorkspaceAiJson<{
+      title?: string;
+      diff_summary?: string;
+      matched_keywords?: unknown[];
+      missing_keywords?: unknown[];
+      tailored_bullets?: unknown[];
+      tailored_cv_markdown?: string;
+    }>(ctx, {
+      workspace_id: workspaceId,
+      title: "Launchpad CV Tailor",
+      systemPrompt,
+      userContent,
+      creditCost: 1,
+    });
+
+    const title =
+      typeof result.title === "string" && result.title.trim()
+        ? result.title.trim()
+        : `Tailored CV — ${target.label}`;
+    const diffSummary =
+      typeof result.diff_summary === "string" && result.diff_summary.trim()
+        ? result.diff_summary.trim()
+        : `AI-tailored from master CV for ${target.label}.`;
+    const matchedKeywords = Array.isArray(result.matched_keywords)
+      ? result.matched_keywords.filter((s): s is string => typeof s === "string").slice(0, 20)
+      : [];
+    const missingKeywords = Array.isArray(result.missing_keywords)
+      ? result.missing_keywords.filter((s): s is string => typeof s === "string").slice(0, 15)
+      : [];
+    const tailoredBullets = Array.isArray(result.tailored_bullets)
+      ? result.tailored_bullets.filter((s): s is string => typeof s === "string").slice(0, 8)
+      : [];
+    const tailoredMarkdown =
+      typeof result.tailored_cv_markdown === "string" && result.tailored_cv_markdown.trim()
+        ? result.tailored_cv_markdown.trim()
+        : sourceCvText;
+
+    const createdDocumentId = await ctx.runMutation(
+      internal.documents.saveTailoredCvVersion,
+      {
+        workspace_id: workspaceId,
+        source_doc_id: doc._id,
+        target_type: args.target_type,
+        target_id: args.target_id,
+        title,
+        diff_summary: diffSummary,
+        extracted_text: tailoredMarkdown,
+        ai_summary: diffSummary,
+        ai_skills: matchedKeywords,
+        ai_highlights: tailoredBullets,
+      }
+    );
+
+    return {
+      createdDocumentId: String(createdDocumentId),
+      title,
+      diff_summary: diffSummary,
+      matched_keywords: matchedKeywords,
+      missing_keywords: missingKeywords,
+      tailored_bullets: tailoredBullets,
+      tailored_cv_markdown: tailoredMarkdown,
+    };
   },
 });

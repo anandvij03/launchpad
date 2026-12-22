@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, type SetStateAction } from "react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
@@ -71,45 +71,153 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
   const updateProgram = useWorkspaceMutation(api.programs.update);
 
   // Available Prompts Resolution
-  const availablePrompts =
-    program?.sop_prompts && program.sop_prompts.length > 0
-      ? program.sop_prompts
-      : [
-          {
-            type: "Statement of Purpose",
-            prompt: "Standard Academic Statement of Purpose",
-            word_limit: 1000,
-          },
-        ];
+  const availablePrompts = useMemo(
+    () =>
+      program?.sop_prompts && program.sop_prompts.length > 0
+        ? program.sop_prompts
+        : [
+            {
+              type: "Statement of Purpose",
+              prompt: "Standard Academic Statement of Purpose",
+              word_limit: 1000,
+            },
+          ],
+    [program]
+  );
 
   const searchParams = useSearchParams();
   const promptParam = searchParams.get("prompt");
   const initialPromptIdx = promptParam ? parseInt(promptParam, 10) : 0;
 
   // Active Prompt Selection (Tab)
-  const [selectedPromptIdx, setSelectedPromptIdx] = useState<number>(
+  const [promptTabOverride, setPromptTabOverride] = useState<{
+    draftId: string;
+    promptIdx: number;
+  } | null>(null);
+  const [rawSelectedPromptIdx, setRawSelectedPromptIdx] = useState<number>(
     !isNaN(initialPromptIdx) && initialPromptIdx >= 0 ? initialPromptIdx : 0
   );
-  const activePrompt = availablePrompts[selectedPromptIdx] || availablePrompts[0];
 
   // Active Draft Selection
-  const [activeDraftId, setActiveDraftId] = useState<Id<"essay_drafts"> | null>(
+  const [selectedDraftId, setSelectedDraftId] = useState<Id<"essay_drafts"> | null>(
     initialDraftId || null
   );
+
+  // Determine active prompt & drafts cleanly without synchronous setState-in-effect
+  const tempSelectedPromptIdx = rawSelectedPromptIdx;
+  const currentPromptDrafts = useMemo(() => {
+    const promptObj = availablePrompts[tempSelectedPromptIdx] || availablePrompts[0];
+    return (drafts || []).filter((d: any) => {
+      if (d.prompt_index !== undefined) {
+        return d.prompt_index === tempSelectedPromptIdx;
+      }
+      return d.essay_type?.toLowerCase() === promptObj?.type?.toLowerCase();
+    });
+  }, [drafts, availablePrompts, tempSelectedPromptIdx]);
+
+  const activeDraftId = useMemo(() => {
+    if (selectedDraftId && currentPromptDrafts.some((d: any) => d._id === selectedDraftId)) {
+      return selectedDraftId;
+    }
+    return currentPromptDrafts[0]?._id ?? initialDraftId ?? null;
+  }, [selectedDraftId, currentPromptDrafts, initialDraftId]);
+  const setActiveDraftId = setSelectedDraftId;
 
   const activeDraft = useWorkspaceQuery(
     api.sopDrafts.getDraft,
     activeDraftId ? { id: activeDraftId } : "skip"
   );
 
-  // Local working state
-  const [mode, setMode] = useState<"structured" | "freeform">("structured");
-  const [sections, setSections] = useState<SopSection[]>([]);
-  const [content, setContent] = useState<string>("");
-  const [status, setStatus] = useState<
-    "brainstorming" | "outlining" | "drafting" | "reviewing" | "final"
-  >("outlining");
-  const [targetWordCount, setTargetWordCount] = useState<number>(1000);
+  const selectedPromptIdx =
+    activeDraft?.prompt_index !== undefined &&
+    activeDraft.prompt_index < availablePrompts.length &&
+    promptTabOverride?.draftId === String(activeDraft._id)
+      ? promptTabOverride.promptIdx
+      : rawSelectedPromptIdx;
+  const setSelectedPromptIdx = useCallback(
+    (idx: number) => {
+      setRawSelectedPromptIdx(idx);
+      if (activeDraft?._id) {
+        setPromptTabOverride({ draftId: String(activeDraft._id), promptIdx: idx });
+      }
+    },
+    [activeDraft]
+  );
+  const activePrompt = availablePrompts[selectedPromptIdx] || availablePrompts[0];
+
+  // Local working edits overlay keyed by activeDraft._id (avoids cascading setState-in-effect)
+  type DraftStatus = "brainstorming" | "outlining" | "drafting" | "reviewing" | "final";
+  const [draftEdits, setDraftEdits] = useState<{
+    draftId: string | null;
+    mode?: "structured" | "freeform";
+    sections?: SopSection[];
+    content?: string;
+    status?: DraftStatus;
+    targetWordCount?: number;
+  }>({ draftId: null });
+
+  const activeKey = activeDraft?._id ? String(activeDraft._id) : null;
+  const currentOverlay = draftEdits.draftId === activeKey ? draftEdits : null;
+
+  const mode: "structured" | "freeform" =
+    currentOverlay?.mode ?? activeDraft?.mode ?? "structured";
+  const sections: SopSection[] = useMemo(
+    () => currentOverlay?.sections ?? activeDraft?.sections ?? [],
+    [currentOverlay?.sections, activeDraft?.sections]
+  );
+  const content: string = currentOverlay?.content ?? activeDraft?.content ?? "";
+  const status: DraftStatus =
+    currentOverlay?.status ?? activeDraft?.status ?? "outlining";
+  const targetWordCount: number =
+    currentOverlay?.targetWordCount ?? activeDraft?.target_word_count ?? 1000;
+
+  const updateOverlay = useCallback(
+    (patch: {
+      mode?: "structured" | "freeform";
+      sections?: SetStateAction<SopSection[]>;
+      content?: SetStateAction<string>;
+      status?: DraftStatus;
+      targetWordCount?: number;
+    }) => {
+      setDraftEdits((prev) => {
+        const base = prev.draftId === activeKey ? prev : { draftId: activeKey };
+        const baseSections = base.sections ?? activeDraft?.sections ?? [];
+        const baseContent = base.content ?? activeDraft?.content ?? "";
+        return {
+          ...base,
+          draftId: activeKey,
+          ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
+          ...(patch.sections !== undefined
+            ? {
+                sections:
+                  typeof patch.sections === "function"
+                    ? patch.sections(baseSections)
+                    : patch.sections,
+              }
+            : {}),
+          ...(patch.content !== undefined
+            ? {
+                content:
+                  typeof patch.content === "function"
+                    ? patch.content(baseContent)
+                    : patch.content,
+              }
+            : {}),
+          ...(patch.status !== undefined ? { status: patch.status } : {}),
+          ...(patch.targetWordCount !== undefined
+            ? { targetWordCount: patch.targetWordCount }
+            : {}),
+        };
+      });
+    },
+    [activeKey, activeDraft?.sections, activeDraft?.content]
+  );
+
+  const setMode = useCallback((v: "structured" | "freeform") => updateOverlay({ mode: v }), [updateOverlay]);
+  const setSections = useCallback((v: SetStateAction<SopSection[]>) => updateOverlay({ sections: v }), [updateOverlay]);
+  const setContent = useCallback((v: SetStateAction<string>) => updateOverlay({ content: v }), [updateOverlay]);
+  const setStatus = useCallback((v: DraftStatus) => updateOverlay({ status: v }), [updateOverlay]);
+  const setTargetWordCount = useCallback((v: number) => updateOverlay({ targetWordCount: v }), [updateOverlay]);
   const [activeSectionIdx, setActiveSectionIdx] = useState<number>(0);
 
   // Side panels toggle
@@ -136,7 +244,16 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
 
   // Autosave Engine State
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "unsaved">("saved");
-  const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+  const [manualLastSavedTime, setManualLastSavedTime] = useState<string | null>(null);
+  const lastSavedTime = manualLastSavedTime
+    ? manualLastSavedTime
+    : activeDraft?.updated_at
+    ? new Date(activeDraft.updated_at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null;
+  const setLastSavedTime = setManualLastSavedTime;
   const [isInitializingDraft, setIsInitializingDraft] = useState<boolean>(false);
 
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -163,92 +280,56 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
     };
   }, [activeDraftId, sections, content, mode, status, targetWordCount]);
 
-  // Drafts for the currently selected essay prompt
-  const currentPromptDrafts = (drafts || []).filter((d: any) => {
-    if (d.prompt_index !== undefined) {
-      return d.prompt_index === selectedPromptIdx;
-    }
-    return d.essay_type?.toLowerCase() === activePrompt?.type?.toLowerCase();
-  });
-
-  // Automatically select or initialize draft when prompt tab changes or drafts load
+  // Automatically initialize an initial draft when a prompt has none
   useEffect(() => {
     if (!drafts || isCreatingDraftRef.current) return;
-
-    if (currentPromptDrafts.length > 0) {
-      // If current activeDraftId is not among this prompt's drafts, switch to the first one
-      const matchesCurrent = currentPromptDrafts.some((d: any) => d._id === activeDraftId);
-      if (!matchesCurrent) {
-        setActiveDraftId(currentPromptDrafts[0]._id);
-      }
-    } else if (programId && program && !initialDraftId) {
-      // Auto-create initial draft for this prompt so user NEVER types on null draft
-      const initDraft = async () => {
-        isCreatingDraftRef.current = true;
-        setIsInitializingDraft(true);
-        try {
-          const numericLimit =
-            typeof activePrompt.word_limit === "number"
-              ? activePrompt.word_limit
-              : parseInt(String(activePrompt.word_limit || "").replace(/[^\d]/g, ""), 10) || 1000;
-
-          const newId = await createDraft({
-            program_id: programId,
-            title: `${program.university} - ${activePrompt.type} (v1)`,
-            essay_type: activePrompt.type,
-            prompt_index: selectedPromptIdx,
-            prompt_text: activePrompt.prompt,
-            word_limit: activePrompt.word_limit || 1000,
-            target_word_count: numericLimit,
-            mode: "structured",
-            target_faculty_ids: program.advisor_ids,
-          });
-          setActiveDraftId(newId);
-        } catch (e) {
-          console.error("Failed to auto-initialize draft", e);
-        } finally {
-          setIsInitializingDraft(false);
-          isCreatingDraftRef.current = false;
-        }
-      };
-
-      initDraft();
+    if (currentPromptDrafts.length > 0 || !programId || !program || initialDraftId) {
+      return;
     }
+
+    const initDraft = async () => {
+      isCreatingDraftRef.current = true;
+      setIsInitializingDraft(true);
+      try {
+        const numericLimit =
+          typeof activePrompt.word_limit === "number"
+            ? activePrompt.word_limit
+            : parseInt(String(activePrompt.word_limit || "").replace(/[^\d]/g, ""), 10) || 1000;
+
+        const newId = await createDraft({
+          program_id: programId,
+          title: `${program.university} - ${activePrompt.type} (v1)`,
+          essay_type: activePrompt.type,
+          prompt_index: selectedPromptIdx,
+          prompt_text: activePrompt.prompt,
+          word_limit: activePrompt.word_limit || 1000,
+          target_word_count: numericLimit,
+          mode: "structured",
+          target_faculty_ids: program.advisor_ids,
+        });
+        setActiveDraftId(newId);
+      } catch (e) {
+        console.error("Failed to auto-initialize draft", e);
+      } finally {
+        setIsInitializingDraft(false);
+        isCreatingDraftRef.current = false;
+      }
+    };
+
+    initDraft();
   }, [
+    drafts,
+    currentPromptDrafts.length,
     selectedPromptIdx,
-    drafts?.length,
-    program?._id,
-    activePrompt?.type,
+    program,
+    activePrompt.prompt,
+    activePrompt.type,
+    activePrompt.word_limit,
+    createDraft,
     programId,
     initialDraftId,
+    setActiveDraftId,
   ]);
-
-  // Sync draft data into local state when activeDraft loads or changes
-  useEffect(() => {
-    if (activeDraft) {
-      setMode(activeDraft.mode || "structured");
-      setSections(activeDraft.sections || []);
-      setContent(activeDraft.content || "");
-      setStatus(activeDraft.status || "outlining");
-      setTargetWordCount(activeDraft.target_word_count || 1000);
-      setSaveStatus("saved");
-      setLastSavedTime(
-        new Date(activeDraft.updated_at || Date.now()).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      );
-
-      // If activeDraft has a prompt_index, align the prompt tab
-      if (
-        activeDraft.prompt_index !== undefined &&
-        activeDraft.prompt_index !== selectedPromptIdx &&
-        activeDraft.prompt_index < availablePrompts.length
-      ) {
-        setSelectedPromptIdx(activeDraft.prompt_index);
-      }
-    }
-  }, [activeDraft?._id]);
 
   // Execute Save function
   const executeSave = useCallback(async () => {
@@ -286,7 +367,7 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
       console.error("Autosave failed", e);
       setSaveStatus("unsaved");
     }
-  }, [saveDraftMutation]);
+  }, [saveDraftMutation, setLastSavedTime]);
 
   // Trigger Autosave with debounce (800ms)
   const triggerAutosave = useCallback(() => {

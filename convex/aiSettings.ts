@@ -1,0 +1,384 @@
+import { action, internalMutation, mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
+import { resolveTargetWorkspace } from "./authHelpers";
+import {
+  AiProviderId,
+  DEFAULT_MODEL_BY_PROVIDER,
+  formatAiProviderError,
+  performChatCompletion,
+  resolveChatCompletionsEndpoint,
+  resolvePlatformAiFromEnv,
+} from "./aiClient";
+
+export const DEFAULT_FREE_AI_CREDITS = 25;
+
+function maskApiKey(key: string): string {
+  const trimmed = key.trim();
+  if (trimmed.length <= 8) {
+    return `••••${trimmed.slice(-2)}`;
+  }
+  return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
+}
+
+export const getAiAccessStatus = query({
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (ctx, { workspace_id }) => {
+    const { workspace, role } = await resolveTargetWorkspace(
+      ctx,
+      workspace_id,
+      "viewer"
+    );
+
+    const record = await ctx.db
+      .query("workspace_ai_settings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .first();
+
+    const mode = record?.mode ?? "credits";
+    const provider: AiProviderId = record?.byok_provider ?? "openrouter";
+    const hasByokKey = Boolean(record?.byok_api_key);
+    const hasCustomUrl = Boolean(record?.byok_base_url?.trim());
+    const isUnlimited =
+      mode === "byok" && (hasByokKey || (provider === "custom" && hasCustomUrl));
+
+    return {
+      caller_role: role,
+      mode,
+      byok_provider: provider,
+      has_byok_key: hasByokKey,
+      byok_key_preview: record?.byok_key_preview ?? null,
+      byok_base_url: record?.byok_base_url ?? "",
+      byok_model: record?.byok_model ?? DEFAULT_MODEL_BY_PROVIDER[provider],
+      byok_openrouter_zdr: record?.byok_openrouter_zdr ?? true,
+      credits_remaining: record?.credits_remaining ?? DEFAULT_FREE_AI_CREDITS,
+      credits_total_included: DEFAULT_FREE_AI_CREDITS,
+      credits_used: record?.credits_used ?? 0,
+      is_unlimited: isUnlimited,
+      platform_ai_available: Boolean(resolvePlatformAiFromEnv()),
+    };
+  },
+});
+
+export const saveAiAccessConfig = mutation({
+  args: {
+    workspace_id: v.optional(v.id("workspaces")),
+    mode: v.union(v.literal("credits"), v.literal("byok")),
+    byok_provider: v.optional(
+      v.union(
+        v.literal("openrouter"),
+        v.literal("openai"),
+        v.literal("gemini"),
+        v.literal("custom")
+      )
+    ),
+    new_api_key: v.optional(v.string()),
+    clear_api_key: v.optional(v.boolean()),
+    byok_base_url: v.optional(v.string()),
+    byok_model: v.optional(v.string()),
+    byok_openrouter_zdr: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { workspace } = await resolveTargetWorkspace(
+      ctx,
+      args.workspace_id,
+      "owner"
+    );
+
+    const existing = await ctx.db
+      .query("workspace_ai_settings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .first();
+
+    const provider: AiProviderId =
+      args.byok_provider ?? existing?.byok_provider ?? "openrouter";
+    const cleanedUrl =
+      args.byok_base_url !== undefined
+        ? args.byok_base_url.trim()
+        : (existing?.byok_base_url ?? "");
+    const cleanedModel =
+      args.byok_model !== undefined
+        ? args.byok_model.trim()
+        : (existing?.byok_model ?? "");
+    const openrouterZdr =
+      args.byok_openrouter_zdr !== undefined
+        ? args.byok_openrouter_zdr
+        : (existing?.byok_openrouter_zdr ?? true);
+
+    if (args.mode === "byok" && provider === "custom") {
+      // Validates protocol & blocks localhost/private LAN URLs upfront
+      resolveChatCompletionsEndpoint("custom", cleanedUrl);
+    }
+
+    let nextKey = existing?.byok_api_key;
+    let nextPreview = existing?.byok_key_preview;
+
+    if (args.clear_api_key) {
+      nextKey = undefined;
+      nextPreview = undefined;
+    } else if (args.new_api_key && args.new_api_key.trim()) {
+      nextKey = args.new_api_key.trim();
+      nextPreview = maskApiKey(nextKey);
+    }
+
+    if (args.mode === "byok" && provider !== "custom" && !nextKey) {
+      throw new Error(
+        `Enter an API key for ${provider} before enabling BYOK mode.`
+      );
+    }
+
+    const now = Date.now();
+    const effectiveMode =
+      args.clear_api_key && args.mode === "byok" && provider !== "custom"
+        ? "credits"
+        : args.mode;
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        mode: effectiveMode,
+        byok_provider: provider,
+        byok_api_key: nextKey,
+        byok_key_preview: nextPreview,
+        byok_base_url: provider === "custom" ? cleanedUrl : undefined,
+        byok_model: cleanedModel || undefined,
+        byok_openrouter_zdr: openrouterZdr,
+        updated_at: now,
+      });
+    } else {
+      await ctx.db.insert("workspace_ai_settings", {
+        workspace_id: workspace._id,
+        mode: effectiveMode,
+        byok_provider: provider,
+        byok_api_key: nextKey,
+        byok_key_preview: nextPreview,
+        byok_base_url: provider === "custom" ? cleanedUrl : undefined,
+        byok_model: cleanedModel || undefined,
+        byok_openrouter_zdr: openrouterZdr,
+        credits_remaining: DEFAULT_FREE_AI_CREDITS,
+        credits_used: 0,
+        updated_at: now,
+      });
+    }
+
+    return { ok: true, mode: effectiveMode };
+  },
+});
+
+export const resolveAndConsumeAiExecution = internalMutation({
+  args: {
+    workspace_id: v.optional(v.id("workspaces")),
+    creditCost: v.number(),
+  },
+  handler: async (ctx, { workspace_id, creditCost }) => {
+    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    const now = Date.now();
+
+    let record = await ctx.db
+      .query("workspace_ai_settings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .first();
+
+    if (!record) {
+      const id = await ctx.db.insert("workspace_ai_settings", {
+        workspace_id: workspace._id,
+        mode: "credits",
+        credits_remaining: DEFAULT_FREE_AI_CREDITS,
+        credits_used: 0,
+        updated_at: now,
+      });
+      record = (await ctx.db.get(id))!;
+    }
+
+    const provider: AiProviderId = record.byok_provider ?? "openrouter";
+    const byokReady =
+      record.mode === "byok" &&
+      (Boolean(record.byok_api_key) ||
+        (provider === "custom" && Boolean(record.byok_base_url?.trim())));
+
+    if (byokReady) {
+      return {
+        workspaceId: workspace._id,
+        mode: "byok" as const,
+        provider,
+        apiKey: record.byok_api_key,
+        baseUrl: record.byok_base_url,
+        model: record.byok_model || DEFAULT_MODEL_BY_PROVIDER[provider],
+        openrouterRequireZdr: record.byok_openrouter_zdr ?? true,
+        deductedCredits: 0,
+      };
+    }
+
+    const cost = Math.max(0, Math.round(creditCost));
+    if (record.credits_remaining < cost) {
+      throw new Error(
+        `Insufficient Launchpad AI credits (${record.credits_remaining} left, ${cost} needed). Add your own OpenRouter, OpenAI, Gemini, or custom API key in Settings → AI Setup for unlimited runs.`
+      );
+    }
+
+    if (cost > 0) {
+      await ctx.db.patch(record._id, {
+        credits_remaining: record.credits_remaining - cost,
+        credits_used: record.credits_used + cost,
+        updated_at: now,
+      });
+    }
+
+    return {
+      workspaceId: workspace._id,
+      mode: "credits" as const,
+      provider: "openrouter" as const,
+      apiKey: undefined,
+      baseUrl: undefined,
+      model: DEFAULT_MODEL_BY_PROVIDER.openrouter,
+      openrouterRequireZdr: true,
+      deductedCredits: cost,
+    };
+  },
+});
+
+export const refundAiCredits = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    amount: v.number(),
+  },
+  handler: async (ctx, { workspaceId, amount }) => {
+    if (amount <= 0) return;
+    const record = await ctx.db
+      .query("workspace_ai_settings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspaceId))
+      .first();
+    if (!record) return;
+    await ctx.db.patch(record._id, {
+      credits_remaining: record.credits_remaining + amount,
+      credits_used: Math.max(0, record.credits_used - amount),
+      updated_at: Date.now(),
+    });
+  },
+});
+
+export type TestAiConnectionResult =
+  | {
+      ok: true;
+      mode: "byok" | "credits";
+      provider: AiProviderId;
+      model: string;
+      latencyMs: number;
+    }
+  | {
+      ok: false;
+      error: string;
+      statusCode?: number;
+      mode: "byok" | "credits";
+      provider: AiProviderId;
+      model: string;
+      latencyMs: number;
+    };
+
+export const testAiConnection = action({
+  args: { workspace_id: v.optional(v.id("workspaces")) },
+  handler: async (
+    ctx,
+    { workspace_id }
+  ): Promise<TestAiConnectionResult> => {
+    const start = Date.now();
+    // Tests saved config without deducting workspace credits (`creditCost: 0`)
+    const exec: {
+      mode: "byok" | "credits";
+      provider: AiProviderId;
+      apiKey?: string;
+      baseUrl?: string;
+      model: string;
+      openrouterRequireZdr: boolean;
+    } = await ctx.runMutation(
+      internal.aiSettings.resolveAndConsumeAiExecution,
+      { workspace_id, creditCost: 0 }
+    );
+
+    const provider: AiProviderId = exec.provider;
+    const isByok = exec.mode === "byok";
+    const model = exec.model || DEFAULT_MODEL_BY_PROVIDER[provider];
+    const apiKey = isByok ? exec.apiKey : process.env.OPENROUTER_API_KEY;
+
+    let endpoint: string;
+    try {
+      endpoint = resolveChatCompletionsEndpoint(provider, exec.baseUrl);
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid endpoint URL.",
+        mode: exec.mode,
+        provider,
+        model,
+        latencyMs: Date.now() - start,
+      };
+    }
+
+    if (!apiKey && provider !== "custom") {
+      return {
+        ok: false,
+        error: isByok
+          ? "No API key configured for BYOK mode."
+          : "Server OPENROUTER_API_KEY is not configured; switch to BYOK to use your own key.",
+        mode: exec.mode,
+        provider,
+        model,
+        latencyMs: Date.now() - start,
+      };
+    }
+
+    try {
+      const res = await performChatCompletion({
+        endpoint,
+        apiKey,
+        model,
+        provider,
+        title: "Launchpad Connection Test",
+        systemPrompt: 'Reply with valid JSON: {"ok": true}',
+        userContent: "ping",
+        includeResponseFormat: false,
+        openrouterRequireZdr: exec.openrouterRequireZdr,
+        maxTokens: 20,
+        timeoutMs: 15_000,
+      });
+
+      if (!res.ok) {
+        const rawBody = await res.text().catch(() => "");
+        return {
+          ok: false,
+          statusCode: res.status,
+          error: formatAiProviderError({
+            provider,
+            status: res.status,
+            rawBody,
+            isByok,
+            model,
+          }),
+          mode: exec.mode,
+          provider,
+          model,
+          latencyMs: Date.now() - start,
+        };
+      }
+
+      return {
+        ok: true,
+        mode: exec.mode,
+        provider,
+        model,
+        latencyMs: Date.now() - start,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Network error while contacting AI provider.",
+        mode: exec.mode,
+        provider,
+        model,
+        latencyMs: Date.now() - start,
+      };
+    }
+  },
+});

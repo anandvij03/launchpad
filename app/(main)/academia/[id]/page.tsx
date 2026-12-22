@@ -10,12 +10,16 @@ import { ArrowLeft, Building, Calendar, Users, Target, BookOpen, ExternalLink, A
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/form";
 import { cn, formatDate, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { useNow } from "@/lib/hooks";
+import { useFeedback } from "@/components/ui/feedback";
 import { ProgramSoPCard } from "@/components/academia/ProgramSoPCard";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 import { ProgramFundingCard } from "@/components/academia/ProgramFundingCard";
 import { ProgramLORCard } from "@/components/academia/ProgramLORCard";
 
 export default function ProgramDetailPage() {
+  const { confirm } = useFeedback();
+  const now = useNow();
   const params = useParams();
   const router = useRouter();
   const programId = params.id as Id<"programs">;
@@ -117,7 +121,14 @@ export default function ProgramDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (window.confirm("Are you sure you want to delete this program? This will also delete its associated application pipeline data.")) {
+    if (
+      await confirm({
+        title: "Delete this program?",
+        description: "This will also delete its associated application pipeline data.",
+        confirmLabel: "Delete Program",
+        destructive: true,
+      })
+    ) {
       await removeProgram({ id: programId });
       router.push("/academia");
     }
@@ -1072,7 +1083,7 @@ export default function ProgramDetailPage() {
                       ? `${programDetails.primary_intake_term || "Fall"} & ${programDetails.secondary_intake_term || "Spring"}`
                       : (programDetails.primary_intake_term || "Fall");
 
-                  const isOpened = activeOpening ? Date.now() > activeOpening : false;
+                  const isOpened = activeOpening ? now > activeOpening : false;
 
                   return (
                     <div>
@@ -1671,7 +1682,7 @@ export default function ProgramDetailPage() {
                             setEditLogReason(log.reason);
                           }} className="text-xs text-primary hover:underline opacity-0 group-hover:opacity-100 transition-opacity">Edit</button>
                           <button onClick={async () => {
-                            if (window.confirm("Delete this log entry?")) {
+                            if (await confirm({ title: "Delete this log entry?", confirmLabel: "Delete", destructive: true })) {
                               await deleteDecisionLogEntry({ id: programId, logIndex: i });
                             }
                           }} className="text-xs text-red-500 hover:underline opacity-0 group-hover:opacity-100 transition-opacity">Delete</button>

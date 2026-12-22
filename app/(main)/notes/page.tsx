@@ -9,8 +9,10 @@ import { cn, formatDate } from "@/lib/utils";
 import { EighthSemNoteModal } from "@/components/notes/EighthSemNoteModal";
 import { MastersNoteModal } from "@/components/notes/MastersNoteModal";
 import { BookOpen, Briefcase, GraduationCap, Clock, FileEdit, AlertCircle } from "lucide-react";
+import { useFeedback } from "@/components/ui/feedback";
 
 export default function NotesPage() {
+  const { confirm } = useFeedback();
   const [activeTab, setActiveTab] = useState<"all" | "8th_sem" | "masters">("all");
   
   const notes = useWorkspaceQuery(api.notes.list, { 
@@ -115,7 +117,7 @@ export default function NotesPage() {
                       </button>
                       <button 
                         onClick={async () => {
-                          if (window.confirm("Are you sure you want to delete this note?")) {
+                          if (await confirm({ title: "Delete this note?", confirmLabel: "Delete", destructive: true })) {
                             await removeNote({ id: note._id });
                           }
                         }} 

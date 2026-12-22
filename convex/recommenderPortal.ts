@@ -1,6 +1,30 @@
-import { query, mutation } from "./_generated/server";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  query,
+  mutation,
+  type QueryCtx,
+  type MutationCtx,
+} from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { resolveDocumentWorkspace } from "./authHelpers";
+
+async function digestToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function resolvePortal(ctx: QueryCtx | MutationCtx, token: string) {
+  if (!/^rec_[a-f0-9]{64}$/.test(token)) return null;
+  const digest = await digestToken(token);
+  const person = await ctx.db.query("persons")
+    .withIndex("by_portal_digest", q => q.eq("portal_digest", digest)).unique();
+  if (!person?.workspace_id || !person.portal_enabled || (person.portal_expires_at ?? 0) <= Date.now()) return null;
+  return person;
+}
 
 // ─── 1. Public Portal Query (Token Validated) ───────────────────────────────
 export const getPortalData = query({
@@ -10,24 +34,11 @@ export const getPortalData = query({
       return { valid: false as const, error: "Missing token" };
     }
 
-    // Lookup person by portal_token
-    const person = await ctx.db
-      .query("persons")
-      .withIndex("by_portal_token", (q) => q.eq("portal_token", token))
-      .first();
-
-    if (!person) {
+    const person = await resolvePortal(ctx, token);
+    if (!person?.workspace_id) {
       return { valid: false as const, error: "Invalid or expired recommendation portal link." };
     }
-
-    if (person.portal_enabled === false) {
-      return { valid: false as const, error: "Access to this recommendation portal has been closed by the applicant." };
-    }
-
     const portalWorkspaceId = person.workspace_id;
-    if (!portalWorkspaceId) {
-      return { valid: false as const, error: "Invalid or expired recommendation portal link." };
-    }
 
     // Fetch recommender's organization name
     const org = person.organization_id ? await ctx.db.get(person.organization_id) : null;
@@ -98,27 +109,36 @@ export const getPortalData = query({
         return aDeadline - bDeadline;
       });
 
-    // Fetch shared documents (CV, Master SOP, or explicitly shared docs) in this workspace
-    const allDocs = await ctx.db
-      .query("documents")
-      .withIndex("by_workspace", (q) => q.eq("workspace_id", portalWorkspaceId))
-      .collect();
-    const sharedDocs = allDocs
-      .filter(
-        (d) =>
-          d.shared_with_recommenders === true ||
-          (d.shared_with_recommenders !== false &&
-            d.target_type === "master_template" &&
-            (d.type === "cv" || d.type === "sop"))
+    // Fetch only documents explicitly shared with this specific recommender
+    const explicitShares = await ctx.db
+      .query("recommender_document_shares")
+      .withIndex("by_workspace_recommender", (q) =>
+        q.eq("workspace_id", portalWorkspaceId).eq("recommender_id", person._id)
       )
-      .map((d) => ({
-        _id: d._id,
-        type: d.type,
-        version: d.version,
-        file_url: d.file_url,
-        diff_summary: d.diff_summary,
-        created_at: d.created_at,
-      }));
+      .collect();
+
+    const siteUrl = (process.env.CONVEX_SITE_URL || "https://convex.site").replace(/\/+$/, "");
+    const sharedDocResults = await Promise.all(
+      explicitShares.map(async (share) => {
+        const doc = await ctx.db.get(share.document_id);
+        if (!doc || doc.workspace_id !== portalWorkspaceId) return null;
+        const revocableUrl = doc.storage_id
+          ? `${siteUrl}/portal/document?token=${encodeURIComponent(token)}&documentId=${encodeURIComponent(String(doc._id))}`
+          : doc.file_url;
+        return {
+          _id: doc._id,
+          type: doc.type,
+          version: doc.version,
+          file_url: revocableUrl,
+          is_external_link: !doc.storage_id,
+          diff_summary: doc.diff_summary,
+          created_at: doc.created_at,
+        };
+      })
+    );
+    const sharedDocs = sharedDocResults.filter(
+      (d): d is NonNullable<typeof d> => d !== null
+    );
 
     // Fetch user settings / profile for this workspace
     const userSettings = await ctx.db
@@ -175,12 +195,9 @@ export const updateLorStatusByToken = mutation({
     recommender_note: v.optional(v.string()),
   },
   handler: async (ctx, { token, program_id, status, recommender_note }) => {
-    const person = await ctx.db
-      .query("persons")
-      .withIndex("by_portal_token", (q) => q.eq("portal_token", token))
-      .first();
+    const person = await resolvePortal(ctx, token);
 
-    if (!person || person.portal_enabled === false) {
+    if (!person) {
       throw new Error("Unauthorized or invalid portal session.");
     }
 
@@ -230,12 +247,9 @@ export const sendRecommenderMessage = mutation({
     message: v.string(),
   },
   handler: async (ctx, { token, message }) => {
-    const person = await ctx.db
-      .query("persons")
-      .withIndex("by_portal_token", (q) => q.eq("portal_token", token))
-      .first();
+    const person = await resolvePortal(ctx, token);
 
-    if (!person || person.portal_enabled === false) {
+    if (!person) {
       throw new Error("Unauthorized or invalid portal session.");
     }
 
@@ -278,50 +292,59 @@ export const getRecommenderMessages = query({
 });
 
 // ─── 5. Generate / Reset Token (For Applicant Dashboard) ────────────────────
-export const generatePortalToken = mutation({
-  args: {
-    person_id: v.id("persons"),
-    workspace_id: v.optional(v.id("workspaces")),
-  },
-  handler: async (ctx, { person_id, workspace_id }) => {
-    const person = await ctx.db.get(person_id);
-    if (!person) {
-      throw new Error("Person not found.");
-    }
-    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
+const portalTarget = { person_id: v.id("persons"), workspace_id: v.optional(v.id("workspaces")) };
+const linkLifetime = 30 * 24 * 60 * 60 * 1000;
 
-    // Generate random 16-byte hex token prefixed with rec_
-    const randomBytes = new Uint8Array(16);
-    crypto.getRandomValues(randomBytes);
-    const tokenPart = Array.from(randomBytes)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-    const portal_token = `rec_${tokenPart}`;
-
-    await ctx.db.patch(person_id, {
-      portal_token,
-      portal_token_created_at: Date.now(),
-      portal_enabled: true,
+export const generatePortalToken = action({
+  args: portalTarget,
+  handler: async (ctx, args): Promise<string> => {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const token = "rec_" + Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    await ctx.runMutation(internal.recommenderPortal.installPortalLink, {
+      ...args, digest: await digestToken(token),
     });
-
-    return portal_token;
+    return token;
   },
 });
 
-// ─── 6. Toggle Portal Access ────────────────────────────────────────────────
-export const togglePortalAccess = mutation({
-  args: {
-    person_id: v.id("persons"),
-    workspace_id: v.optional(v.id("workspaces")),
-    enabled: v.boolean(),
+export const installPortalLink = internalMutation({
+  args: { ...portalTarget, digest: v.string() },
+  handler: async (ctx, { person_id, workspace_id, digest }) => {
+    const person = await ctx.db.get(person_id);
+    if (!person?.workspace_id) throw new Error("Contact is missing workspace ownership.");
+    await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
+    const expires = Date.now() + linkLifetime;
+    await ctx.db.patch(person_id, {
+      portal_token: undefined, portal_token_created_at: undefined,
+      portal_digest: digest, portal_expires_at: expires, portal_enabled: true,
+    });
+    await ctx.scheduler.runAt(expires, internal.recommenderPortal.expirePortalLink, { person_id, digest });
   },
+});
+
+const closedPortal = {
+  portal_enabled: false, portal_token: undefined, portal_token_created_at: undefined,
+  portal_digest: undefined, portal_expires_at: undefined,
+};
+
+export const expirePortalLink = internalMutation({
+  args: { person_id: v.id("persons"), digest: v.string() },
+  handler: async (ctx, { person_id, digest }) => {
+    const person = await ctx.db.get(person_id);
+    if (person?.portal_digest === digest && (person.portal_expires_at ?? 0) <= Date.now()) {
+      await ctx.db.patch(person_id, closedPortal);
+    }
+  },
+});
+
+export const togglePortalAccess = mutation({
+  args: { ...portalTarget, enabled: v.boolean() },
   handler: async (ctx, { person_id, workspace_id, enabled }) => {
     const person = await ctx.db.get(person_id);
-    if (!person) throw new Error("Person not found.");
+    if (!person?.workspace_id) throw new Error("Contact is missing workspace ownership.");
     await resolveDocumentWorkspace(ctx, person.workspace_id, workspace_id, "editor");
-    await ctx.db.patch(person_id, {
-      portal_enabled: enabled,
-    });
+    if (enabled) throw new Error("Generate a new link to reopen this portal.");
+    await ctx.db.patch(person_id, closedPortal);
     return { success: true };
   },
 });
@@ -391,20 +414,180 @@ export const updateLetterFocusPoints = mutation({
   },
 });
 
-// ─── 9. Toggle Document Sharing with Recommenders ───────────────────────────
+// ─── 9. Explicit Per-Recipient, Per-Version Document Sharing ─────────────────
+export const listRecommenderDocumentShares = query({
+  args: {
+    recommender_id: v.id("persons"),
+    workspace_id: v.optional(v.id("workspaces")),
+  },
+  handler: async (ctx, { recommender_id, workspace_id }) => {
+    const recommender = await ctx.db.get(recommender_id);
+    if (!recommender) return [];
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      recommender.workspace_id,
+      workspace_id,
+      "viewer"
+    );
+
+    const [docs, shares, programs] = await Promise.all([
+      ctx.db
+        .query("documents")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+      ctx.db
+        .query("recommender_document_shares")
+        .withIndex("by_workspace_recommender", (q) =>
+          q.eq("workspace_id", workspace._id).eq("recommender_id", recommender_id)
+        )
+        .collect(),
+      ctx.db
+        .query("programs")
+        .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+        .collect(),
+    ]);
+
+    const sharedDocIds = new Set(shares.map((s) => String(s.document_id)));
+    const programLabelById = new Map(
+      programs.map((p) => [
+        String(p._id),
+        `${p.university}${p.program_name ? ` — ${p.program_name}` : p.department ? ` — ${p.department}` : ""}`,
+      ])
+    );
+
+    return docs
+      .sort((a, b) => b.created_at - a.created_at)
+      .map((d) => ({
+        _id: d._id,
+        type: d.type,
+        target_type: d.target_type,
+        target_id: d.target_id,
+        target_label:
+          d.target_type === "master_template"
+            ? "Master Template"
+            : d.target_type === "program"
+            ? programLabelById.get(String(d.target_id || "")) || "Program Document"
+            : "Opportunity Document",
+        version: d.version,
+        created_at: d.created_at,
+        diff_summary: d.diff_summary,
+        has_storage_blob: Boolean(d.storage_id),
+        shared: sharedDocIds.has(String(d._id)),
+      }));
+  },
+});
+
 export const toggleDocumentSharing = mutation({
   args: {
     document_id: v.id("documents"),
+    recommender_id: v.id("persons"),
     workspace_id: v.optional(v.id("workspaces")),
     shared: v.boolean(),
   },
-  handler: async (ctx, { document_id, workspace_id, shared }) => {
+  handler: async (ctx, { document_id, recommender_id, workspace_id, shared }) => {
     const doc = await ctx.db.get(document_id);
     if (!doc) throw new Error("Document not found.");
-    await resolveDocumentWorkspace(ctx, doc.workspace_id, workspace_id, "editor");
-    await ctx.db.patch(document_id, {
-      shared_with_recommenders: shared,
-    });
-    return { success: true };
+    const { user, workspace } = await resolveDocumentWorkspace(
+      ctx,
+      doc.workspace_id,
+      workspace_id,
+      "editor"
+    );
+
+    const recommender = await ctx.db.get(recommender_id);
+    if (!recommender || recommender.workspace_id !== workspace._id) {
+      throw new Error("Recommender does not belong to this workspace.");
+    }
+
+    const existingShares = await ctx.db
+      .query("recommender_document_shares")
+      .withIndex("by_recommender_document", (q) =>
+        q.eq("recommender_id", recommender_id).eq("document_id", document_id)
+      )
+      .collect();
+
+    if (shared) {
+      if (existingShares.length === 0) {
+        await ctx.db.insert("recommender_document_shares", {
+          workspace_id: workspace._id,
+          recommender_id,
+          document_id,
+          shared_by: user.subject,
+          shared_at: Date.now(),
+        });
+      }
+    } else {
+      for (const existing of existingShares) {
+        if (existing.workspace_id === workspace._id) {
+          await ctx.db.delete(existing._id);
+        }
+      }
+    }
+
+    return { success: true, shared };
+  },
+});
+
+export const authorizePortalDocumentDownload = internalQuery({
+  args: {
+    token: v.string(),
+    documentId: v.string(),
+  },
+  handler: async (ctx, { token, documentId }) => {
+    const person = await resolvePortal(ctx, token);
+    if (!person?.workspace_id) {
+      return {
+        authorized: false as const,
+        status: 401,
+        reason: "Invalid or expired recommendation portal link.",
+      };
+    }
+
+    const dbWithNormalize = ctx.db as typeof ctx.db & {
+      normalizeId?: (tableName: "documents", id: string) => Id<"documents"> | null;
+    };
+    const normalizedId =
+      typeof dbWithNormalize.normalizeId === "function"
+        ? dbWithNormalize.normalizeId("documents", documentId)
+        : (documentId as Id<"documents">);
+    if (!normalizedId) {
+      return {
+        authorized: false as const,
+        status: 404,
+        reason: "Document not found.",
+      };
+    }
+
+    const doc = await ctx.db.get(normalizedId);
+    if (!doc || doc.workspace_id !== person.workspace_id) {
+      return {
+        authorized: false as const,
+        status: 404,
+        reason: "Document not found.",
+      };
+    }
+
+    const share = await ctx.db
+      .query("recommender_document_shares")
+      .withIndex("by_recommender_document", (q) =>
+        q.eq("recommender_id", person._id).eq("document_id", doc._id)
+      )
+      .first();
+
+    if (!share || share.workspace_id !== person.workspace_id) {
+      return {
+        authorized: false as const,
+        status: 403,
+        reason: "Document access has been revoked or was not granted.",
+      };
+    }
+
+    return {
+      authorized: true as const,
+      storage_id: doc.storage_id,
+      file_url: doc.file_url,
+      type: doc.type,
+      version: doc.version,
+    };
   },
 });

@@ -1,6 +1,12 @@
+import { contactFields } from "./contactFields";
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
+import {
+  assertRecordsInWorkspace,
+  filterIdsInWorkspace,
+  resolveDocumentWorkspace,
+  resolveTargetWorkspace,
+} from "./authHelpers";
 
 export const DEFAULT_SOP_SECTIONS = [
   {
@@ -49,11 +55,17 @@ export const listByProgram = query({
   handler: async (ctx, args) => {
     const program = await ctx.db.get(args.program_id);
     if (!program) return [];
-    await resolveDocumentWorkspace(ctx, program.workspace_id, args.workspace_id, "viewer");
-    return await ctx.db
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      program.workspace_id,
+      args.workspace_id,
+      "viewer"
+    );
+    const drafts = await ctx.db
       .query("essay_drafts")
       .withIndex("by_program", (q) => q.eq("program_id", args.program_id))
       .collect();
+    return drafts.filter((d) => d.workspace_id === workspace._id);
   },
 });
 
@@ -89,14 +101,15 @@ export const getDraft = query({
     let program = null;
     const faculty = [];
     if (draft.program_id) {
-      program = await ctx.db.get(draft.program_id);
-      if (program) {
+      const candidateProgram = await ctx.db.get(draft.program_id);
+      if (candidateProgram && candidateProgram.workspace_id === workspace._id) {
+        program = candidateProgram;
         const seenIds = new Set<string>();
         for (const advisorId of program.advisor_ids || []) {
           const person = await ctx.db.get(advisorId);
-          if (person && !seenIds.has(String(person._id))) {
+          if (person?.workspace_id === workspace._id && !seenIds.has(String(person._id))) {
             seenIds.add(String(person._id));
-            faculty.push(person);
+            faculty.push(contactFields(person));
           }
         }
         // Also include professors linked via persons.linked_program_ids even if advisor_ids wasn't synced yet
@@ -111,7 +124,7 @@ export const getDraft = query({
             !seenIds.has(String(person._id))
           ) {
             seenIds.add(String(person._id));
-            faculty.push(person);
+            faculty.push(contactFields(person));
           }
         }
       }
@@ -170,6 +183,13 @@ export const createDraft = mutation({
     } else {
       ({ workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor"));
     }
+
+    await assertRecordsInWorkspace(
+      ctx,
+      workspace._id,
+      args.target_faculty_ids,
+      "Target faculty member"
+    );
 
     // Calculate total target words if limit is numeric
     let numericLimit: number | undefined = undefined;
@@ -283,7 +303,21 @@ export const saveDraft = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Draft not found");
-    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      existing.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
+
+    if (args.target_faculty_ids !== undefined) {
+      await assertRecordsInWorkspace(
+        ctx,
+        workspace._id,
+        args.target_faculty_ids,
+        "Target faculty member"
+      );
+    }
 
     const patch: any = {
       updated_at: Date.now(),
@@ -383,7 +417,11 @@ export const duplicateDraft = mutation({
       content: existing.content,
       version: nextVersion,
       status: existing.status,
-      target_faculty_ids: existing.target_faculty_ids,
+      target_faculty_ids: await filterIdsInWorkspace(
+        ctx,
+        workspace._id,
+        existing.target_faculty_ids
+      ),
       google_doc_url: existing.google_doc_url,
       created_at: now,
       updated_at: now,
@@ -411,7 +449,12 @@ export const updateDraftMeta = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Draft not found");
-    await resolveDocumentWorkspace(ctx, existing.workspace_id, args.workspace_id, "editor");
+    await resolveDocumentWorkspace(
+      ctx,
+      existing.workspace_id,
+      args.workspace_id,
+      "editor"
+    );
 
     const patch: any = { updated_at: Date.now() };
     if (args.title !== undefined) patch.title = args.title;
@@ -462,7 +505,11 @@ export const cloneFromMaster = mutation({
       content: master.content,
       version: 1,
       status: "drafting",
-      target_faculty_ids: program.advisor_ids,
+      target_faculty_ids: await filterIdsInWorkspace(
+        ctx,
+        workspace._id,
+        program.advisor_ids
+      ),
       created_at: now,
       updated_at: now,
     });

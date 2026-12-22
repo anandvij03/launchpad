@@ -12,19 +12,37 @@ export const listAll = query({
       .order("desc")
       .collect();
     
-    // Enrich with program data if linked
-    return await Promise.all(
-      scholarships.map(async (s) => {
-        if (s.program_id) {
-          const program = await ctx.db.get(s.program_id);
-          if (program && program.workspace_id === workspace._id) {
-            const org = await ctx.db.get(program.organization_id);
-            return { ...s, program, organization: org };
-          }
-        }
-        return s;
-      })
+    // Enrich with program & organization data using deduplicated batch lookups
+    const linkedProgramIds = Array.from(
+      new Set(scholarships.map((s) => s.program_id).filter(Boolean))
+    ) as NonNullable<typeof scholarships[number]["program_id"]>[];
+    const programDocs = await Promise.all(linkedProgramIds.map((id) => ctx.db.get(id)));
+    const validPrograms = programDocs.filter(
+      (p): p is NonNullable<typeof p> => Boolean(p && p.workspace_id === workspace._id)
     );
+    const programById = new Map(validPrograms.map((p) => [String(p._id), p]));
+
+    const orgIds = Array.from(new Set(validPrograms.map((p) => p.organization_id)));
+    const orgDocs = await Promise.all(orgIds.map((id) => ctx.db.get(id)));
+    const orgById = new Map(
+      orgDocs
+        .filter((o): o is NonNullable<typeof o> => Boolean(o && o.workspace_id === workspace._id))
+        .map((o) => [String(o._id), o])
+    );
+
+    return scholarships.map((s) => {
+      if (s.program_id) {
+        const program = programById.get(String(s.program_id));
+        if (program) {
+          return {
+            ...s,
+            program,
+            organization: orgById.get(String(program.organization_id)) ?? null,
+          };
+        }
+      }
+      return s;
+    });
   },
 });
 

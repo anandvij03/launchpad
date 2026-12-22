@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
-import { Activity, ArrowLeft, Plus, ListFilter, Kanban, GitFork } from "lucide-react";
+import { ArrowLeft, Plus, Kanban, GitFork } from "lucide-react";
 import { KanbanBoard } from "@/components/industry/KanbanBoard";
-import { useSubmittedCounts } from "@/lib/useSubmittedCounts";
+import { IndustryHeaderNav } from "@/components/industry/IndustryHeaderNav";
 import { cn } from "@/lib/utils";
 
 const IndustrySeasonSankey = dynamic(
@@ -22,7 +22,6 @@ export default function IndustryPipelinePage() {
   const router = useRouter();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"board" | "sankey">("board");
-  const { hasIndustrySubmitted, industryCount } = useSubmittedCounts();
 
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
@@ -50,65 +49,46 @@ export default function IndustryPipelinePage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap self-start sm:self-auto">
-          {/* View Mode Toggle: Board vs Season Sankey Flow */}
-          <div className="flex items-center bg-secondary/50 p-1 rounded-lg border border-border/50">
-            <button
-              onClick={() => setViewMode("board")}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors",
-                viewMode === "board"
-                  ? "bg-background text-foreground shadow-sm font-semibold"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Kanban className="h-3.5 w-3.5" />
-              Pipeline Board
-            </button>
-            <button
-              onClick={() => setViewMode("sankey")}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors",
-                viewMode === "sankey"
-                  ? "bg-background text-foreground shadow-sm font-semibold"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <GitFork className="h-3.5 w-3.5" />
-              Season Sankey Flow
-            </button>
-          </div>
-
-          {hasIndustrySubmitted && (
+        <IndustryHeaderNav
+          extraControls={
+            <div className="flex items-center bg-secondary/50 p-1 rounded-lg border border-border/50">
+              <button
+                onClick={() => setViewMode("board")}
+                className={cn(
+                  "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors",
+                  viewMode === "board"
+                    ? "bg-background text-foreground shadow-sm font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Kanban className="h-3.5 w-3.5" />
+                Pipeline Board
+              </button>
+              <button
+                onClick={() => setViewMode("sankey")}
+                className={cn(
+                  "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors",
+                  viewMode === "sankey"
+                    ? "bg-background text-foreground shadow-sm font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <GitFork className="h-3.5 w-3.5" />
+                Season Sankey Flow
+              </button>
+            </div>
+          }
+          primaryAction={
             <Button
-              variant="outline"
               size="sm"
-              onClick={() => router.push('/status?track=industry')}
-              className="flex items-center gap-1.5 h-8 text-xs font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
+              onClick={() => setAddDialogOpen(true)}
+              className="bg-industry hover:bg-industry/90 text-industry-foreground flex items-center gap-1.5 h-8 text-xs font-medium"
             >
-              <Activity className="h-3.5 w-3.5" />
-              Status ({industryCount})
+              <Plus className="h-3.5 w-3.5" />
+              Add Opportunity
             </Button>
-          )}
-
-          <Button 
-            variant="outline" 
-            size="sm"
-            onClick={() => router.push('/industry/shortlist')}
-            className="flex items-center gap-1.5 h-8 text-xs font-medium"
-          >
-            <ListFilter className="h-3.5 w-3.5" />
-            Shortlist
-          </Button>
-          <Button 
-            size="sm"
-            onClick={() => setAddDialogOpen(true)} 
-            className="bg-industry hover:bg-industry/90 text-industry-foreground flex items-center gap-1.5 h-8 text-xs font-medium"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Opportunity
-          </Button>
-        </div>
+          }
+        />
       </header>
 
       {viewMode === "board" ? (

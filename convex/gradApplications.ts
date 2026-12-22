@@ -1,6 +1,10 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { resolveDocumentWorkspace, resolveTargetWorkspace } from "./authHelpers";
+import {
+  assertRecordsInWorkspace,
+  resolveDocumentWorkspace,
+  resolveTargetWorkspace,
+} from "./authHelpers";
 
 export const getPipeline = query({
   args: { workspace_id: v.optional(v.id("workspaces")) },
@@ -11,22 +15,32 @@ export const getPipeline = query({
       .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .collect();
     
-    // We also need the program and org details to render cards
-    const enrichedApps = await Promise.all(
-      apps.map(async (app) => {
-        const program = await ctx.db.get(app.program_id);
+    const uniqueProgramIds = Array.from(new Set(apps.map((app) => app.program_id)));
+    const programDocs = await Promise.all(uniqueProgramIds.map((id) => ctx.db.get(id)));
+    const validPrograms = programDocs.filter(
+      (p): p is NonNullable<typeof p> => Boolean(p && p.workspace_id === workspace._id)
+    );
+    const programById = new Map(validPrograms.map((p) => [String(p._id), p]));
+
+    const uniqueOrgIds = Array.from(new Set(validPrograms.map((p) => p.organization_id)));
+    const orgDocs = await Promise.all(uniqueOrgIds.map((id) => ctx.db.get(id)));
+    const orgById = new Map(
+      orgDocs
+        .filter((o): o is NonNullable<typeof o> => Boolean(o && o.workspace_id === workspace._id))
+        .map((o) => [String(o._id), o])
+    );
+
+    return apps
+      .map((app) => {
+        const program = programById.get(String(app.program_id));
         if (!program) return null;
-        const org = await ctx.db.get(program.organization_id);
-        
         return {
           ...app,
           program,
-          organization: org,
+          organization: orgById.get(String(program.organization_id)) ?? null,
         };
       })
-    );
-    
-    return enrichedApps.filter((a) => a !== null);
+      .filter((a) => a !== null);
   },
 });
 
@@ -127,7 +141,11 @@ export const updateStatus = mutation({
 
     // Keep linked program status in sync for system map & shortlist views
     const program = await ctx.db.get(existing.program_id);
-    if (program && program.status !== "dropped") {
+    if (
+      program &&
+      program.workspace_id === existing.workspace_id &&
+      program.status !== "dropped"
+    ) {
       const mappedProgStatus =
         args.status === "application_started" ? "sop_drafting" : args.status;
       await ctx.db.patch(program._id, { status: mappedProgStatus });
@@ -192,7 +210,11 @@ export const updatePostSubmission = mutation({
 
     if (patch.status) {
       const program = await ctx.db.get(existing.program_id);
-      if (program && program.status !== "dropped") {
+      if (
+        program &&
+        program.workspace_id === existing.workspace_id &&
+        program.status !== "dropped"
+      ) {
         const mappedProgStatus =
           patch.status === "application_started" ? "sop_drafting" : patch.status;
         await ctx.db.patch(program._id, { status: mappedProgStatus });
@@ -244,7 +266,20 @@ export const update = mutation({
     const { id, workspace_id, ...patch } = args;
     const existing = await ctx.db.get(id);
     if (!existing) throw new Error("Grad application not found");
-    await resolveDocumentWorkspace(ctx, existing.workspace_id, workspace_id, "editor");
+    const { workspace } = await resolveDocumentWorkspace(
+      ctx,
+      existing.workspace_id,
+      workspace_id,
+      "editor"
+    );
+    if (patch.lor_status) {
+      await assertRecordsInWorkspace(
+        ctx,
+        workspace._id,
+        patch.lor_status.map((lor) => lor.recommender_id),
+        "Recommender"
+      );
+    }
     await ctx.db.patch(id, patch);
   }
 });
