@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inspectCatalogPage, catalogEntries, searchCatalogPrograms, departmentDegrees, campusSubjects, publishedCards } from "../lib/universityCatalogs.ts";
+import { inspectCatalogPage, catalogEntries, searchCatalogPrograms, departmentDegrees, campusSubjects, publishedCards, sameInstitutionDomain, matchAndRankPrograms } from "../lib/universityCatalogs.ts";
 
 const page = new URL("https://example.edu/study");
 
@@ -95,7 +95,7 @@ test("AeroAstro resolves department-table entries to three awards with one sourc
     const { programs } = await searchCatalogPrograms({ entries, catalogs: [], partial: false }, query, resolve);
     assert.equal(programs.length, 3);
     assert.deepEqual(programs.map(x => x.url), Array(3).fill("https://example.edu/aero"));
-    assert.match(programs[0].title, /\(SM\)$/);
+    assert.ok(programs.some(x => /\(SM\)$/.test(x.title)));
   }
 });
 
@@ -173,4 +173,114 @@ test("graduate directory resolves a department website to explicit degrees", asy
     ["Aerospace Engineering — MS Degree with Thesis", "https://aerospace.example.edu/ms"],
     ["Aerospace Engineering — PhD Program", "https://aerospace.example.edu/phd"],
   ]);
+});
+
+test("JSON-LD EducationalOccupationalProgram entries are extracted safely", () => {
+  const html = `<script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "EducationalOccupationalProgram",
+        name: "Robotics Engineering",
+        educationalCredentialAwarded: "MSc",
+        url: "https://example.edu/programs/robotics-msc",
+      },
+      {
+        "@type": "EducationalOccupationalProgram",
+        name: "Biomedical Science",
+        educationalCredentialAwarded: "BSc",
+        url: "https://external.invalid/bad",
+      },
+    ],
+  })}</script>`;
+  const entries = catalogEntries(html, page, "General");
+  assert.deepEqual(entries.map(e => [e.title, e.level, e.url]), [
+    ["Robotics Engineering (MSc)", "Graduate", "https://example.edu/programs/robotics-msc"],
+    ["Biomedical Science (BSc)", "Undergraduate", "https://example.edu/study"],
+  ]);
+});
+
+test("verified program listings extract direct uncredentialed program links and skip filters and noise", () => {
+  const listing = new URL("https://example.edu/study-options/programs");
+  const html = `<main><h1>Academic Programs</h1>
+    <a href="/study-options/programs/aerospace-engineering">Aerospace Engineering</a>
+    <a href="/study-options/programs/data-science">Data Science</a>
+    <a href="/study-options/programs/mechanical-engineering">Mechanical Engineering</a>
+    <a href="/study-options/programs/computer-science">Computer Science</a>
+    <a href="/study-options/programs?filter=master">Master filter</a>
+    <a href="/research/funding/eu-programme">EU Research Programme</a>
+    <a href="/study-options/programs/apply">Apply now</a>
+  </main>`;
+  assert.ok(inspectCatalogPage(html, listing).verified);
+  assert.deepEqual(catalogEntries(html, listing, "Graduate").map(e => [e.title, e.kind, e.level]), [
+    ["Aerospace Engineering", "degree", "Graduate"],
+    ["Data Science", "degree", "Graduate"],
+    ["Mechanical Engineering", "degree", "Graduate"],
+    ["Computer Science", "degree", "Graduate"],
+  ]);
+});
+
+test("adjacent inline elements keep word boundaries for degree credentials", () => {
+  const html = '<main><a href="/cs"><span>Computer Science</span><span>BSc</span></a></main>';
+  assert.deepEqual(catalogEntries(html, page, "General").map(e => [e.title, e.level]), [
+    ["Computer Science BSc", "Undergraduate"],
+  ]);
+});
+
+test("sameInstitutionDomain allows official subdomains and blocks third-party hosts", () => {
+  const root = new URL("https://www.ed.ac.uk/");
+  assert.equal(sameInstitutionDomain(new URL("https://study.ed.ac.uk/programmes"), root), true);
+  assert.equal(sameInstitutionDomain(new URL("https://catalog.utexas.edu/"), new URL("https://www.utexas.edu/")), true);
+  assert.equal(sameInstitutionDomain(new URL("https://sydney-au-sa.terradotta.com/index.cfm"), new URL("https://www.sydney.edu.au/")), false);
+  assert.equal(sameInstitutionDomain(new URL("https://other.example/programs"), root), false);
+});
+
+test("multilingual catalog links are discovered while research funding pages are rejected", () => {
+  const html = `<main>
+    <a href="/studium/studiengaenge">Studiengänge</a>
+    <a href="/forschen/helmholtz_programme.php">Helmholtz Programme</a>
+    <a href="/study/postgraduate-research/funding">Postgraduate research funding</a>
+    <a href="https://example-au-sa.terradotta.com/index.cfm">Study Abroad Programs</a>
+  </main>`;
+  const links = inspectCatalogPage(html, new URL("https://www.example.de/")).links;
+  assert.deepEqual(links.map(l => l.url.pathname), ["/studium/studiengaenge"]);
+});
+
+test("matchAndRankPrograms supports multi-token queries, degree synonyms, and relevance ranking", () => {
+  const programs = [
+    { title: "History (BA)", url: "https://example.edu/hist", level: "Undergraduate" },
+    { title: "Aerospace Engineering (BS)", url: "https://example.edu/aero-bs", level: "Undergraduate" },
+    { title: "Master of Science in Aerospace Engineering", url: "https://example.edu/aero-ms-long", level: "Graduate" },
+    { title: "Aerospace Engineering (MS)", url: "https://example.edu/aero-ms", level: "Graduate" },
+    { title: "Doctor of Philosophy in Physics", url: "https://example.edu/phys-phd", level: "Graduate" },
+  ];
+  assert.deepEqual(matchAndRankPrograms(programs, "MS Aerospace").map(p => p.url), [
+    "https://example.edu/aero-ms",
+    "https://example.edu/aero-ms-long",
+  ]);
+  assert.deepEqual(matchAndRankPrograms(programs, "PhD Physics").map(p => p.url), [
+    "https://example.edu/phys-phd",
+  ]);
+  assert.equal(matchAndRankPrograms(programs, "Aerospace Engineering (MS)")[0].url, "https://example.edu/aero-ms");
+});
+
+test("searchCatalogPrograms fetches matching subject pages in parallel", async () => {
+  const entries = [1, 2, 3, 4].map(n => ({
+    title: `Aerospace Lab ${n}`,
+    url: `https://dept${n}.example.edu/`,
+    level: "Graduate",
+    kind: "subject",
+  }));
+  let active = 0;
+  let peak = 0;
+  const resolve = async url => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise(r => setTimeout(r, 30));
+    active--;
+    return [{ title: `Aerospace Engineering MS (${url})`, url, level: "Graduate", kind: "degree" }];
+  };
+  const { programs } = await searchCatalogPrograms({ catalogs: [], entries, partial: false }, "Aerospace", resolve);
+  assert.equal(programs.length, 4);
+  assert.ok(peak >= 2, `Expected concurrent subject fetches, got peak=${peak}`);
 });

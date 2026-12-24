@@ -2,13 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  ALL_AEROSPACE_SECTORS,
   ALL_BOARD_PROVIDERS,
   ALL_DIRECTORY_BOARDS,
+  buildEmployerLogoUrl,
   CURATED_BOARD_PACKS,
   filterOpenings,
+  htmlToPlainText,
+  inferAerospaceSector,
   loadBoardOpenings,
   loadMultipleBoards,
+  loadPostingDetail,
   parseBoardUrl,
+  parsePostingDetailUrl,
+  resolveEmployerDomain,
   STARTER_JOB_BOARDS,
 } from "../lib/jobBoards.ts";
 import { jobSearchPayload, searchResults } from "../lib/jobSearch.ts";
@@ -470,4 +477,98 @@ test("parseBoardUrl and loadBoardOpenings support Ashby, SmartRecruiters paginat
   assert.equal(wkRes.hasMore, false);
   assert.equal(wkRes.jobs[0].employer, "Acme Labs");
   assert.equal(wkRes.jobs[0].url, "https://apply.workable.com/acme-labs/j/R123");
+});
+
+test("aerospace directory, sector filtering, and employer icon resolution work cleanly", () => {
+  const labels = new Set(STARTER_JOB_BOARDS.map((b) => b.label));
+  for (const company of [
+    "SpaceX",
+    "Rocket Lab",
+    "Blue Origin",
+    "Boeing",
+    "Airbus",
+    "GE Aerospace",
+    "Rolls-Royce",
+    "Anduril",
+    "Isar Aerospace",
+    "OpenAI",
+    "Anthropic",
+    "Stripe",
+    "NVIDIA",
+    "Databricks",
+    "Figma",
+  ]) {
+    assert.ok(labels.has(company), `Expected company ${company} in starter boards`);
+  }
+
+  assert.equal(ALL_AEROSPACE_SECTORS.length, 6);
+  assert.equal(resolveEmployerDomain("SpaceX", "https://boards.greenhouse.io/spacex"), "spacex.com");
+  assert.equal(resolveEmployerDomain("Firefly Aerospace", "https://boards.greenhouse.io/firefly"), "fireflyspace.com");
+  assert.equal(resolveEmployerDomain("Unknown Co", "https://boards.greenhouse.io/unknownco"), undefined);
+  assert.equal(
+    buildEmployerLogoUrl("spacex.com"),
+    "https://www.google.com/s2/favicons?domain=spacex.com&sz=128"
+  );
+  assert.equal(inferAerospaceSector("Rocket Lab", "GNC Engineer"), "launch");
+  assert.equal(inferAerospaceSector("ICEYE", "SAR Satellite Engineer"), "space");
+  assert.equal(inferAerospaceSector("Anduril", "Autonomous Interceptor Lead"), "defense");
+
+  const jobs = [
+    { id: 1, title: "Propulsion Engineer", location: "Hawthorne", url: "https://a.example/1", employer: "SpaceX", sector: "launch" },
+    { id: 2, title: "Satellite Systems", location: "San Francisco", url: "https://b.example/2", employer: "Astranis", sector: "space" },
+  ];
+  assert.equal(filterOpenings(jobs, "", "", { sector: "launch" }).length, 1);
+  assert.equal(filterOpenings(jobs, "satellite", "", { sector: "space" })[0].employer, "Astranis");
+});
+
+test("htmlToPlainText safely converts HTML and double-escaped Greenhouse markup", () => {
+  const escaped = "&lt;h2&gt;Role&lt;/h2&gt;&lt;p&gt;Build &amp; test rockets.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Propulsion&lt;/li&gt;&lt;li&gt;GNC&lt;/li&gt;&lt;/ul&gt;";
+  const plain = htmlToPlainText(escaped);
+  assert.match(plain, /Role/);
+  assert.match(plain, /Build & test rockets\./);
+  assert.match(plain, /• Propulsion/);
+  assert.match(plain, /• GNC/);
+
+  const withScript = "<p>Hello</p><script>alert(1)</script><p>World</p>";
+  assert.equal(htmlToPlainText(withScript), "Hello\n\nWorld");
+});
+
+test("parsePostingDetailUrl and loadPostingDetail safely fetch ATS job details", async () => {
+  const gh = parsePostingDetailUrl("https://boards.greenhouse.io/spacex/jobs/777");
+  assert.equal(gh.provider, "greenhouse");
+  assert.equal(gh.apiEndpoint, "https://boards-api.greenhouse.io/v1/boards/spacex/jobs/777");
+
+  const lv = parsePostingDetailUrl("https://jobs.eu.lever.co/evolved/abc-123");
+  assert.equal(lv.provider, "lever");
+  assert.equal(lv.apiEndpoint, "https://api.eu.lever.co/v0/postings/evolved/abc-123");
+
+  const wd = parsePostingDetailUrl("https://boeing.wd1.myworkdayjobs.com/en-US/EXTERNAL_CAREERS/job/Seattle/Flight-Test_JR99");
+  assert.equal(wd.provider, "workday");
+  assert.equal(
+    wd.apiEndpoint,
+    "https://boeing.wd1.myworkdayjobs.com/wday/cxs/boeing/EXTERNAL_CAREERS/job/Seattle/Flight-Test_JR99"
+  );
+
+  assert.throws(() => parsePostingDetailUrl("https://evil.example.com/jobs/1"), /supported career board/);
+  assert.throws(() => parsePostingDetailUrl("http://boards.greenhouse.io/spacex/jobs/1"), /HTTPS/);
+
+  const ghDetail = await loadPostingDetail(
+    "https://boards.greenhouse.io/spacex/jobs/777",
+    new AbortController().signal,
+    async () =>
+      new Response(
+        JSON.stringify({
+          title: "Raptor Propulsion Engineer",
+          company_name: "SpaceX",
+          location: { name: "Hawthorne, CA" },
+          departments: [{ name: "Propulsion" }],
+          content: "&lt;p&gt;Design next-gen turbopumps.&lt;/p&gt;",
+          absolute_url: "https://boards.greenhouse.io/spacex/jobs/777",
+        }),
+        { status: 200 }
+      )
+  );
+  assert.equal(ghDetail.title, "Raptor Propulsion Engineer");
+  assert.equal(ghDetail.department, "Propulsion");
+  assert.equal(ghDetail.descriptionText, "Design next-gen turbopumps.");
 });

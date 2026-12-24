@@ -280,7 +280,7 @@ function ApplicationCard({
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => onQuickStatusChange(app._id, e.target.value)}
           className={cn(
-            "text-[10px] font-semibold rounded px-1.5 py-0.5 border cursor-pointer focus:outline-none transition-colors",
+            "text-xs sm:text-[10px] font-semibold rounded pl-2 pr-6 py-1.5 sm:py-0.5 border cursor-pointer focus:outline-none transition-colors",
             isOffer 
               ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" :
             isArchived 
@@ -676,8 +676,8 @@ function OutcomeModalBody({
     <Dialog
       open={isOpen}
       onClose={onClose}
-      title={`Outcome Branch Decision: ${app?.organization?.name || "Company"}`}
-      description={`Decide the final outcome for "${app?.opportunity?.title || "Internship"}" — branch into Selected or Not Selected.`}
+      title={`Outcome: ${app?.organization?.name || "Company"}`}
+      description={`Log outcome for "${app?.opportunity?.title || "Internship"}".`}
       className="max-w-lg"
     >
       <div className="space-y-4 pt-2">

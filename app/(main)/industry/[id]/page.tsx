@@ -176,7 +176,7 @@ export default function ApplicationDetailPage() {
   const { opportunity, organization } = appDetails;
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.push('/industry')}>

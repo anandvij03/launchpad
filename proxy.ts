@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { resolveWorkosRedirectUri } from "@/lib/workosRedirect";
 
 const PUBLIC_PREFIXES = [
+  "/communities",
   "/sign-in",
   "/sign-up",
   "/api/auth",

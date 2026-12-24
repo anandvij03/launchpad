@@ -43,7 +43,7 @@ export default function ProgramComparisonPage() {
   if (programs.length === 0) return <div className="p-8">No programs added yet to compare.</div>;
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => router.push('/academia')}>
           <ArrowLeft className="h-5 w-5" />
@@ -258,14 +258,6 @@ export default function ProgramComparisonPage() {
                 {programs.map(prog => (
                   <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
                     {renderExamRequirementCell(prog.requirements?.gmat_required, prog.requirements?.min_gmat_score)}
-                  </td>
-                ))}
-              </tr>
-              <tr className="hover:bg-secondary/20 transition-colors">
-                <td className="px-6 py-4 font-medium border-r border-border/50">GATE Required</td>
-                {programs.map(prog => (
-                  <td key={prog._id} className="px-6 py-4 border-r border-border/50 text-center">
-                    {renderExamRequirementCell(prog.requirements?.gate_required, prog.requirements?.min_gate_score)}
                   </td>
                 ))}
               </tr>

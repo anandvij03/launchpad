@@ -10,7 +10,7 @@ export default function Home() {
   const { hasSubmitted, totalCount } = useSubmittedCounts();
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       {/* Top Main Navigation Header */}
       <header className="flex-none border-b border-border/50 bg-card px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

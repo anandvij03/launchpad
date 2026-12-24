@@ -30,7 +30,7 @@ export function IndustryHeaderNav({
         <Link
           href="/industry"
           className={cn(
-            "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
+            "flex items-center gap-1.5 px-3 py-2 sm:px-2.5 sm:py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
             isOnPipeline
               ? "bg-background text-foreground shadow-sm font-semibold"
               : "text-muted-foreground hover:text-foreground"
@@ -42,7 +42,7 @@ export function IndustryHeaderNav({
         <Link
           href="/industry/shortlist"
           className={cn(
-            "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
+            "flex items-center gap-1.5 px-3 py-2 sm:px-2.5 sm:py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
             isOnShortlist
               ? "bg-background text-foreground shadow-sm font-semibold"
               : "text-muted-foreground hover:text-foreground"
@@ -54,7 +54,7 @@ export function IndustryHeaderNav({
         <Link
           href="/industry/discover"
           className={cn(
-            "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
+            "flex items-center gap-1.5 px-3 py-2 sm:px-2.5 sm:py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
             isOnDiscover
               ? "bg-background text-foreground shadow-sm font-semibold"
               : "text-muted-foreground hover:text-foreground"
@@ -70,7 +70,7 @@ export function IndustryHeaderNav({
           <Button
             variant="outline"
             size="sm"
-            className="h-8 text-xs font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center gap-1.5 whitespace-nowrap"
+            className="h-9 sm:h-8 text-xs font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center gap-1.5 whitespace-nowrap"
           >
             <Activity className="h-3.5 w-3.5" />
             <span>Status ({industryCount})</span>

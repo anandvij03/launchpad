@@ -16,15 +16,15 @@ import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 
-function decodeJwtRoutingClaims(token?: string | null): { iss?: string; aud?: string | string[] } | null {
+function decodeJwtRoutingClaims(token?: string | null): { iss?: string; aud?: string | string[]; exp?: number } | null {
   if (!token) return null;
   try {
     const parts = token.split(".");
     if (parts.length < 2) return null;
     const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const json = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
-    const parsed = JSON.parse(json) as { iss?: string; aud?: string | string[] };
-    return { iss: parsed.iss, aud: parsed.aud };
+    const parsed = JSON.parse(json) as { iss?: string; aud?: string | string[]; exp?: number };
+    return { iss: parsed.iss, aud: parsed.aud, exp: parsed.exp };
   } catch {
     return null;
   }
@@ -45,6 +45,13 @@ export interface AccessibleWorkspace {
   policy_version?: string;
 }
 
+export interface WorkspaceAuthErrorDetails {
+  kind: "jwt" | "init";
+  title: string;
+  message: string;
+  diagnostic?: string;
+}
+
 interface WorkspaceContextValue {
   workspaces: AccessibleWorkspace[];
   activeWorkspace: AccessibleWorkspace | null;
@@ -53,7 +60,9 @@ interface WorkspaceContextValue {
   isOwner: boolean;
   canEdit: boolean;
   isLoading: boolean;
+  isRetrying: boolean;
   authError: string | null;
+  authErrorDetails: WorkspaceAuthErrorDetails | null;
   setActiveWorkspaceId: (id: Id<"workspaces">) => void;
   retryWorkspaceInit: () => void;
 }
@@ -68,14 +77,16 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   isOwner: true,
   canEdit: true,
   isLoading: true,
+  isRetrying: false,
   authError: null,
+  authErrorDetails: null,
   setActiveWorkspaceId: () => {},
   retryWorkspaceInit: () => {},
 });
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
-  const { getAccessToken } = useAccessToken();
+  const { getAccessToken, refresh } = useAccessToken();
   const ensurePersonalWorkspace = useMutation(api.workspaces.ensurePersonalWorkspace);
   const workspaces = useQuery(
     api.workspaces.listAccessibleWorkspaces,
@@ -101,38 +112,71 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     },
     () => null
   );
-  const [authErrorState, setAuthErrorState] = useState<{
-    kind: "jwt" | "init";
-    message: string;
-  } | null>(null);
+  const [authErrorState, setAuthErrorState] =
+    useState<WorkspaceAuthErrorDetails | null>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const ensuredOnceRef = useRef(false);
 
-  // Surface a clear error if WorkOS signed in but Convex refuses/never receives a valid JWT
+  // Gracefully attempt a silent WorkOS token refresh before surfacing an auth timeout
   useEffect(() => {
     if (isAuthenticated || isAuthLoading) return;
 
-    const timer = setTimeout(async () => {
-      let diagnostic = "";
-      try {
-        const token = await getAccessToken();
-        const claims = decodeJwtRoutingClaims(token);
-        if (claims?.iss || claims?.aud) {
-          diagnostic = ` [Token iss: ${claims.iss || "none"}${claims.aud ? `, aud: ${JSON.stringify(claims.aud)}` : ""}; Convex: ${process.env.NEXT_PUBLIC_CONVEX_URL || "unset"}]`;
-        }
-      } catch {
-        // ignore diagnostic decode errors
-      }
-      setAuthErrorState((prev) =>
-        prev || {
-          kind: "jwt",
-          message: `Convex authentication did not complete. Verify WORKOS_CLIENT_ID in Convex matches this environment and that convex/auth.config.ts is deployed (npx convex deploy for prod).${diagnostic}`,
-        }
-      );
-    }, 4500);
+    let cancelled = false;
+    let finalTimer: ReturnType<typeof setTimeout> | undefined;
 
-    return () => clearTimeout(timer);
-  }, [isAuthenticated, isAuthLoading, getAccessToken, retryTick]);
+    const refreshTimer = setTimeout(async () => {
+      if (cancelled) return;
+      try {
+        await refresh();
+      } catch {
+        // handled by final diagnostic check if session stays unauthenticated
+      }
+
+      if (cancelled) return;
+      finalTimer = setTimeout(async () => {
+        if (cancelled) return;
+        let diagnostic = `code=AUTH_SYNC_TIMEOUT`;
+        try {
+          const token = await getAccessToken();
+          const claims = decodeJwtRoutingClaims(token);
+          const expired =
+            typeof claims?.exp === "number"
+              ? claims.exp <= Math.floor(Date.now() / 1000)
+              : undefined;
+          diagnostic = [
+            `code=AUTH_SYNC_TIMEOUT`,
+            claims?.iss ? `iss=${claims.iss}` : "token=missing",
+            claims?.aud ? `aud=${JSON.stringify(claims.aud)}` : null,
+            expired !== undefined ? `expired=${expired}` : null,
+            process.env.NEXT_PUBLIC_CONVEX_URL
+              ? `backend=${process.env.NEXT_PUBLIC_CONVEX_URL}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        } catch {
+          // ignore diagnostic decode errors
+        }
+
+        setAuthErrorState((prev) =>
+          prev || {
+            kind: "jwt",
+            title: "Unable to verify your session",
+            message:
+              "Your sign-in session may have expired or is temporarily out of sync. Refresh your session below, or sign in again to continue.",
+            diagnostic,
+          }
+        );
+      }, 5500);
+    }, 3500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(refreshTimer);
+      if (finalTimer) clearTimeout(finalTimer);
+    };
+  }, [isAuthenticated, isAuthLoading, getAccessToken, refresh, retryTick]);
 
   // Ensure the signed-in user has their personal workspace and claim any email invites
   useEffect(() => {
@@ -159,21 +203,33 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         ensuredOnceRef.current = false;
         setAuthErrorState({
           kind: "init",
-          message: err?.message || "Failed to initialize workspace.",
+          title: "Couldn't load your workspace",
+          message:
+            "We ran into a temporary issue loading your workspace data. Try refreshing your session or signing back in.",
+          diagnostic: err?.message || "WORKSPACE_INIT_FAILED",
         });
       });
   }, [isAuthenticated, ensurePersonalWorkspace, retryTick]);
 
-  const retryWorkspaceInit = useCallback(() => {
+  const retryWorkspaceInit = useCallback(async () => {
+    setIsRetrying(true);
     ensuredOnceRef.current = false;
     setAuthErrorState(null);
-    setRetryTick((t) => t + 1);
-  }, []);
+    try {
+      await refresh();
+    } catch {
+      // Retry flow continues so user gets fresh feedback if refresh fails
+    } finally {
+      setRetryTick((t) => t + 1);
+      setIsRetrying(false);
+    }
+  }, [refresh]);
 
-  const authError =
+  const authErrorDetails =
     authErrorState?.kind === "jwt" && isAuthenticated
       ? null
-      : authErrorState?.message ?? null;
+      : authErrorState;
+  const authError = authErrorDetails?.message ?? null;
 
   const activeWorkspace = useMemo<AccessibleWorkspace | null>(() => {
     if (!workspaces || workspaces.length === 0) return null;
@@ -218,7 +274,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       isOwner: role === "owner",
       canEdit: role === "owner" || role === "editor",
       isLoading: isAuthLoading || (isAuthenticated && workspaces === undefined),
+      isRetrying,
       authError,
+      authErrorDetails,
       setActiveWorkspaceId,
       retryWorkspaceInit,
     }),
@@ -228,7 +286,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       role,
       isAuthLoading,
       isAuthenticated,
+      isRetrying,
       authError,
+      authErrorDetails,
       setActiveWorkspaceId,
       retryWorkspaceInit,
     ]

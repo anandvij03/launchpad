@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { cn, formatDate, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 
-const PRESET_TESTS = ["GRE", "TOEFL", "IELTS", "GMAT", "GATE"];
+const PRESET_TESTS = ["GRE", "TOEFL", "IELTS", "GMAT"];
 
 const MOCK_SOURCES: Record<string, string[]> = {
   GRE: [
@@ -53,13 +53,6 @@ const MOCK_SOURCES: Record<string, string[]> = {
     "Manhattan Prep CAT",
     "e-GMAT Sigma-X Mock",
     "Experts' Global CAT",
-  ],
-  GATE: [
-    "Made Easy All India Test Series (AITS)",
-    "ACE Academy Online Test Series",
-    "Testbook Gate Live Mock",
-    "Gate Academy Test Series",
-    "Official GATE Previous Year Paper",
   ],
 };
 
@@ -98,16 +91,6 @@ function getProgramExamRequirement(testType: string, testTitle: string | undefin
     const isReq = r === "yes" || r === true;
     const isOpt = r === "maybe" || r === "optional";
     const minScore = req.min_gmat_score;
-    if (isReq || minScore) return { required: true, statusLabel: "Required", minScore };
-    if (isOpt) return { required: true, statusLabel: "Optional" };
-    return { required: false };
-  }
-
-  if (normType === "GATE") {
-    const r = req.gate_required;
-    const isReq = r === "yes" || r === true;
-    const isOpt = r === "maybe" || r === "optional";
-    const minScore = req.min_gate_score;
     if (isReq || minScore) return { required: true, statusLabel: "Required", minScore };
     if (isOpt) return { required: true, statusLabel: "Optional" };
     return { required: false };
@@ -342,21 +325,6 @@ function evaluateTestCutoffs(
               label: "GMAT Total",
               studentValue: String(studentScores.total),
               requiredCutoff: req.min_gmat_score,
-              status: ok ? "met" : "warning",
-            });
-          }
-        }
-      } else if (normType === "GATE") {
-        if (req.min_gate_score) {
-          hasCutoffsStated = true;
-          const minScore = parseFloat(req.min_gate_score);
-          if (studentScores.total !== null && !isNaN(minScore)) {
-            const ok = studentScores.total >= minScore;
-            if (!ok) hasWarning = true;
-            checks.push({
-              label: "GATE Score",
-              studentValue: String(studentScores.total),
-              requiredCutoff: req.min_gate_score,
               status: ok ? "met" : "warning",
             });
           }
@@ -685,16 +653,6 @@ export default function TestsHub() {
     }));
   };
 
-  const handleGateSectionChange = (field: 's1' | 's2' | 's3', val: string) => {
-    const nextHelper = { ...sectionalHelper, [field]: val };
-    setSectionalHelper(nextHelper);
-    setPracticeForm(prev => ({
-      ...prev,
-      score: nextHelper.s2 || nextHelper.s1 || prev.score,
-      sections: `Marks: ${nextHelper.s1 || "-"} / 100${nextHelper.s3 ? ` | AIR: ${nextHelper.s3}` : ""}`,
-    }));
-  };
-
   const handleSavePractice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeTestForPractice || !practiceForm.date || !practiceForm.score) return;
@@ -752,7 +710,7 @@ export default function TestsHub() {
   }
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link href="/academia" className="p-2 hover:bg-secondary/80 rounded-full transition-colors">
@@ -1915,48 +1873,6 @@ export default function TestsHub() {
                 </div>
               )}
 
-              {/* GATE Specific Sectional Form */}
-              {activeTestType === "GATE" && (
-                <div className="space-y-3 p-3.5 bg-secondary/30 rounded-lg border border-border/60">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-academia flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" /> GATE Details
-                    </span>
-                    <span className="text-[10px] text-muted-foreground">Marks / Score / Rank</span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-muted-foreground block text-center">Marks (out of 100)</label>
-                      <Input 
-                        placeholder="e.g. 74.5"
-                        value={sectionalHelper.s1 || ""}
-                        onChange={e => handleGateSectionChange('s1', e.target.value)}
-                        className="bg-card text-center text-xs"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-muted-foreground block text-center">GATE Score (/1000)</label>
-                      <Input 
-                        placeholder="e.g. 820"
-                        value={sectionalHelper.s2 || ""}
-                        onChange={e => handleGateSectionChange('s2', e.target.value)}
-                        className="bg-card text-center text-xs"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-muted-foreground block text-center">AIR / Rank</label>
-                      <Input 
-                        placeholder="e.g. 142"
-                        value={sectionalHelper.s3 || ""}
-                        onChange={e => handleGateSectionChange('s3', e.target.value)}
-                        className="bg-card text-center text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* Score & Date row */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -2133,7 +2049,7 @@ function getDefaultValidUntil(test: any, norm: string): string {
     return toDateInputValue(test.score_valid_until);
   }
   const base = test?.target_date ? new Date(test.target_date) : new Date();
-  const validityYears = norm === "GMAT" ? 5 : norm === "GATE" ? 3 : 2;
+  const validityYears = norm === "GMAT" ? 5 : 2;
   const validDate = new Date(base);
   validDate.setFullYear(validDate.getFullYear() + validityYears);
   return toDateInputValue(validDate);

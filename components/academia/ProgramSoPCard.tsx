@@ -489,15 +489,14 @@ export function ProgramSoPCard({
           }
         }}
         title="Delete Essay Draft"
-        description="This will permanently delete this draft revision and its saved storyboard sections or continuous prose."
       >
         <div className="space-y-4 py-2">
           <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive flex items-start gap-2.5">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold">Are you sure you want to delete this draft revision?</p>
+              <p className="font-semibold">Permanently delete this draft?</p>
               <p className="mt-1 text-muted-foreground">
-                <strong className="text-foreground">{draftToDelete?.title}</strong> will be permanently removed.
+                <strong className="text-foreground">{draftToDelete?.title}</strong> and its saved sections will be removed.
               </p>
             </div>
           </div>

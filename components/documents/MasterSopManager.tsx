@@ -159,10 +159,10 @@ export function MasterSopManager() {
         <div>
           <h3 className="text-base font-semibold flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-academia" />
-            Master SOP Templates & Outlines
+            Master SOP Templates
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Maintain high-quality master essay architectures. Clone and tailor them for any shortlisted university with 1 click.
+            Base essays you can clone per program.
           </p>
         </div>
 
@@ -183,7 +183,7 @@ export function MasterSopManager() {
           <div className="space-y-1">
             <h4 className="text-sm font-semibold">No Master Templates Yet</h4>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              Create a base Master Statement of Purpose with standard research arcs that you can clone across universities.
+              Create one SOP template to reuse across programs.
             </p>
           </div>
           <Button
@@ -224,7 +224,7 @@ export function MasterSopManager() {
                       {template.title}
                     </h4>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {template.essay_type} • {template.sections.length} Storyboard Sections
+                      {template.essay_type} • {template.sections.length} sections
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">

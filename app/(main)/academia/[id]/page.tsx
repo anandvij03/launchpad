@@ -181,7 +181,7 @@ export default function ProgramDetailPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.push('/academia')} className="shrink-0">
@@ -688,33 +688,6 @@ export default function ProgramDetailPage() {
                           requirements: { ...editForm.requirements!, min_gmat_score: e.target.value }
                         })}
                         placeholder="e.g. 680"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium">GATE Required</label>
-                      <Select 
-                        value={String(editForm.requirements?.gate_required ?? "no")}
-                        onChange={e => setEditForm({
-                          ...editForm,
-                          requirements: { ...editForm.requirements!, gate_required: e.target.value as any }
-                        })}
-                        className="mt-1 w-full bg-transparent border-input"
-                      >
-                        <option value="yes">Yes</option>
-                        <option value="no">No</option>
-                        <option value="maybe">Maybe / Optional</option>
-                      </Select>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium">Min GATE Score / Cutoff</label>
-                      <Input 
-                        className="mt-1"
-                        value={editForm.requirements?.min_gate_score ?? ""} 
-                        onChange={e => setEditForm({
-                          ...editForm,
-                          requirements: { ...editForm.requirements!, min_gate_score: e.target.value }
-                        })}
-                        placeholder="e.g. 750 / AIR < 200"
                       />
                     </div>
                     <div>
@@ -1369,19 +1342,6 @@ export default function ProgramDetailPage() {
                           </span>
                           {programDetails.requirements.min_gmat_score && (
                             <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Min GMAT: {programDetails.requirements.min_gmat_score}</span>
-                          )}
-                        </div>
-                      )}
-                      {programDetails.requirements.gate_required && (
-                        <div className="flex gap-2">
-                          <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1">
-                            GATE: 
-                            {programDetails.requirements.gate_required === "yes" || programDetails.requirements.gate_required === true ? <Check className="w-3 h-3 text-green-500" /> : 
-                             programDetails.requirements.gate_required === "maybe" || programDetails.requirements.gate_required === "optional" ? <HelpCircle className="w-3 h-3 text-yellow-500" /> : 
-                             <X className="w-3 h-3 text-red-500" />}
-                          </span>
-                          {programDetails.requirements.min_gate_score && (
-                            <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded-md text-xs font-medium">Cutoff: {programDetails.requirements.min_gate_score}</span>
                           )}
                         </div>
                       )}

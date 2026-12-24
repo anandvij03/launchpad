@@ -43,11 +43,11 @@ export default function NotesPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Notes & Changelog</h1>
-          <p className="text-sm text-muted-foreground mt-1">Track decision changes and altered details across tracks.</p>
+          <p className="text-sm text-muted-foreground mt-1">Decision log and updates.</p>
         </div>
         <div className="flex gap-2">
           <EighthSemNoteModal>

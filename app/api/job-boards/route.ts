@@ -1,14 +1,17 @@
 import { withAuth } from "@workos-inc/authkit-nextjs";
 import {
+  ALL_AEROSPACE_SECTORS,
   ALL_BOARD_PROVIDERS,
   loadMultipleBoards,
   parseBoardUrl,
   STARTER_JOB_BOARDS,
+  type AerospaceSector,
   type BoardProvider,
 } from "@/lib/jobBoards";
 
 const MAX_BOARDS_PER_REQUEST = 40;
 const VALID_PROVIDERS = new Set<BoardProvider>(ALL_BOARD_PROVIDERS);
+const VALID_SECTORS = new Set<AerospaceSector>(ALL_AEROSPACE_SECTORS);
 
 export async function POST(request: Request) {
   const { user } = await withAuth();
@@ -24,9 +27,11 @@ export async function POST(request: Request) {
   const searchText =
     typeof body?.searchText === "string" ? body.searchText.trim().slice(0, 100) : "";
   const limit =
-    typeof body?.limit === "number" && Number.isFinite(body.limit)
-      ? Math.max(1, Math.min(50, Math.floor(body.limit)))
-      : 20;
+    body?.limit === "all" || body?.limit === null
+      ? undefined
+      : typeof body?.limit === "number" && Number.isFinite(body.limit)
+        ? Math.max(1, Math.min(250, Math.floor(body.limit)))
+        : 100;
 
   const rawBoards = Array.isArray(body?.boards) && body.boards.length > 0
     ? body.boards
@@ -43,6 +48,8 @@ export async function POST(request: Request) {
     id: string;
     url: string;
     label?: string;
+    domain?: string;
+    sector?: AerospaceSector;
     offset?: number;
     knownTotal?: number;
   }> = [];
@@ -69,6 +76,11 @@ export async function POST(request: Request) {
         id: typeof item.id === "string" ? item.id : parsed.canonicalUrl,
         url: parsed.canonicalUrl,
         label: typeof item.label === "string" ? item.label.trim().slice(0, 80) : undefined,
+        domain: typeof item.domain === "string" ? item.domain.trim().slice(0, 120) : undefined,
+        sector:
+          typeof item.sector === "string" && VALID_SECTORS.has(item.sector as AerospaceSector)
+            ? (item.sector as AerospaceSector)
+            : undefined,
         offset,
         knownTotal,
       });

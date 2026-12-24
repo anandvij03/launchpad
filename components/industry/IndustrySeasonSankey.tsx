@@ -237,7 +237,6 @@ export function IndustrySeasonSankey() {
           </div>
           <div className="my-1.5">
             <div className="text-2xl font-bold text-foreground">{seasonStats.total}</div>
-            <p className="text-[11px] text-muted-foreground">Total opportunities</p>
           </div>
           <span className="text-[10px] text-blue-500 font-semibold bg-blue-500/10 px-1.5 py-0.5 rounded w-fit">
             Season Pool
@@ -251,7 +250,7 @@ export function IndustrySeasonSankey() {
           </div>
           <div className="my-1.5">
             <div className="text-2xl font-bold text-indigo-500">{seasonStats.submitted}</div>
-            <p className="text-[11px] text-muted-foreground">{seasonStats.rates.submittedPct}% of total leads</p>
+            <p className="text-[11px] text-muted-foreground">{seasonStats.rates.submittedPct}% of total</p>
           </div>
           <span className="text-[10px] text-indigo-500 font-semibold bg-indigo-500/10 px-1.5 py-0.5 rounded w-fit">
             Active in Play
@@ -265,7 +264,7 @@ export function IndustrySeasonSankey() {
           </div>
           <div className="my-1.5">
             <div className="text-2xl font-bold text-cyan-500">{seasonStats.rates.oaPct}%</div>
-            <p className="text-[11px] text-muted-foreground">{seasonStats.oa} received OAs</p>
+            <p className="text-[11px] text-muted-foreground">{seasonStats.oa} OAs</p>
           </div>
           <span className="text-[10px] text-cyan-500 font-semibold bg-cyan-500/10 px-1.5 py-0.5 rounded w-fit">
             OA / Screening
@@ -279,7 +278,7 @@ export function IndustrySeasonSankey() {
           </div>
           <div className="my-1.5">
             <div className="text-2xl font-bold text-purple-500">{seasonStats.rates.interviewPct}%</div>
-            <p className="text-[11px] text-muted-foreground">{seasonStats.interviews} interviews held</p>
+            <p className="text-[11px] text-muted-foreground">{seasonStats.interviews} interviews</p>
           </div>
           <span className="text-[10px] text-purple-500 font-semibold bg-purple-500/10 px-1.5 py-0.5 rounded w-fit">
             Passed Screening
@@ -293,7 +292,7 @@ export function IndustrySeasonSankey() {
           </div>
           <div className="my-1.5">
             <div className="text-2xl font-bold text-emerald-500">{seasonStats.rates.offerPct}%</div>
-            <p className="text-[11px] text-muted-foreground">From interview round</p>
+            <p className="text-[11px] text-muted-foreground">From interviews</p>
           </div>
           <span className="text-[10px] text-emerald-500 font-semibold bg-emerald-500/10 px-1.5 py-0.5 rounded w-fit">
             Conversion
@@ -307,7 +306,6 @@ export function IndustrySeasonSankey() {
           </div>
           <div className="my-1.5">
             <div className="text-3xl font-extrabold text-emerald-500">{seasonStats.offers}</div>
-            <p className="text-[11px] text-muted-foreground">Final job offers</p>
           </div>
           <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/20 px-1.5 py-0.5 rounded w-fit">
             🎉 Decision Ready
@@ -321,24 +319,24 @@ export function IndustrySeasonSankey() {
           <div>
             <h3 className="font-bold text-base text-foreground flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-primary" />
-              Recruitment Season Sankey Flow Diagram
+              Season Flow
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Click on any stage node to inspect all associated company applications & branched outcomes
+              Click a stage to inspect applications and outcomes.
             </p>
           </div>
           <div className="text-xs text-muted-foreground flex items-center gap-1.5 bg-secondary/60 px-2.5 py-1 rounded-md">
             <Info className="w-3.5 h-3.5 text-muted-foreground" />
-            <span>Branched outcomes are retained permanently for tracking</span>
+            <span>Branched outcomes are kept permanently</span>
           </div>
         </div>
 
         {seasonStats.total === 0 ? (
           <div className="py-16 text-center rounded-xl border border-dashed border-border/70 p-6 bg-secondary/10">
             <Briefcase className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
-            <h4 className="text-sm font-semibold text-foreground">No Season Opportunities Ingested Yet</h4>
+            <h4 className="text-sm font-semibold text-foreground">No opportunities yet</h4>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-              Add internship leads from job postings, career portals, or recruiter cold emails to visualize your recruitment season Sankey flow.
+              Add roles from postings, portals, or outreach to populate your flow.
             </p>
           </div>
         ) : (
@@ -363,7 +361,6 @@ export function IndustrySeasonSankey() {
                     <span className="text-xs font-bold text-foreground">All Sourced Leads</span>
                     <span className="text-sm font-extrabold text-blue-500">{seasonStats.total}</span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-1">Total leads discovered</p>
                   <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center justify-between text-[10px] text-muted-foreground">
                     <span>Target Pool</span>
                     <ArrowRight className="w-3 h-3 text-blue-500" />
@@ -389,7 +386,6 @@ export function IndustrySeasonSankey() {
                     <span className="text-xs font-bold text-foreground">Applications Sent</span>
                     <span className="text-sm font-extrabold text-indigo-500">{seasonStats.submitted}</span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">Resumes & forms submitted</p>
                 </div>
 
                 <div 
@@ -403,7 +399,6 @@ export function IndustrySeasonSankey() {
                     <span className="text-xs font-semibold text-muted-foreground">Preparing Materials</span>
                     <span className="text-xs font-bold text-amber-500">{seasonStats.preparing}</span>
                   </div>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">In draft preparation</p>
                 </div>
               </div>
 
@@ -425,7 +420,6 @@ export function IndustrySeasonSankey() {
                     <span className="text-xs font-bold text-foreground">OAs & Screenings</span>
                     <span className="text-sm font-extrabold text-cyan-500">{seasonStats.oa}</span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">Coding tests & HR chats</p>
                   <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center justify-between text-[10px] text-muted-foreground">
                     <span>{seasonStats.rates.oaPct}% OA Yield</span>
                     <ArrowRight className="w-3 h-3 text-cyan-500" />
@@ -451,7 +445,6 @@ export function IndustrySeasonSankey() {
                     <span className="text-xs font-bold text-foreground">Technical & HM Rounds</span>
                     <span className="text-sm font-extrabold text-purple-500">{seasonStats.interviews}</span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">Live video & onsite rounds</p>
                   <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center justify-between text-[10px] text-muted-foreground">
                     <span>{seasonStats.rates.interviewPct}% Conversion</span>
                     <ArrowRight className="w-3 h-3 text-purple-500" />
@@ -480,7 +473,6 @@ export function IndustrySeasonSankey() {
                     </span>
                     <span className="text-sm font-extrabold text-emerald-500">{seasonStats.offers}</span>
                   </div>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">Successful offers / signed</p>
                 </div>
 
                 {/* Branch 5B: Rejected */}
@@ -497,7 +489,6 @@ export function IndustrySeasonSankey() {
                     </span>
                     <span className="text-xs font-bold text-rose-500">{seasonStats.rejected}</span>
                   </div>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">Post-interview or screen</p>
                 </div>
 
                 {/* Branch 5C: Ghosted */}

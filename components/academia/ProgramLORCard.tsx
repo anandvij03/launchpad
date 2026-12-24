@@ -109,10 +109,7 @@ export function ProgramLORCard({ programId, programDetails }: ProgramLORCardProp
               : "bg-secondary/10 border-border/50 text-muted-foreground"
           )}>
             {isZeroRequired ? (
-              <>
-                <p className="font-medium">No recommendation letters required for this program.</p>
-                <p className="text-xs opacity-80 mt-1">If the institute accepts optional recommendations, you can still assign someone from your pool below.</p>
-              </>
+              <p className="font-medium">No LORs required. Optional recommenders can still be added below.</p>
             ) : (
               <p>No recommenders assigned to this program yet.</p>
             )}

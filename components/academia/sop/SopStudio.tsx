@@ -654,7 +654,7 @@ export function SopStudio({ programId, initialDraftId }: SopStudioProps) {
     activeDraft?.word_limit || activePrompt?.word_limit || 1000;
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background">
+    <div className="flex flex-col h-full overflow-hidden bg-background">
       {/* Top Header Bar */}
       <header className="h-14 border-b border-border/50 bg-card px-4 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">

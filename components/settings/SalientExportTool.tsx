@@ -208,11 +208,6 @@ export function SalientExportTool() {
         lines.push(`- **GMAT:** ${gmatLabel}${p.requirements.min_gmat_score ? ` *(Target: ${p.requirements.min_gmat_score})*` : ""}`);
       }
 
-      const gateLabel = formatReqFlag(p.requirements.gate_required);
-      if (gateLabel !== "Not Required") {
-        lines.push(`- **GATE:** ${gateLabel}${p.requirements.min_gate_score ? ` *(Cutoff: ${p.requirements.min_gate_score})*` : ""}`);
-      }
-
       if (p.requirements.additional_exams && p.requirements.additional_exams.length > 0) {
         const examList = p.requirements.additional_exams
           .map((e: any) => `${e.name} (${toTitle(e.required)}${e.min_score ? `, Cutoff: ${e.min_score}` : ""}${e.notes ? ` — ${e.notes}` : ""})`)
@@ -313,8 +308,6 @@ export function SalientExportTool() {
       "Min IELTS",
       "GMAT Required",
       "Min GMAT",
-      "GATE Required",
-      "Min GATE",
       "Additional Exams",
       "SOP Required",
       "Personal Statement Required",
@@ -380,8 +373,6 @@ export function SalientExportTool() {
         escapeCsv(p.requirements.min_ielts_score ?? ""),
         escapeCsv(p.requirements.gmat_required ?? "no"),
         escapeCsv(p.requirements.min_gmat_score ?? ""),
-        escapeCsv(p.requirements.gate_required ?? "no"),
-        escapeCsv(p.requirements.min_gate_score ?? ""),
         escapeCsv((p.requirements.additional_exams || []).map((e: any) => `${e.name} (${e.required}${e.min_score ? `, min: ${e.min_score}` : ""})`).join("; ")),
         escapeCsv((p.requirements.sop_required ?? p.requirements.writing_sample_required) ? "Yes" : "Optional/Standard"),
         escapeCsv(p.requirements.personal_statement_required ? "Yes" : "No"),
@@ -440,8 +431,6 @@ export function SalientExportTool() {
           toefl_required: p.requirements.toefl_required,
           gmat_required: p.requirements.gmat_required,
           min_gmat_score: p.requirements.min_gmat_score,
-          gate_required: p.requirements.gate_required,
-          min_gate_score: p.requirements.min_gate_score,
           additional_exams: p.requirements.additional_exams,
           sop_required: p.requirements.sop_required ?? p.requirements.writing_sample_required,
           personal_statement_required: p.requirements.personal_statement_required,

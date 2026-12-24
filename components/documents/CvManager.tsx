@@ -351,20 +351,20 @@ export function CvManager() {
         <div>
           <h2 className="text-base font-semibold tracking-tight flex items-center gap-2">
             <FileText className="h-4 w-4 text-primary" />
-            <span>Master CVs &amp; AI Resume Studio</span>
+            <span>CVs</span>
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Upload, edit, and organize your CVs—then let Launchpad AI extract skills or tailor versions for any role or grad program.
+            Store CVs, extract skills, and tailor drafts per application.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span
             className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-secondary text-muted-foreground border border-border/60"
-            title="Names, emails, phone numbers, addresses, LinkedIn URLs, DOBs, IDs, and secret tokens are stripped before sending text to AI"
+            title="Strips names, emails, phones, addresses, IDs, social links, and API keys before sending text to AI"
           >
             <ShieldCheck className="h-3 w-3 text-emerald-500" />
-            <span>PII Stripped Before AI</span>
+            <span>PII redacted</span>
           </span>
           {aiStatus && (
             <Link
@@ -463,7 +463,7 @@ export function CvManager() {
             />
           ) : (
             <div className="md:col-span-2 text-xs text-muted-foreground flex items-center px-2">
-              Paste Markdown or plain text below so AI can inspect, tag skills, and tailor versions automatically.
+              Paste text or Markdown for AI analysis and tailoring.
             </div>
           )}
         </div>
@@ -473,8 +473,8 @@ export function CvManager() {
             rows={uploadMode === "text" ? 6 : 3}
             placeholder={
               uploadMode === "file"
-                ? "Optional: paste CV text here too (auto-filled for .txt/.md/.tex files) so AI can analyze and tailor PDFs/DOCX immediately..."
-                : "Paste your full CV / resume text or Markdown here..."
+                ? "Optional text (auto-filled for .txt, .md, .tex)"
+                : "Paste CV text or Markdown..."
             }
             value={cvText}
             onChange={(e) => setCvText(e.target.value)}
@@ -486,7 +486,7 @@ export function CvManager() {
           <span className="text-[11px] text-muted-foreground">
             {file
               ? `Selected: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`
-              : "Supports PDF, DOCX, TXT/MD/LaTeX, PNG/JPG exports, or cloud links"}
+              : "PDF, DOCX, TXT, MD, TeX, PNG/JPG, or links"}
           </span>
           <Button
             type="button"
@@ -544,7 +544,7 @@ export function CvManager() {
         <div className="text-xs text-muted-foreground py-4">Loading CV library...</div>
       ) : filteredCvs.length === 0 ? (
         <div className="bg-card border border-dashed border-border/60 rounded-xl p-8 text-center text-xs text-muted-foreground">
-          No CVs in this view yet. Upload a PDF/file or paste CV text above to unlock AI skill extraction and job-specific CV tailoring.
+          No CVs yet. Upload a file or paste text above.
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -745,8 +745,8 @@ export function CvManager() {
       <Dialog
         open={Boolean(editDocId)}
         onClose={() => setEditDocId(null)}
-        title="Inspect & Edit CV"
-        description="Edit your CV title, notes, or text content, or review AI highlights."
+        title="Edit CV"
+        description="Update title, notes, or text."
         className="max-w-2xl"
       >
         <div className="space-y-4">
@@ -835,8 +835,8 @@ export function CvManager() {
       <Dialog
         open={Boolean(tailorDocId)}
         onClose={() => setTailorDocId(null)}
-        title="AI Tailor CV to Role or Program"
-        description="Consumes 1 AI credit via Launchpad's AI cred system to create a tailored version linked to your target application."
+        title="Tailor CV"
+        description="Saves a tailored copy linked to this target (1 credit)."
         className="max-w-2xl"
       >
         <div className="space-y-4">
@@ -956,8 +956,8 @@ export function CvManager() {
       <Dialog
         open={Boolean(cloneDocId)}
         onClose={() => setCloneDocId(null)}
-        title="Attach Master CV to Application"
-        description="Clone a versioned copy onto any Industry Opportunity or Academia Program."
+        title="Attach CV"
+        description="Clone a versioned copy to a role or program."
         className="max-w-md"
       >
         <div className="space-y-4">
@@ -1008,8 +1008,8 @@ export function CvManager() {
       <Dialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Delete CV Version"
-        description={`Delete "${deleteTarget?.label || ""}"? This removes the document record and any unreferenced uploaded file.`}
+        title="Delete CV"
+        description={`Delete "${deleteTarget?.label || ""}" and its stored file?`}
         className="max-w-md"
       >
         <div className="flex justify-end gap-2 pt-2">
@@ -1032,7 +1032,7 @@ export function CvManager() {
         open={Boolean(imageConfirmDocId)}
         onClose={() => setImageConfirmDocId(null)}
         title="Image Privacy Notice"
-        description="Uploaded PNG/JPG CV images cannot be automatically scrubbed of names, emails, or phone numbers before being sent to AI Vision. For full PII redaction, paste the CV text or upload a .txt / .md / .tex file instead."
+        description="Images aren't auto-redacted before AI Vision. Paste text or upload .txt/.md/.tex to strip personal info."
         className="max-w-md"
       >
         <div className="flex justify-end gap-2 pt-2">

@@ -255,10 +255,10 @@ function AiAccessForm({
         <div>
           <h2 className="text-xl font-semibold flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            AI Setup (BYOK &amp; Credits)
+            AI &amp; Credits
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Powers Link/Text extraction, Screenshot Vision parsing, Opportunity Fit Scoring, and SOP Studio.
+            Extraction, fit scoring, SOPs, and CVs.
           </p>
         </div>
 
@@ -308,14 +308,14 @@ function AiAccessForm({
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold flex items-center gap-1.5">
               <Coins className="h-4 w-4 text-primary" />
-              Launchpad Included Credits
+              Included Credits
             </span>
             <span className="text-[11px] font-mono text-muted-foreground">
               {status.credits_remaining} left
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
-            Includes {status.credits_total_included} free workspace credits (1 per text/URL/SOP run, 2 per screenshot).
+            {status.credits_total_included} free credits (1 text/CV/SOP, 2 screenshot).
           </p>
           <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
             <div
@@ -343,7 +343,7 @@ function AiAccessForm({
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold flex items-center gap-1.5">
               <KeyRound className="h-4 w-4 text-emerald-400" />
-              Bring Your Own Key (BYOK)
+              Your API key (BYOK)
             </span>
             {status.has_byok_key && (
               <span className="text-[11px] font-mono text-emerald-400">
@@ -352,7 +352,7 @@ function AiAccessForm({
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Connect your own OpenRouter, OpenAI, Gemini, or custom endpoint for unlimited runs billed directly to your account.
+            OpenRouter, OpenAI, Gemini, or custom endpoint. Unlimited runs billed to your key.
           </p>
         </button>
       </div>
@@ -361,8 +361,8 @@ function AiAccessForm({
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 flex items-start gap-2">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>
-            This deployment has no shared server OpenRouter key configured. Switch to{" "}
-            <strong>Bring Your Own Key (BYOK)</strong> to run AI extraction and SOP features.
+            No platform API key configured on this server. Add{" "}
+            <strong>your own key</strong> below to use AI features.
           </span>
         </div>
       )}

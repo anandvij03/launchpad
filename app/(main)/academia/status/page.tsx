@@ -5,7 +5,7 @@ export default function AcademiaStatusPage() {
   return (
     <Suspense
       fallback={
-        <div className="h-screen flex items-center justify-center text-sm text-muted-foreground">
+        <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
           Loading academia application status...
         </div>
       }

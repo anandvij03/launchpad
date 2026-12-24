@@ -199,7 +199,7 @@ export function SopFacultyRail({
                         >
                           <p>{sugg}</p>
                           <div className="mt-1 flex justify-end">
-                            <span className="text-[9px] text-academia font-medium flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                            <span className="text-[11px] text-academia font-medium flex items-center gap-1 opacity-80 group-hover:opacity-100">
                               {copiedKey === suggKey ? (
                                 <>
                                   <Check className="h-2.5 w-2.5 text-emerald-500" /> Inserted

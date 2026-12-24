@@ -6,6 +6,59 @@ export type BoardProvider =
   | "smartrecruiters"
   | "workable";
 
+export type AerospaceSector =
+  | "launch"
+  | "space"
+  | "defense"
+  | "aviation"
+  | "primes"
+  | "deeptech";
+
+export const ALL_AEROSPACE_SECTORS: AerospaceSector[] = [
+  "launch",
+  "space",
+  "defense",
+  "aviation",
+  "primes",
+  "deeptech",
+];
+
+export const SECTOR_META: Record<
+  AerospaceSector,
+  { label: string; shortLabel: string; description: string }
+> = {
+  launch: {
+    label: "Launch & Propulsion",
+    shortLabel: "Launch & Prop",
+    description: "Orbital rockets, rocket engines, hypersonics & propulsion systems",
+  },
+  space: {
+    label: "Space & Satellites",
+    shortLabel: "Space & Sat",
+    description: "Spacecraft, orbital stations, SAR constellations & space manufacturing",
+  },
+  defense: {
+    label: "Defense & Autonomy",
+    shortLabel: "Defense & Auto",
+    description: "Autonomous systems, UAV interceptors, AI defense & precision manufacturing",
+  },
+  aviation: {
+    label: "Aviation & eVTOL",
+    shortLabel: "Aviation & eVTOL",
+    description: "Electric vertical flight, supersonic jets & autonomous drone delivery",
+  },
+  primes: {
+    label: "Primes & Aero Engines",
+    shortLabel: "Primes & Engines",
+    description: "Global aircraft OEMs, jet propulsion primes & aerospace tier-1 leaders",
+  },
+  deeptech: {
+    label: "Deep Tech & Robotics",
+    shortLabel: "Deep Tech",
+    description: "AI, silicon, industrial robotics & engineering software",
+  },
+};
+
 export const ALL_BOARD_PROVIDERS: BoardProvider[] = [
   "greenhouse",
   "workday",
@@ -25,13 +78,37 @@ export type Opening = {
   department?: string;
   provider?: BoardProvider;
   boardUrl?: string;
+  employerDomain?: string;
+  logoUrl?: string;
+  sector?: AerospaceSector;
+  compensation?: string;
+  employmentType?: string;
+  workplaceType?: string;
 };
+
+export interface OpeningDetail {
+  url: string;
+  title?: string;
+  employer?: string;
+  location?: string;
+  department?: string;
+  published?: string;
+  employmentType?: string;
+  workplaceType?: string;
+  compensation?: string;
+  applyUrl?: string;
+  logoUrl?: string;
+  sections: Array<{ heading?: string; body: string }>;
+  descriptionText: string;
+}
 
 export interface JobBoardConfig {
   id: string;
   provider: BoardProvider;
   label: string;
   url: string;
+  domain?: string;
+  sector?: AerospaceSector;
 }
 
 export interface BoardDirectoryPack {
@@ -111,191 +188,504 @@ export const BOARD_PROVIDER_META: Record<
 };
 
 export const STARTER_JOB_BOARDS: JobBoardConfig[] = [
-  // Greenhouse
+  // Launch & Propulsion (Greenhouse)
   {
-    id: "gh:databricks",
+    id: "gh:spacex",
     provider: "greenhouse",
-    label: "Databricks",
-    url: "https://boards.greenhouse.io/databricks",
+    label: "SpaceX",
+    url: "https://boards.greenhouse.io/spacex",
+    domain: "spacex.com",
+    sector: "launch",
   },
   {
-    id: "gh:stripe",
+    id: "gh:rocketlab",
     provider: "greenhouse",
-    label: "Stripe",
-    url: "https://boards.greenhouse.io/stripe",
+    label: "Rocket Lab",
+    url: "https://boards.greenhouse.io/rocketlab",
+    domain: "rocketlabusa.com",
+    sector: "launch",
   },
   {
-    id: "gh:anthropic",
+    id: "gh:relativity",
     provider: "greenhouse",
-    label: "Anthropic",
-    url: "https://job-boards.greenhouse.io/anthropic",
-  },
-  {
-    id: "gh:cloudflare",
-    provider: "greenhouse",
-    label: "Cloudflare",
-    url: "https://boards.greenhouse.io/cloudflare",
-  },
-  {
-    id: "gh:figma",
-    provider: "greenhouse",
-    label: "Figma",
-    url: "https://job-boards.greenhouse.io/figma",
-  },
-  {
-    id: "gh:scaleai",
-    provider: "greenhouse",
-    label: "Scale AI",
-    url: "https://boards.greenhouse.io/scaleai",
+    label: "Relativity Space",
+    url: "https://boards.greenhouse.io/relativity",
+    domain: "relativityspace.com",
+    sector: "launch",
   },
   {
     id: "gh:isaraerospace",
     provider: "greenhouse",
     label: "Isar Aerospace",
     url: "https://job-boards.eu.greenhouse.io/isaraerospace",
+    domain: "isaraerospace.com",
+    sector: "launch",
   },
-  // Ashby
+  {
+    id: "gh:stokespace",
+    provider: "greenhouse",
+    label: "Stoke Space",
+    url: "https://boards.greenhouse.io/stokespace",
+    domain: "stokespace.com",
+    sector: "launch",
+  },
+  {
+    id: "gh:ursamajor",
+    provider: "greenhouse",
+    label: "Ursa Major",
+    url: "https://job-boards.greenhouse.io/ursamajor",
+    domain: "ursamajor.com",
+    sector: "launch",
+  },
+  // Space & Satellites
+  {
+    id: "gh:vast",
+    provider: "greenhouse",
+    label: "Vast",
+    url: "https://boards.greenhouse.io/vast",
+    domain: "vastspace.com",
+    sector: "space",
+  },
+  {
+    id: "gh:astranis",
+    provider: "greenhouse",
+    label: "Astranis",
+    url: "https://job-boards.greenhouse.io/astranis",
+    domain: "astranis.com",
+    sector: "space",
+  },
+  {
+    id: "gh:samaraaerospace",
+    provider: "greenhouse",
+    label: "Samara Aerospace",
+    url: "https://boards.greenhouse.io/samaraaerospace",
+    domain: "samaraaerospace.com",
+    sector: "space",
+  },
+  {
+    id: "ab:the-exploration-company",
+    provider: "ashby",
+    label: "The Exploration Company",
+    url: "https://jobs.ashbyhq.com/the-exploration-company",
+    domain: "explorationcompany.com",
+    sector: "space",
+  },
+  {
+    id: "ab:apex",
+    provider: "ashby",
+    label: "Apex",
+    url: "https://jobs.ashbyhq.com/apex",
+    domain: "apexspace.com",
+    sector: "space",
+  },
+  {
+    id: "ab:iceye",
+    provider: "ashby",
+    label: "ICEYE",
+    url: "https://jobs.ashbyhq.com/iceye",
+    domain: "iceye.com",
+    sector: "space",
+  },
+  {
+    id: "ab:varda",
+    provider: "ashby",
+    label: "Varda Space",
+    url: "https://jobs.ashbyhq.com/varda",
+    domain: "varda.com",
+    sector: "space",
+  },
+  // Defense & Autonomy
+  {
+    id: "gh:anduril",
+    provider: "greenhouse",
+    label: "Anduril",
+    url: "https://boards.greenhouse.io/anduril",
+    domain: "anduril.com",
+    sector: "defense",
+  },
+  {
+    id: "gh:helsing",
+    provider: "greenhouse",
+    label: "Helsing",
+    url: "https://boards.greenhouse.io/helsing",
+    domain: "helsing.ai",
+    sector: "defense",
+  },
+  {
+    id: "ab:hadrian",
+    provider: "ashby",
+    label: "Hadrian",
+    url: "https://jobs.ashbyhq.com/hadrian",
+    domain: "hadrian.co",
+    sector: "defense",
+  },
+  {
+    id: "ab:saronic",
+    provider: "ashby",
+    label: "Saronic",
+    url: "https://jobs.ashbyhq.com/saronic",
+    domain: "saronic.com",
+    sector: "defense",
+  },
+  {
+    id: "ab:shieldai",
+    provider: "ashby",
+    label: "Shield AI",
+    url: "https://jobs.ashbyhq.com/shieldai",
+    domain: "shield.ai",
+    sector: "defense",
+  },
+  {
+    id: "ab:cambridgeaerospace",
+    provider: "ashby",
+    label: "Cambridge Aerospace",
+    url: "https://jobs.ashbyhq.com/cambridgeaerospace",
+    domain: "cambridgeaerospace.com",
+    sector: "defense",
+  },
+  {
+    id: "lv:palantir",
+    provider: "lever",
+    label: "Palantir",
+    url: "https://jobs.lever.co/palantir",
+    domain: "palantir.com",
+    sector: "defense",
+  },
+  // Aviation, eVTOL & Next-Gen Flight
+  {
+    id: "gh:archeraviation",
+    provider: "greenhouse",
+    label: "Archer Aviation",
+    url: "https://boards.greenhouse.io/archeraviation",
+    domain: "archer.com",
+    sector: "aviation",
+  },
+  {
+    id: "gh:flyzipline",
+    provider: "greenhouse",
+    label: "Zipline",
+    url: "https://boards.greenhouse.io/flyzipline",
+    domain: "flyzipline.com",
+    sector: "aviation",
+  },
+  {
+    id: "gh:skydio",
+    provider: "greenhouse",
+    label: "Skydio",
+    url: "https://job-boards.greenhouse.io/skydio",
+    domain: "skydio.com",
+    sector: "aviation",
+  },
+  {
+    id: "gh:boomsupersonic",
+    provider: "greenhouse",
+    label: "Boom Supersonic",
+    url: "https://job-boards.greenhouse.io/boomsupersonic",
+    domain: "boomsupersonic.com",
+    sector: "aviation",
+  },
+  {
+    id: "gh:hermeus",
+    provider: "greenhouse",
+    label: "Hermeus",
+    url: "https://job-boards.greenhouse.io/hermeus",
+    domain: "hermeus.com",
+    sector: "aviation",
+  },
+  {
+    id: "ab:airbound",
+    provider: "ashby",
+    label: "Airbound",
+    url: "https://jobs.ashbyhq.com/airbound",
+    domain: "airbound.co",
+    sector: "aviation",
+  },
+  {
+    id: "sr:CycloTech",
+    provider: "smartrecruiters",
+    label: "CycloTech",
+    url: "https://jobs.smartrecruiters.com/CycloTech",
+    domain: "cyclotech.at",
+    sector: "aviation",
+  },
+  // Global Aerospace Primes & Engines
+  {
+    id: "wd:blueorigin:BlueOrigin",
+    provider: "workday",
+    label: "Blue Origin",
+    url: "https://blueorigin.wd5.myworkdayjobs.com/BlueOrigin",
+    domain: "blueorigin.com",
+    sector: "launch",
+  },
+  {
+    id: "wd:boeing:EXTERNAL_CAREERS",
+    provider: "workday",
+    label: "Boeing",
+    url: "https://boeing.wd1.myworkdayjobs.com/EXTERNAL_CAREERS",
+    domain: "boeing.com",
+    sector: "primes",
+  },
+  {
+    id: "wd:ag:Airbus",
+    provider: "workday",
+    label: "Airbus",
+    url: "https://ag.wd3.myworkdayjobs.com/Airbus",
+    domain: "airbus.com",
+    sector: "primes",
+  },
+  {
+    id: "wd:geaerospace:GE_ExternalSite",
+    provider: "workday",
+    label: "GE Aerospace",
+    url: "https://geaerospace.wd5.myworkdayjobs.com/GE_ExternalSite",
+    domain: "geaerospace.com",
+    sector: "primes",
+  },
+  {
+    id: "wd:rollsroyce:professional",
+    provider: "workday",
+    label: "Rolls-Royce",
+    url: "https://rollsroyce.wd3.myworkdayjobs.com/professional",
+    domain: "rolls-royce.com",
+    sector: "primes",
+  },
+  {
+    id: "wd:globalhr:REC_RTX_Ext_Gateway",
+    provider: "workday",
+    label: "RTX (Raytheon / P&W)",
+    url: "https://globalhr.wd5.myworkdayjobs.com/REC_RTX_Ext_Gateway",
+    domain: "rtx.com",
+    sector: "primes",
+  },
+  // AI, Software, Cloud, Hardware & Enterprise (kept broad for all engineers)
+  {
+    id: "wd:nvidia:NVIDIAExternalCareerSite",
+    provider: "workday",
+    label: "NVIDIA",
+    url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    domain: "nvidia.com",
+    sector: "deeptech",
+  },
   {
     id: "ab:openai",
     provider: "ashby",
     label: "OpenAI",
     url: "https://jobs.ashbyhq.com/openai",
+    domain: "openai.com",
+    sector: "deeptech",
   },
   {
-    id: "ab:notion",
-    provider: "ashby",
-    label: "Notion",
-    url: "https://jobs.ashbyhq.com/notion",
+    id: "gh:anthropic",
+    provider: "greenhouse",
+    label: "Anthropic",
+    url: "https://job-boards.greenhouse.io/anthropic",
+    domain: "anthropic.com",
+    sector: "deeptech",
   },
   {
-    id: "ab:vercel",
-    provider: "ashby",
-    label: "Vercel",
-    url: "https://jobs.ashbyhq.com/vercel",
+    id: "gh:databricks",
+    provider: "greenhouse",
+    label: "Databricks",
+    url: "https://boards.greenhouse.io/databricks",
+    domain: "databricks.com",
+    sector: "deeptech",
   },
   {
-    id: "ab:linear",
-    provider: "ashby",
-    label: "Linear",
-    url: "https://jobs.ashbyhq.com/linear",
+    id: "gh:scaleai",
+    provider: "greenhouse",
+    label: "Scale AI",
+    url: "https://boards.greenhouse.io/scaleai",
+    domain: "scale.com",
+    sector: "deeptech",
   },
   {
     id: "ab:huggingface",
     provider: "ashby",
     label: "Hugging Face",
     url: "https://jobs.ashbyhq.com/huggingface",
-  },
-  // Workday
-  {
-    id: "wd:nvidia:NVIDIAExternalCareerSite",
-    provider: "workday",
-    label: "NVIDIA",
-    url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    domain: "huggingface.co",
+    sector: "deeptech",
   },
   {
-    id: "wd:salesforce:External_Career_Site",
-    provider: "workday",
-    label: "Salesforce",
-    url: "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site",
+    id: "gh:stripe",
+    provider: "greenhouse",
+    label: "Stripe",
+    url: "https://boards.greenhouse.io/stripe",
+    domain: "stripe.com",
+    sector: "deeptech",
   },
   {
-    id: "wd:intel:External",
-    provider: "workday",
-    label: "Intel",
-    url: "https://intel.wd1.myworkdayjobs.com/External",
+    id: "gh:cloudflare",
+    provider: "greenhouse",
+    label: "Cloudflare",
+    url: "https://boards.greenhouse.io/cloudflare",
+    domain: "cloudflare.com",
+    sector: "deeptech",
   },
   {
-    id: "wd:adobe:external_experienced",
-    provider: "workday",
-    label: "Adobe",
-    url: "https://adobe.wd5.myworkdayjobs.com/external_experienced",
+    id: "gh:figma",
+    provider: "greenhouse",
+    label: "Figma",
+    url: "https://job-boards.greenhouse.io/figma",
+    domain: "figma.com",
+    sector: "deeptech",
   },
-  // Lever
   {
-    id: "lv:palantir",
-    provider: "lever",
-    label: "Palantir",
-    url: "https://jobs.lever.co/palantir",
+    id: "ab:notion",
+    provider: "ashby",
+    label: "Notion",
+    url: "https://jobs.ashbyhq.com/notion",
+    domain: "notion.so",
+    sector: "deeptech",
+  },
+  {
+    id: "ab:vercel",
+    provider: "ashby",
+    label: "Vercel",
+    url: "https://jobs.ashbyhq.com/vercel",
+    domain: "vercel.com",
+    sector: "deeptech",
+  },
+  {
+    id: "ab:linear",
+    provider: "ashby",
+    label: "Linear",
+    url: "https://jobs.ashbyhq.com/linear",
+    domain: "linear.app",
+    sector: "deeptech",
+  },
+  {
+    id: "ab:supabase",
+    provider: "ashby",
+    label: "Supabase",
+    url: "https://jobs.ashbyhq.com/supabase",
+    domain: "supabase.com",
+    sector: "deeptech",
+  },
+  {
+    id: "ab:ramp",
+    provider: "ashby",
+    label: "Ramp",
+    url: "https://jobs.ashbyhq.com/ramp",
+    domain: "ramp.com",
+    sector: "deeptech",
+  },
+  {
+    id: "gh:coinbase",
+    provider: "greenhouse",
+    label: "Coinbase",
+    url: "https://boards.greenhouse.io/coinbase",
+    domain: "coinbase.com",
+    sector: "deeptech",
+  },
+  {
+    id: "gh:reddit",
+    provider: "greenhouse",
+    label: "Reddit",
+    url: "https://boards.greenhouse.io/reddit",
+    domain: "reddit.com",
+    sector: "deeptech",
+  },
+  {
+    id: "gh:discord",
+    provider: "greenhouse",
+    label: "Discord",
+    url: "https://boards.greenhouse.io/discord",
+    domain: "discord.com",
+    sector: "deeptech",
   },
   {
     id: "lv:spotify",
     provider: "lever",
     label: "Spotify",
     url: "https://jobs.lever.co/spotify",
+    domain: "spotify.com",
+    sector: "deeptech",
   },
-  // SmartRecruiters
+  {
+    id: "wd:salesforce:External_Career_Site",
+    provider: "workday",
+    label: "Salesforce",
+    url: "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site",
+    domain: "salesforce.com",
+    sector: "deeptech",
+  },
+  {
+    id: "wd:intel:External",
+    provider: "workday",
+    label: "Intel",
+    url: "https://intel.wd1.myworkdayjobs.com/External",
+    domain: "intel.com",
+    sector: "deeptech",
+  },
+  {
+    id: "wd:adobe:external_experienced",
+    provider: "workday",
+    label: "Adobe",
+    url: "https://adobe.wd5.myworkdayjobs.com/external_experienced",
+    domain: "adobe.com",
+    sector: "deeptech",
+  },
   {
     id: "sr:Visa",
     provider: "smartrecruiters",
     label: "Visa",
     url: "https://jobs.smartrecruiters.com/Visa",
+    domain: "visa.com",
+    sector: "deeptech",
   },
   {
     id: "sr:BoschGroup",
     provider: "smartrecruiters",
     label: "Bosch Group",
     url: "https://jobs.smartrecruiters.com/BoschGroup",
+    domain: "bosch.com",
+    sector: "deeptech",
   },
 ];
 
 export const CURATED_BOARD_PACKS: BoardDirectoryPack[] = [
   {
-    id: "ai-labs",
-    name: "AI & Foundation Labs",
-    description: "OpenAI, Anthropic, Hugging Face, Scale AI, Databricks, NVIDIA",
-    boards: [
-      { id: "ab:openai", provider: "ashby", label: "OpenAI", url: "https://jobs.ashbyhq.com/openai" },
-      { id: "gh:anthropic", provider: "greenhouse", label: "Anthropic", url: "https://job-boards.greenhouse.io/anthropic" },
-      { id: "ab:huggingface", provider: "ashby", label: "Hugging Face", url: "https://jobs.ashbyhq.com/huggingface" },
-      { id: "gh:scaleai", provider: "greenhouse", label: "Scale AI", url: "https://boards.greenhouse.io/scaleai" },
-      { id: "gh:databricks", provider: "greenhouse", label: "Databricks", url: "https://boards.greenhouse.io/databricks" },
-      { id: "wd:nvidia:NVIDIAExternalCareerSite", provider: "workday", label: "NVIDIA", url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite" },
-    ],
+    id: "launch-propulsion",
+    name: "Launch & Propulsion",
+    description: "SpaceX, Blue Origin, Rocket Lab, Relativity Space, Isar Aerospace, Stoke Space, Ursa Major",
+    boards: STARTER_JOB_BOARDS.filter((b) => b.sector === "launch"),
   },
   {
-    id: "cloud-devtools",
-    name: "Cloud, Infra & DevTools",
-    description: "Vercel, Supabase, Linear, Retool, Cloudflare, Fivetran, Mattermost",
-    boards: [
-      { id: "ab:vercel", provider: "ashby", label: "Vercel", url: "https://jobs.ashbyhq.com/vercel" },
-      { id: "ab:supabase", provider: "ashby", label: "Supabase", url: "https://jobs.ashbyhq.com/supabase" },
-      { id: "ab:linear", provider: "ashby", label: "Linear", url: "https://jobs.ashbyhq.com/linear" },
-      { id: "ab:retool", provider: "ashby", label: "Retool", url: "https://jobs.ashbyhq.com/retool" },
-      { id: "gh:cloudflare", provider: "greenhouse", label: "Cloudflare", url: "https://boards.greenhouse.io/cloudflare" },
-      { id: "lv:fivetran", provider: "lever", label: "Fivetran", url: "https://jobs.lever.co/fivetran" },
-      { id: "lv:mattermost", provider: "lever", label: "Mattermost", url: "https://jobs.lever.co/mattermost" },
-    ],
+    id: "space-satellites",
+    name: "Space & Satellites",
+    description: "Vast, Astranis, Samara Aerospace, The Exploration Company, Apex, ICEYE, Varda Space",
+    boards: STARTER_JOB_BOARDS.filter((b) => b.sector === "space"),
   },
   {
-    id: "enterprise-brands",
-    name: "Enterprise & Global Tech",
-    description: "Salesforce, Intel, Adobe, Workday, LinkedIn, Bosch Group, Adidas",
-    boards: [
-      { id: "wd:salesforce:External_Career_Site", provider: "workday", label: "Salesforce", url: "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site" },
-      { id: "wd:intel:External", provider: "workday", label: "Intel", url: "https://intel.wd1.myworkdayjobs.com/External" },
-      { id: "wd:adobe:external_experienced", provider: "workday", label: "Adobe", url: "https://adobe.wd5.myworkdayjobs.com/external_experienced" },
-      { id: "wd:workday:Workday_Jobs", provider: "workday", label: "Workday", url: "https://workday.wd5.myworkdayjobs.com/Workday_Jobs" },
-      { id: "sr:LinkedIn", provider: "smartrecruiters", label: "LinkedIn", url: "https://jobs.smartrecruiters.com/LinkedIn" },
-      { id: "sr:BoschGroup", provider: "smartrecruiters", label: "Bosch Group", url: "https://jobs.smartrecruiters.com/BoschGroup" },
-      { id: "sr:adidas", provider: "smartrecruiters", label: "Adidas", url: "https://jobs.smartrecruiters.com/adidas" },
-    ],
+    id: "defense-autonomy",
+    name: "Defense & Autonomy",
+    description: "Anduril, Helsing, Hadrian, Saronic, Shield AI, Cambridge Aerospace, Palantir",
+    boards: STARTER_JOB_BOARDS.filter((b) => b.sector === "defense"),
   },
   {
-    id: "fintech-product",
-    name: "Fintech, Product & Media",
-    description: "Stripe, Ramp, Coinbase, Visa, Notion, Figma, Spotify, Reddit, Discord, Palantir, Isar Aerospace",
+    id: "aviation-evtol",
+    name: "Aviation, eVTOL & Drones",
+    description: "Archer Aviation, Zipline, Skydio, Boom Supersonic, Hermeus, Airbound, CycloTech",
+    boards: STARTER_JOB_BOARDS.filter((b) => b.sector === "aviation"),
+  },
+  {
+    id: "aero-primes",
+    name: "Global Aerospace Primes",
+    description: "Boeing, Airbus, GE Aerospace, Rolls-Royce, RTX (Raytheon / Pratt & Whitney / Collins)",
+    boards: STARTER_JOB_BOARDS.filter((b) => b.sector === "primes"),
+  },
+  {
+    id: "deeptech-ai",
+    name: "Deep Tech & Robotics",
+    description: "NVIDIA, OpenAI, Anthropic, Scale AI, Databricks, Bosch Group",
     boards: [
-      { id: "gh:stripe", provider: "greenhouse", label: "Stripe", url: "https://boards.greenhouse.io/stripe" },
-      { id: "ab:ramp", provider: "ashby", label: "Ramp", url: "https://jobs.ashbyhq.com/ramp" },
-      { id: "gh:coinbase", provider: "greenhouse", label: "Coinbase", url: "https://boards.greenhouse.io/coinbase" },
-      { id: "sr:Visa", provider: "smartrecruiters", label: "Visa", url: "https://jobs.smartrecruiters.com/Visa" },
-      { id: "ab:notion", provider: "ashby", label: "Notion", url: "https://jobs.ashbyhq.com/notion" },
-      { id: "gh:figma", provider: "greenhouse", label: "Figma", url: "https://job-boards.greenhouse.io/figma" },
-      { id: "lv:spotify", provider: "lever", label: "Spotify", url: "https://jobs.lever.co/spotify" },
-      { id: "gh:reddit", provider: "greenhouse", label: "Reddit", url: "https://boards.greenhouse.io/reddit" },
-      { id: "gh:discord", provider: "greenhouse", label: "Discord", url: "https://boards.greenhouse.io/discord" },
-      { id: "lv:palantir", provider: "lever", label: "Palantir", url: "https://jobs.lever.co/palantir" },
-      { id: "gh:isaraerospace", provider: "greenhouse", label: "Isar Aerospace", url: "https://job-boards.eu.greenhouse.io/isaraerospace" },
+      { id: "wd:nvidia:NVIDIAExternalCareerSite", provider: "workday", label: "NVIDIA", url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite", domain: "nvidia.com", sector: "deeptech" },
+      { id: "ab:openai", provider: "ashby", label: "OpenAI", url: "https://jobs.ashbyhq.com/openai", domain: "openai.com", sector: "deeptech" },
+      { id: "gh:anthropic", provider: "greenhouse", label: "Anthropic", url: "https://job-boards.greenhouse.io/anthropic", domain: "anthropic.com", sector: "deeptech" },
+      { id: "gh:scaleai", provider: "greenhouse", label: "Scale AI", url: "https://boards.greenhouse.io/scaleai", domain: "scale.com", sector: "deeptech" },
+      { id: "gh:databricks", provider: "greenhouse", label: "Databricks", url: "https://boards.greenhouse.io/databricks", domain: "databricks.com", sector: "deeptech" },
+      { id: "sr:BoschGroup", provider: "smartrecruiters", label: "Bosch Group", url: "https://jobs.smartrecruiters.com/BoschGroup", domain: "bosch.com", sector: "deeptech" },
     ],
   },
 ];
@@ -307,6 +697,151 @@ export const ALL_DIRECTORY_BOARDS: JobBoardConfig[] = (() => {
   }
   return [...seen.values()];
 })();
+
+const COMPANY_DOMAIN_MAP: Record<string, string> = (() => {
+  const map: Record<string, string> = {
+    // Additional aerospace & tech domains for auto-sourced boards
+    "firefly aerospace": "fireflyspace.com",
+    "firefly": "fireflyspace.com",
+    "impulse space": "impulsespace.com",
+    "muon space": "muonspace.com",
+    "k2 space": "k2space.com",
+    "planet labs": "planet.com",
+    "planet": "planet.com",
+    "loft orbital": "loftorbital.com",
+    "orbex": "orbex.space",
+    "skyrora": "skyrora.com",
+    "d-orbit": "dorbit.space",
+    "dorbit": "dorbit.space",
+    "exotrail": "exotrail.com",
+    "rocket factory augsburg": "rfa.space",
+    "rfa": "rfa.space",
+    "zeroavia": "zeroavia.com",
+    "joby aviation": "jobyaviation.com",
+    "joby": "jobyaviation.com",
+    "beta technologies": "beta.team",
+    "wisk": "wisk.aero",
+    "heart aerospace": "heartaerospace.com",
+    "quantum systems": "quantum-systems.com",
+    "destinus": "destinus.com",
+    "sierra space": "sierraspace.com",
+    "axiom space": "axiomspace.com",
+    "redwire": "redwirespace.com",
+    "blacksky": "blacksky.com",
+    "spire global": "spire.com",
+    "capella space": "capellaspace.com",
+    "umbra": "umbra.space",
+    "true anomaly": "trueanomaly.space",
+    "mach industries": "machindustries.com",
+    "castelion": "castelion.com",
+    "epirus": "epirusinc.com",
+    "pyka": "flypyka.com",
+    "wing": "wing.com",
+    "safran": "safran-group.com",
+    "arianegroup": "ariane.group",
+    "thales": "thalesgroup.com",
+    "ohb": "ohb.de",
+    "gulfstream": "gulfstream.com",
+    "leonardo": "leonardo.com",
+    "lockheed martin": "lockheedmartin.com",
+    "northrop grumman": "northropgrumman.com",
+    "l3harris": "l3harris.com",
+    "honeywell": "honeywell.com",
+    "honeywell aerospace": "aerospace.honeywell.com",
+    "embraer": "embraer.com",
+    "raytheon": "rtx.com",
+    "pratt & whitney": "prattwhitney.com",
+    "collins aerospace": "collinsaerospace.com",
+    "vertical aerospace": "vertical-aerospace.com",
+    "stripe": "stripe.com",
+    "figma": "figma.com",
+    "cloudflare": "cloudflare.com",
+    "notion": "notion.so",
+    "vercel": "vercel.com",
+    "linear": "linear.app",
+    "hugging face": "huggingface.co",
+    "spotify": "spotify.com",
+    "salesforce": "salesforce.com",
+    "intel": "intel.com",
+    "adobe": "adobe.com",
+    "visa": "visa.com",
+    "coinbase": "coinbase.com",
+    "ramp": "ramp.com",
+    "reddit": "reddit.com",
+    "discord": "discord.com",
+    "supabase": "supabase.com",
+    "retool": "retool.com",
+  };
+  for (const board of ALL_DIRECTORY_BOARDS) {
+    if (board.domain) {
+      map[board.label.toLowerCase()] = board.domain;
+    }
+  }
+  return map;
+})();
+
+const COMPANY_SECTOR_BY_URL: Map<string, AerospaceSector> = new Map(
+  ALL_DIRECTORY_BOARDS.filter((b) => b.sector).map((b) => [b.url.toLowerCase(), b.sector!])
+);
+
+const GENERIC_ATS_HOST_RE =
+  /(?:greenhouse\.io|myworkdayjobs\.com|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com|linkedin\.com|indeed\.com|glassdoor\.com)$/i;
+
+export function resolveEmployerDomain(
+  employer: string,
+  boardUrl?: string,
+  jobUrl?: string
+): string | undefined {
+  const key = employer.trim().toLowerCase();
+  if (key && COMPANY_DOMAIN_MAP[key]) return COMPANY_DOMAIN_MAP[key];
+  const compact = key.replace(/\b(?:inc|llc|ltd|corp|co|gmbh|ag|sa|plc)\b\.?/g, "").trim();
+  if (compact && COMPANY_DOMAIN_MAP[compact]) return COMPANY_DOMAIN_MAP[compact];
+
+  // Try extracting non-ATS hostname directly from jobUrl or boardUrl
+  for (const candidate of [jobUrl, boardUrl]) {
+    if (!candidate) continue;
+    const parsed = URL.parse(candidate);
+    if (!parsed) continue;
+    const host = parsed.hostname.toLowerCase().replace(/^www\.|^careers\.|^jobs\./, "");
+    if (host && !GENERIC_ATS_HOST_RE.test(host) && host.includes(".")) {
+      return host;
+    }
+  }
+  return undefined;
+}
+
+export function inferAerospaceSector(
+  employer: string,
+  title?: string,
+  boardUrl?: string
+): AerospaceSector {
+  if (boardUrl) {
+    const known = COMPANY_SECTOR_BY_URL.get(boardUrl.toLowerCase());
+    if (known) return known;
+  }
+  const text = `${employer} ${title || ""}`.toLowerCase();
+  if (/\b(?:rocket|propulsion|thruster|launcher|orbital launch|cryogenic|raptor|merlin|combustion|hypersonic|ramjet|scramjet)\b/.test(text)) {
+    return "launch";
+  }
+  if (/\b(?:satellite|spacecraft|orbital|space station|constellation|lunar|mars|astro|avionics|gnc|payload|telemetry|orbit)\b/.test(text)) {
+    return "space";
+  }
+  if (/\b(?:defense|defence|autonomous|uav|uas|drone|interceptor|radar|electronic warfare|missile|tactical|munition|sonar|maritime autonomy)\b/.test(text)) {
+    return "defense";
+  }
+  if (/\b(?:evtol|vtol|aircraft|aviation|flight test|aerodynamic|supersonic|airframe|airworthiness|rotorcraft|helicopter|turbine|airliner)\b/.test(text)) {
+    return "aviation";
+  }
+  if (/\b(?:boeing|airbus|lockheed|northrop|raytheon|rtx|rolls-royce|ge aerospace|safran|thales|leonardo|gulfstream|embraer|honeywell|l3harris|bae systems)\b/.test(text)) {
+    return "primes";
+  }
+  return "deeptech";
+}
+
+export function buildEmployerLogoUrl(domain?: string): string | undefined {
+  if (!domain) return undefined;
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+}
 
 function humanizeSlug(slug: string): string {
   return slug
@@ -540,7 +1075,7 @@ export async function loadBoardOpenings(
   const target = parseBoardUrl(input);
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
   const hasExplicitLimit = typeof options.limit === "number" && Number.isFinite(options.limit);
-  const limit = hasExplicitLimit ? Math.max(1, Math.min(100, Math.floor(options.limit!))) : undefined;
+  const limit = hasExplicitLimit ? Math.max(1, Math.min(250, Math.floor(options.limit!))) : undefined;
   const employerOverride = options.label?.trim() || "";
   const cacheKey = `${target.apiEndpoint}::${employerOverride}`;
 
@@ -639,6 +1174,8 @@ export async function loadBoardOpenings(
         isListed?: boolean;
         isRemote?: boolean;
         workplaceType?: string;
+        employmentType?: string;
+        compensation?: { compensationTierSummary?: string };
         publishedAt?: string;
         jobUrl?: string;
         applyUrl?: string;
@@ -649,7 +1186,7 @@ export async function loadBoardOpenings(
         const loc =
           item.location?.trim() ||
           (item.isRemote ? "Remote" : item.workplaceType || "");
-        parsedJobs.push({
+        const opening: Opening = {
           id: `ab:${item.id || parsedUrl.pathname}`,
           title: item.title,
           location: loc,
@@ -659,7 +1196,19 @@ export async function loadBoardOpenings(
           published: item.publishedAt,
           provider: "ashby",
           boardUrl: target.canonicalUrl,
-        });
+        };
+        if (item.compensation?.compensationTierSummary) {
+          opening.compensation = item.compensation.compensationTierSummary;
+        }
+        if (item.employmentType) {
+          opening.employmentType = item.employmentType;
+        }
+        if (item.workplaceType) {
+          opening.workplaceType = item.workplaceType;
+        } else if (item.isRemote) {
+          opening.workplaceType = "Remote";
+        }
+        parsedJobs.push(opening);
       }
       if (request === fetch) {
         writeGreenhouseCache(cacheKey, parsedJobs);
@@ -978,6 +1527,8 @@ export async function loadMultipleBoards(
     id?: string;
     url: string;
     label?: string;
+    domain?: string;
+    sector?: AerospaceSector;
     offset?: number;
     knownTotal?: number;
   }>,
@@ -1001,12 +1552,29 @@ export async function loadMultipleBoards(
         },
         request
       );
+      const enrichedJobs: Opening[] = result.jobs.map((job) => {
+        const employerDomain =
+          job.employerDomain ||
+          entry.domain ||
+          resolveEmployerDomain(job.employer, target.canonicalUrl, job.url);
+        const logoUrl = job.logoUrl || buildEmployerLogoUrl(employerDomain);
+        const sector =
+          job.sector ||
+          entry.sector ||
+          inferAerospaceSector(job.employer, job.title, target.canonicalUrl);
+        return {
+          ...job,
+          employerDomain,
+          logoUrl,
+          sector,
+        };
+      });
       return {
         id: entry.id || target.canonicalUrl,
         provider: target.provider,
         label,
         url: target.canonicalUrl,
-        jobs: result.jobs,
+        jobs: enrichedJobs,
         totalAvailable: result.totalAvailable,
         hasMore: result.hasMore,
         nextOffset: result.nextOffset,
@@ -1081,14 +1649,22 @@ export function filterOpenings(
   jobs: Opening[],
   query: string,
   location = "",
-  options: { provider?: "all" | BoardProvider; employer?: string } = {}
+  options: {
+    provider?: "all" | BoardProvider;
+    employer?: string;
+    sector?: "all" | AerospaceSector;
+  } = {}
 ): Opening[] {
   const term = query.trim().toLowerCase();
   const providerFilter = options.provider || "all";
   const employerFilter = options.employer || "";
+  const sectorFilter = options.sector || "all";
 
   return jobs.filter((job) => {
     if (providerFilter !== "all" && job.provider && job.provider !== providerFilter) {
+      return false;
+    }
+    if (sectorFilter !== "all" && job.sector && job.sector !== sectorFilter) {
       return false;
     }
     if (employerFilter && job.employer !== employerFilter) {
@@ -1098,7 +1674,351 @@ export function filterOpenings(
       return false;
     }
     if (!term) return true;
-    const haystack = `${job.title} ${job.employer} ${job.location} ${job.department || ""}`.toLowerCase();
+    const haystack = `${job.title} ${job.employer} ${job.location} ${job.department || ""} ${job.sector ? SECTOR_META[job.sector]?.label : ""}`.toLowerCase();
     return haystack.includes(term);
   });
+}
+
+function decodeHtmlEntitiesOnce(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#x27;|&#39;|&apos;/gi, "'")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&bull;/gi, "•")
+    .replace(/&rsquo;|&lsquo;/gi, "'")
+    .replace(/&rdquo;|&ldquo;/gi, '"')
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : "";
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code < 0x110000
+        ? String.fromCodePoint(code)
+        : "";
+    });
+}
+
+export function htmlToPlainText(raw?: string | null): string {
+  if (!raw) return "";
+  // Greenhouse often double-escapes HTML tags (&lt;p&gt;...&lt;/p&gt;), so decode once first
+  const decodedFirst = /&lt;(?:p|div|ul|ol|li|br|h[1-6]|strong|em|b|i|a)\b/i.test(raw)
+    ? decodeHtmlEntitiesOnce(raw)
+    : raw;
+
+  const text = decodedFirst
+    .replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|section|article|blockquote|tr)>/gi, "\n\n")
+    .replace(/<\/h[1-6]>/gi, "\n\n")
+    .replace(/<h[1-6]\b[^>]*>/gi, "\n\n")
+    .replace(/<li\b[^>]*>/gi, "\n• ")
+    .replace(/<\/li>/gi, "")
+    .replace(/<\/(?:ul|ol)>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "");
+
+  return decodeHtmlEntitiesOnce(text)
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function parsePostingDetailUrl(input: string): {
+  provider: BoardProvider;
+  apiEndpoint: string;
+  canonicalUrl: string;
+  jobId?: string;
+} {
+  const parsed = URL.parse(input.trim());
+  if (!parsed || parsed.protocol !== "https:") {
+    throw new Error("Posting URL must use HTTPS.");
+  }
+  const host = parsed.hostname.toLowerCase();
+
+  // Greenhouse: /<slug>/jobs/<id>
+  if (/^(?:job-boards(?:\.eu)?|boards)\.greenhouse\.io$/.test(host)) {
+    const match = /^\/([\w-]+)\/jobs\/(\d+)\/?$/.exec(parsed.pathname);
+    if (!match) throw new Error("Not a valid Greenhouse job posting URL.");
+    const [, slug, jobId] = match;
+    return {
+      provider: "greenhouse",
+      apiEndpoint: `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(jobId)}`,
+      canonicalUrl: parsed.href,
+      jobId,
+    };
+  }
+
+  // Lever: /<slug>/<postingId>
+  const leverMatch = /^jobs(?:\.(eu))?\.lever\.co$/.exec(host);
+  if (leverMatch) {
+    const isEu = Boolean(leverMatch[1]);
+    const match = /^\/([\w.-]+)\/([\w-]+)\/?$/.exec(parsed.pathname);
+    if (!match) throw new Error("Not a valid Lever job posting URL.");
+    const [, slug, postingId] = match;
+    const apiHost = isEu ? "api.eu.lever.co" : "api.lever.co";
+    return {
+      provider: "lever",
+      apiEndpoint: `https://${apiHost}/v0/postings/${encodeURIComponent(slug)}/${encodeURIComponent(postingId)}`,
+      canonicalUrl: parsed.href,
+      jobId: postingId,
+    };
+  }
+
+  // Ashby: /<slug>/<jobId>
+  if (host === "jobs.ashbyhq.com") {
+    const match = /^\/([\w.-]+)\/([\w.-]+)\/?/.exec(parsed.pathname);
+    if (!match) throw new Error("Not a valid Ashby job posting URL.");
+    const [, slug, jobId] = match;
+    return {
+      provider: "ashby",
+      apiEndpoint: `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}?includeCompensation=true`,
+      canonicalUrl: parsed.href,
+      jobId,
+    };
+  }
+
+  // SmartRecruiters: /<company>/<postingId>
+  if (/^(?:jobs|careers|www)\.smartrecruiters\.com$/.test(host)) {
+    const match = /^\/([\w.-]+)\/([\w-]+)\/?$/.exec(parsed.pathname);
+    if (!match) throw new Error("Not a valid SmartRecruiters job posting URL.");
+    const [, company, postingId] = match;
+    return {
+      provider: "smartrecruiters",
+      apiEndpoint: `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(company)}/postings/${encodeURIComponent(postingId)}`,
+      canonicalUrl: parsed.href,
+      jobId: postingId,
+    };
+  }
+
+  // Workable: /<slug>/j/<shortcode>
+  if (host === "apply.workable.com") {
+    const match = /^\/([\w-]+)\/j\/([\w-]+)\/?$/.exec(parsed.pathname);
+    if (!match) throw new Error("Not a valid Workable job posting URL.");
+    const [, slug, shortcode] = match;
+    return {
+      provider: "workable",
+      apiEndpoint: `https://apply.workable.com/api/v2/accounts/${encodeURIComponent(slug)}/jobs/${encodeURIComponent(shortcode)}`,
+      canonicalUrl: parsed.href,
+      jobId: shortcode,
+    };
+  }
+
+  // Workday: <tenant>.<wdN>.myworkdayjobs.com[/locale]/<site>/job/...
+  const wdHostMatch = /^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/.exec(host);
+  if (wdHostMatch) {
+    const tenant = wdHostMatch[1];
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const hasLocale = segments[0] && /^[a-z]{2}(?:-[A-Z]{2}|-[a-z]{2})$/i.test(segments[0]);
+    const siteIdx = hasLocale ? 1 : 0;
+    const site = segments[siteIdx];
+    const rest = segments.slice(siteIdx + 1);
+    if (!site || rest[0] !== "job" || rest.length < 2) {
+      throw new Error("Not a valid Workday job posting URL.");
+    }
+    const jobPath = rest.map((s) => encodeURIComponent(s)).join("/");
+    return {
+      provider: "workday",
+      apiEndpoint: `https://${host}/wday/cxs/${encodeURIComponent(tenant)}/${encodeURIComponent(site)}/${jobPath}`,
+      canonicalUrl: parsed.href,
+      jobId: rest[rest.length - 1],
+    };
+  }
+
+  throw new Error("Live job details are only available for supported career board hosts.");
+}
+
+export async function loadPostingDetail(
+  inputUrl: string,
+  signal: AbortSignal,
+  request: typeof fetch = fetch
+): Promise<OpeningDetail> {
+  const target = parsePostingDetailUrl(inputUrl);
+
+  const response = await request(target.apiEndpoint, {
+    signal,
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    headers: { Accept: "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Could not load full job details (${response.status}).`);
+  }
+
+  const data = await response.json();
+
+  if (target.provider === "greenhouse") {
+    const body = htmlToPlainText(data?.content);
+    return {
+      url: target.canonicalUrl,
+      title: typeof data?.title === "string" ? data.title : undefined,
+      employer: typeof data?.company_name === "string" ? data.company_name : undefined,
+      location: typeof data?.location?.name === "string" ? data.location.name : undefined,
+      department: Array.isArray(data?.departments) ? data.departments[0]?.name : undefined,
+      published: typeof data?.first_published === "string" ? data.first_published : undefined,
+      applyUrl: typeof data?.absolute_url === "string" ? data.absolute_url : target.canonicalUrl,
+      sections: body ? [{ body }] : [],
+      descriptionText: body,
+    };
+  }
+
+  if (target.provider === "lever") {
+    const sections: Array<{ heading?: string; body: string }> = [];
+    const intro = htmlToPlainText(data?.descriptionPlain || data?.description);
+    if (intro) sections.push({ body: intro });
+    if (Array.isArray(data?.lists)) {
+      for (const list of data.lists as Array<{ text?: string; content?: string }>) {
+        const listBody = htmlToPlainText(list?.content);
+        if (listBody) {
+          sections.push({
+            heading: typeof list?.text === "string" ? list.text.trim() : undefined,
+            body: listBody,
+          });
+        }
+      }
+    }
+    const extra = htmlToPlainText(data?.additionalPlain || data?.additional);
+    if (extra) sections.push({ heading: "Additional Information", body: extra });
+
+    const sr = data?.salaryRange;
+    const compensation =
+      sr && typeof sr.min === "number" && typeof sr.max === "number"
+        ? `${sr.currency || ""} ${sr.min.toLocaleString()} – ${sr.max.toLocaleString()}${sr.interval ? ` / ${sr.interval}` : ""}`.trim()
+        : undefined;
+
+    return {
+      url: target.canonicalUrl,
+      title: typeof data?.text === "string" ? data.text : undefined,
+      location: typeof data?.categories?.location === "string" ? data.categories.location : undefined,
+      department: data?.categories?.department || data?.categories?.team || undefined,
+      employmentType: typeof data?.categories?.commitment === "string" ? data.categories.commitment : undefined,
+      workplaceType: typeof data?.workplaceType === "string" ? data.workplaceType : undefined,
+      compensation,
+      published:
+        typeof data?.createdAt === "number" && Number.isFinite(data.createdAt)
+          ? new Date(data.createdAt).toISOString()
+          : undefined,
+      applyUrl:
+        typeof data?.applyUrl === "string"
+          ? data.applyUrl
+          : typeof data?.hostedUrl === "string"
+            ? data.hostedUrl
+            : target.canonicalUrl,
+      sections,
+      descriptionText: sections.map((s) => (s.heading ? `${s.heading}\n${s.body}` : s.body)).join("\n\n"),
+    };
+  }
+
+  if (target.provider === "ashby") {
+    const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
+    const match = jobs.find(
+      (j: { id?: string; jobUrl?: string; applyUrl?: string }) =>
+        (target.jobId && j?.id === target.jobId) ||
+        j?.jobUrl === target.canonicalUrl ||
+        j?.applyUrl === target.canonicalUrl
+    );
+    if (!match) {
+      throw new Error("This Ashby posting is no longer listed.");
+    }
+    const body = htmlToPlainText(match.descriptionPlain || match.descriptionHtml);
+    return {
+      url: target.canonicalUrl,
+      title: typeof match.title === "string" ? match.title : undefined,
+      location: typeof match.location === "string" ? match.location : match.isRemote ? "Remote" : undefined,
+      department: match.department || match.team || undefined,
+      employmentType: typeof match.employmentType === "string" ? match.employmentType : undefined,
+      workplaceType: typeof match.workplaceType === "string" ? match.workplaceType : match.isRemote ? "Remote" : undefined,
+      compensation: match.compensation?.compensationTierSummary || undefined,
+      published: typeof match.publishedAt === "string" ? match.publishedAt : undefined,
+      applyUrl: match.applyUrl || match.jobUrl || target.canonicalUrl,
+      sections: body ? [{ body }] : [],
+      descriptionText: body,
+    };
+  }
+
+  if (target.provider === "smartrecruiters") {
+    const rawSections = data?.jobAd?.sections ?? {};
+    const sectionOrder: Array<[string, string]> = [
+      ["companyDescription", "About the Company"],
+      ["jobDescription", "Job Description"],
+      ["qualifications", "Qualifications"],
+      ["additionalInformation", "Additional Information"],
+    ];
+    const sections: Array<{ heading?: string; body: string }> = [];
+    for (const [key, fallbackHeading] of sectionOrder) {
+      const sec = rawSections[key];
+      if (!sec || typeof sec.text !== "string") continue;
+      const body = htmlToPlainText(sec.text);
+      if (body) {
+        sections.push({
+          heading: typeof sec.title === "string" && sec.title.trim() ? sec.title.trim() : fallbackHeading,
+          body,
+        });
+      }
+    }
+    const loc = data?.location;
+    const locParts = [loc?.city, loc?.region, loc?.country?.toUpperCase()].filter(Boolean);
+    return {
+      url: target.canonicalUrl,
+      title: typeof data?.name === "string" ? data.name : undefined,
+      employer: typeof data?.company?.name === "string" ? data.company.name : undefined,
+      location: locParts.length > 0 ? locParts.join(", ") : loc?.remote ? "Remote" : undefined,
+      department: data?.department?.label || undefined,
+      employmentType: data?.typeOfEmployment?.label || undefined,
+      workplaceType: loc?.remote ? "Remote" : undefined,
+      published: typeof data?.releasedDate === "string" ? data.releasedDate : undefined,
+      applyUrl: typeof data?.applyUrl === "string" ? data.applyUrl : target.canonicalUrl,
+      sections,
+      descriptionText: sections.map((s) => (s.heading ? `${s.heading}\n${s.body}` : s.body)).join("\n\n"),
+    };
+  }
+
+  if (target.provider === "workable") {
+    const sections: Array<{ heading?: string; body: string }> = [];
+    const desc = htmlToPlainText(data?.description);
+    if (desc) sections.push({ heading: "Job Description", body: desc });
+    const reqs = htmlToPlainText(data?.requirements);
+    if (reqs) sections.push({ heading: "Requirements", body: reqs });
+    const benefits = htmlToPlainText(data?.benefits);
+    if (benefits) sections.push({ heading: "Benefits", body: benefits });
+    const loc = data?.location;
+    const locParts = [loc?.city, loc?.region, loc?.country].filter(Boolean);
+    return {
+      url: target.canonicalUrl,
+      title: typeof data?.title === "string" ? data.title : undefined,
+      location: locParts.length > 0 ? locParts.join(", ") : undefined,
+      department: typeof data?.department === "string" ? data.department : undefined,
+      employmentType: typeof data?.employment_type === "string" ? data.employment_type : undefined,
+      workplaceType: typeof data?.workplace_type === "string" ? data.workplace_type : undefined,
+      published: typeof data?.published === "string" ? data.published : undefined,
+      applyUrl: typeof data?.url === "string" ? data.url : target.canonicalUrl,
+      logoUrl: typeof data?.company_logo_url === "string" ? data.company_logo_url : undefined,
+      sections,
+      descriptionText: sections.map((s) => (s.heading ? `${s.heading}\n${s.body}` : s.body)).join("\n\n"),
+    };
+  }
+
+  // Workday
+  const info = data?.jobPostingInfo ?? {};
+  const body = htmlToPlainText(info.jobDescription);
+  return {
+    url: target.canonicalUrl,
+    title: typeof info.title === "string" ? info.title : undefined,
+    location: typeof info.location === "string" ? info.location : undefined,
+    employmentType: typeof info.timeType === "string" ? info.timeType : undefined,
+    published: normalizeWorkdayPublished(info.postedOn),
+    applyUrl: typeof info.externalUrl === "string" ? info.externalUrl : target.canonicalUrl,
+    sections: body ? [{ body }] : [],
+    descriptionText: body,
+  };
 }

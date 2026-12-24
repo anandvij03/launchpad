@@ -14,13 +14,55 @@ interface Props {
   onSelect: (name: string, website: string, rorId: string) => void;
 }
 
+const rorSearchCache = new Map<string, RorRecord[]>();
+const secondaryCampusPenalty = /\b(?:system|global|regional campus|branch|extension|online|hospital|medical center|school of medicine|college of medicine)\b/i;
+
+function displayName(record: RorRecord) {
+  return (record.names.find(entry => entry.types.includes("ror_display")) ?? record.names[0])?.value ?? "";
+}
+
+function scoreRorRecord(record: RorRecord, query: string, originalIndex: number) {
+  const q = query.trim().toLowerCase();
+  const qNoThe = q.replace(/^the\s+/, "");
+  const primary = displayName(record).toLowerCase();
+  const primaryNoThe = primary.replace(/^the\s+/, "");
+  const allNames = record.names.map(n => n.value.toLowerCase());
+  const aliasesAndAcronyms = record.names.filter(n => n.types.includes("alias") || n.types.includes("acronym")).map(n => n.value.toLowerCase());
+
+  let score = 0;
+  if (primary === q || primaryNoThe === qNoThe) score += 1000;
+  else if (aliasesAndAcronyms.some(n => n === q || n === qNoThe)) score += 900;
+  else if (allNames.some(n => n === q || n === qNoThe || n.replace(/^the\s+/, "") === qNoThe)) score += 800;
+  else if (primaryNoThe.startsWith(qNoThe)) score += 500;
+  else if (allNames.some(n => n.replace(/^the\s+/, "").startsWith(qNoThe))) score += 400;
+  else if (primary.includes(qNoThe)) score += 200;
+
+  if (secondaryCampusPenalty.test(primary) && !secondaryCampusPenalty.test(q)) score -= 180;
+  if (record.links.some(link => link.type === "website")) score += 30;
+  // Slightly prefer concise main institution names and preserve ROR relevance on ties.
+  score -= Math.min(primary.length, 100) * 0.5;
+  score -= originalIndex * 2;
+  return score;
+}
+
+function rankRorRecords(items: RorRecord[], query: string) {
+  return items
+    .map((record, idx) => ({ record, score: scoreRorRecord(record, query, idx) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8)
+    .map(entry => entry.record);
+}
+
 export function UniversityNameField({ value, onChange, onSelect }: Props) {
   const [editing, setEditing] = useState(false);
-  const [result, setResult] = useState<{ query: string; items: RorRecord[]; failed?: boolean }>();
+  const [fetchedResult, setFetchedResult] = useState<{ query: string; items: RorRecord[]; failed?: boolean }>();
   const query = editing ? value.trim() : "";
+  const cacheKey = query.toLowerCase();
+  const cachedItems = query.length >= 3 ? rorSearchCache.get(cacheKey) : undefined;
+  const result = cachedItems ? { query, items: cachedItems, failed: false } : fetchedResult;
 
   useEffect(() => {
-    if (query.length < 3) return;
+    if (query.length < 3 || cachedItems) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -30,16 +72,22 @@ export function UniversityNameField({ value, onChange, onSelect }: Props) {
         });
         if (!response.ok) throw new Error("University search unavailable");
         const data: { items: RorRecord[] } = await response.json();
-        if (!controller.signal.aborted) setResult({ query, items: data.items.slice(0, 5) });
+        const ranked = rankRorRecords(data.items, query);
+        if (rorSearchCache.size >= 50) {
+          const oldest = rorSearchCache.keys().next().value;
+          if (oldest) rorSearchCache.delete(oldest);
+        }
+        rorSearchCache.set(cacheKey, ranked);
+        if (!controller.signal.aborted) setFetchedResult({ query, items: ranked });
       } catch {
-        if (!controller.signal.aborted) setResult({ query, items: [], failed: true });
+        if (!controller.signal.aborted) setFetchedResult({ query, items: [], failed: true });
       }
-    }, 350);
+    }, 200);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, cacheKey, cachedItems]);
 
   return (
     <div className="min-w-0 flex-1" onBlur={(event) => {
@@ -50,13 +98,17 @@ export function UniversityNameField({ value, onChange, onSelect }: Props) {
         placeholder="Search universities…"
         autoComplete="off"
         value={value}
+        onFocus={() => setEditing(true)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setEditing(false);
+        }}
         onChange={(event) => {
           setEditing(true);
           onChange(event.target.value);
         }}
       />
       {query.length >= 3 && (
-        <div className="mt-1 rounded-md border border-border p-1 text-xs">
+        <div className="mt-1 max-h-64 overflow-y-auto rounded-md border border-border p-1 text-xs">
           {result?.query !== query || !result.items.length ? (
             <p role="status" className="p-2 text-muted-foreground">
               {result?.query !== query ? "Searching…" : result.failed
@@ -64,7 +116,7 @@ export function UniversityNameField({ value, onChange, onSelect }: Props) {
                 : "No matches. You can use the name you typed."}
             </p>
           ) : result.items.map(record => {
-            const name = (record.names.find(entry => entry.types.includes("ror_display")) ?? record.names[0])?.value;
+            const name = displayName(record);
             if (!name) return null;
             const location = record.locations[0]?.geonames_details;
             const website = record.links.find(link => link.type === "website")?.value ?? "";
