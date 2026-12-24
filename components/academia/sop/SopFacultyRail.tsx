@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { useWorkspaceAction } from "@/components/providers/WorkspaceProvider";
 import { GraduationCap, ExternalLink, Plus, Sparkles, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toSafeExternalUrl } from "@/lib/utils";
+import { formatUserErrorMessage, toSafeExternalUrl } from "@/lib/utils";
 
 interface FacultyMember {
   _id: string;
@@ -57,9 +57,7 @@ export function SopFacultyRail({
       }
     } catch (e) {
       setSynergyError(
-        e instanceof Error
-          ? e.message
-          : "Failed to generate alignment suggestion."
+        formatUserErrorMessage(e, "Failed to generate alignment suggestion.")
       );
     } finally {
       setGeneratingForId(null);

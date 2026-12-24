@@ -11,8 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Camera, ClipboardPaste, Link2, Loader2, Sparkles, Upload } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { AlertCircle, ArrowUpRight, Camera, ClipboardPaste, Link2, Loader2, Sparkles, Upload } from "lucide-react";
+import { cn, formatUserErrorMessage, isAiConfigErrorMessage } from "@/lib/utils";
 
 export type IngestMode = "manual" | "smart_paste" | "vision";
 
@@ -122,7 +122,7 @@ export function SmartIngestPanel({
       onModeChange("manual");
     } catch (err) {
       setExtractError(
-        err instanceof Error ? err.message : "Failed to extract structured details."
+        formatUserErrorMessage(err, "Failed to extract structured details.")
       );
     } finally {
       setIsExtracting(false);
@@ -168,7 +168,7 @@ export function SmartIngestPanel({
         onModeChange("manual");
       } catch (err) {
         setExtractError(
-          err instanceof Error ? err.message : "Failed to extract details from screenshot."
+          formatUserErrorMessage(err, "Failed to extract details from screenshot.")
         );
       } finally {
         setIsExtracting(false);
@@ -298,7 +298,23 @@ export function SmartIngestPanel({
           </div>
 
           {extractError && (
-            <p className="text-xs text-destructive">{extractError}</p>
+            <div className="rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2.5 text-left flex items-start gap-2.5">
+              <AlertCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <p className="text-xs text-destructive/95 leading-relaxed break-words">
+                  {extractError}
+                </p>
+                {isAiConfigErrorMessage(extractError) && (
+                  <Link
+                    href="/settings#ai-settings"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground bg-background/70 hover:bg-background border border-border/70 rounded-md px-2 py-1 transition-colors"
+                  >
+                    <span>Fix in AI Setup</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                )}
+              </div>
+            </div>
           )}
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
@@ -383,7 +399,23 @@ export function SmartIngestPanel({
           </div>
 
           {extractError && (
-            <p className="text-xs text-destructive">{extractError}</p>
+            <div className="rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2.5 text-left flex items-start gap-2.5">
+              <AlertCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <p className="text-xs text-destructive/95 leading-relaxed break-words">
+                  {extractError}
+                </p>
+                {isAiConfigErrorMessage(extractError) && (
+                  <Link
+                    href="/settings#ai-settings"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground bg-background/70 hover:bg-background border border-border/70 rounded-md px-2 py-1 transition-colors"
+                  >
+                    <span>Fix in AI Setup</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                )}
+              </div>
+            </div>
           )}
 
           <div className="flex flex-wrap items-center justify-center gap-2">

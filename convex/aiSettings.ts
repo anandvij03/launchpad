@@ -1,6 +1,6 @@
 import { action, internalMutation, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { resolveTargetWorkspace } from "./authHelpers";
 import {
   AiProviderId,
@@ -122,7 +122,7 @@ export const saveAiAccessConfig = mutation({
     }
 
     if (args.mode === "byok" && provider !== "custom" && !nextKey) {
-      throw new Error(
+      throw new ConvexError(
         `Enter an API key for ${provider} before enabling BYOK mode.`
       );
     }
@@ -221,7 +221,7 @@ export const resolveAndConsumeAiExecution = internalMutation({
 
     const cost = Math.max(0, Math.round(creditCost));
     if (record.credits_remaining < cost) {
-      throw new Error(
+      throw new ConvexError(
         `Insufficient Launchpad AI credits (${record.credits_remaining} left, ${cost} needed). Add your own OpenRouter, OpenAI, Gemini, or custom API key in Settings → AI Setup for unlimited runs.`
       );
     }

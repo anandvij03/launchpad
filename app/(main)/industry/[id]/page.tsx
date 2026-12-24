@@ -11,7 +11,7 @@ import { DocumentManager } from "@/components/documents/DocumentManager";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
-import { formatDate, cn, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { formatDate, cn, formatUserErrorMessage, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 import { useFeedback } from "@/components/ui/feedback";
 
@@ -96,7 +96,7 @@ export default function ApplicationDetailPage() {
         opportunityId: appDetails.opportunity._id,
       });
     } catch (e: any) {
-      toast.error(e.message || "Failed to calculate score.");
+      toast.error(formatUserErrorMessage(e, "Failed to calculate fit score."));
     } finally {
       setIsScoring(false);
     }

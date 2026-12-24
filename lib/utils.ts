@@ -117,3 +117,56 @@ export function resolveSafeReturnPath(raw?: string | null): string {
   }
   return trimmed;
 }
+
+/**
+ * Strips Convex transport/stack wrappers (`[CONVEX A(...)]`, `[Request ID: ...]`,
+ * `Server Error Uncaught Error:`, `at async handler (...) Called by client`) so
+ * client UI shows clean, readable messages to users.
+ */
+export function formatUserErrorMessage(
+  err: unknown,
+  fallback = "Something went wrong. Please try again."
+): string {
+  if (!err) return fallback;
+
+  if (typeof err === "object" && err !== null && "data" in err) {
+    const data = (err as { data?: unknown }).data;
+    if (typeof data === "string" && data.trim()) {
+      return data.trim();
+    }
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "message" in data &&
+      typeof (data as { message?: unknown }).message === "string"
+    ) {
+      const msg = (data as { message: string }).message.trim();
+      if (msg) return msg;
+    }
+  }
+
+  const raw =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+        ? err
+        : "";
+  if (!raw.trim()) return fallback;
+
+  const cleaned = raw
+    .replace(/^\[CONVEX [^\]]+\]\s*/i, "")
+    .replace(/^\[Request ID: [^\]]+\]\s*/i, "")
+    .replace(/^Server Error\s*/i, "")
+    .replace(/^Uncaught (?:ConvexError|Error):\s*/i, "")
+    .replace(/\s+at\s+(?:async\s+)?[\w$.<>]+\s+\([^)]*\)\s*(?:Called by client)?\s*$/i, "")
+    .replace(/\s+Called by client\s*$/i, "")
+    .trim();
+
+  return cleaned || fallback;
+}
+
+export function isAiConfigErrorMessage(message: string): boolean {
+  return /api key|ai setup|byok|ai credits|http 401|http 403|http 404|http 429|zdr|model/i.test(
+    message
+  );
+}

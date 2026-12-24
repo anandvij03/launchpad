@@ -24,7 +24,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatUserErrorMessage } from "@/lib/utils";
 
 type ProviderId = "openrouter" | "openai" | "gemini" | "custom";
 
@@ -175,7 +175,7 @@ function AiAccessForm({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to save AI configuration.",
+        text: formatUserErrorMessage(err, "Failed to save AI configuration."),
       });
     } finally {
       setSaving(false);
@@ -199,7 +199,7 @@ function AiAccessForm({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to clear API key.",
+        text: formatUserErrorMessage(err, "Failed to clear API key."),
       });
     } finally {
       setSaving(false);
@@ -228,7 +228,7 @@ function AiAccessForm({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Connection test failed.",
+        text: formatUserErrorMessage(err, "Connection test failed."),
       });
     } finally {
       setTesting(false);

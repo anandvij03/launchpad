@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { Users, Link as LinkIcon, Plus, Trash2, ExternalLink, Star } from "lucide-react";
-import { cn, toSafeExternalUrl } from "@/lib/utils";
+import { cn, formatUserErrorMessage, toSafeExternalUrl } from "@/lib/utils";
 import { useFeedback } from "@/components/ui/feedback";
 
 interface LinkedContactsCardProps {
@@ -149,7 +149,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
         personId,
       });
     } catch (e: any) {
-      toast.error(e.message || "Failed to calculate fit score.");
+      toast.error(formatUserErrorMessage(e, "Failed to calculate fit score."));
     } finally {
       setIsScoring(prev => ({ ...prev, [personId]: false }));
     }
