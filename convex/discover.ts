@@ -8,9 +8,10 @@ import {
 } from "./_generated/server";
 import { requireAuthenticatedIdentity } from "./authHelpers";
 
-const SYNC_STALE_MS = 30 * 60 * 1000; // 30 minutes
+const SYNC_STALE_MS = 4 * 60 * 60 * 1000; // 4 hours (matches scheduled cron)
 const SYNC_LOCK_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
-const DISCOVERY_STALE_MS = 6 * 60 * 60 * 1000; // 6 hours
+const DISCOVERY_STALE_MS = 12 * 60 * 60 * 1000; // 12 hours
+const INACTIVE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000; // prune closed openings after 7 days
 const MAX_CONSECUTIVE_FAILURES = 5;
 
 const providerValidator = v.union(
@@ -399,7 +400,26 @@ export const upsertBoardOpeningsChunk = internalMutation({
       };
 
       if (existing) {
-        await ctx.db.patch(existing._id, payload);
+        const unchanged =
+          existing.is_active === true &&
+          existing.external_id === payload.external_id &&
+          existing.board_url === payload.board_url &&
+          existing.provider === payload.provider &&
+          existing.title === payload.title &&
+          existing.employer === payload.employer &&
+          existing.location === payload.location &&
+          (existing.department ?? undefined) === payload.department &&
+          (existing.published ?? undefined) === payload.published &&
+          (existing.employer_domain ?? undefined) === payload.employer_domain &&
+          (existing.logo_url ?? undefined) === payload.logo_url &&
+          (existing.compensation ?? undefined) === payload.compensation &&
+          (existing.employment_type ?? undefined) === payload.employment_type &&
+          (existing.workplace_type ?? undefined) === payload.workplace_type &&
+          existing.role_type === payload.role_type;
+
+        if (!unchanged) {
+          await ctx.db.patch(existing._id, payload);
+        }
       } else {
         await ctx.db.insert("discover_openings", payload);
       }
@@ -415,6 +435,7 @@ export const finalizeBoardSync = internalMutation({
     ok: v.boolean(),
     openingsCount: v.number(),
     totalAvailable: v.optional(v.number()),
+    seenUrls: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const board = await ctx.db
@@ -424,19 +445,43 @@ export const finalizeBoardSync = internalMutation({
     if (!board) return;
 
     if (args.ok) {
-      // Soft-deactivate postings for this board that were not seen in this full sync run
+      const seenSet = args.seenUrls ? new Set(args.seenUrls) : null;
+      const pruneCutoff = args.runStartedAt - INACTIVE_RETENTION_MS;
       const boardJobs = await ctx.db
         .query("discover_openings")
         .withIndex("by_board", (q) => q.eq("board_url", args.boardUrl))
         .collect();
+
       let activeCount = 0;
+      let internshipCount = 0;
+      let fulltimeCount = 0;
+      let deletedCount = 0;
+
       for (const job of boardJobs) {
-        if (job.synced_at < args.runStartedAt) {
+        const stillPresent = seenSet
+          ? seenSet.has(job.url)
+          : job.synced_at >= args.runStartedAt;
+
+        if (!stillPresent) {
           if (job.is_active) {
-            await ctx.db.patch(job._id, { is_active: false });
+            await ctx.db.patch(job._id, {
+              is_active: false,
+              synced_at: args.runStartedAt,
+            });
+          } else if (job.synced_at < pruneCutoff && deletedCount < 200) {
+            await ctx.db.delete(job._id);
+            deletedCount += 1;
           }
-        } else if (job.is_active) {
+        } else {
+          if (!job.is_active) {
+            await ctx.db.patch(job._id, {
+              is_active: true,
+              synced_at: args.runStartedAt,
+            });
+          }
           activeCount += 1;
+          if (job.role_type === "internship") internshipCount += 1;
+          else fulltimeCount += 1;
         }
       }
 
@@ -444,6 +489,8 @@ export const finalizeBoardSync = internalMutation({
         last_synced_at: args.runStartedAt,
         last_sync_ok: true,
         openings_count: activeCount || args.openingsCount,
+        internship_count: internshipCount,
+        fulltime_count: fulltimeCount,
         total_available: args.totalAvailable,
         fail_count: 0,
       });
@@ -474,15 +521,10 @@ export const finishSyncCycle = internalMutation({
     const totalBoards = activeBoards.length;
     const activeCompanies = activeBoards.filter((b) => b.openings_count > 0).length;
     const totalOpenings = activeBoards.reduce((sum, b) => sum + b.openings_count, 0);
-
-    // Bounded sample counts for role type summary badges
-    const internRows = await ctx.db
-      .query("discover_openings")
-      .withIndex("by_active_role_published", (q) =>
-        q.eq("is_active", true).eq("role_type", "internship")
-      )
-      .take(5000);
-    const internshipCount = internRows.length;
+    const internshipCount = activeBoards.reduce(
+      (sum, b) => sum + (b.internship_count ?? 0),
+      0
+    );
     const fulltimeCount = Math.max(0, totalOpenings - internshipCount);
 
     const state = await ctx.db

@@ -140,11 +140,13 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>5. Cookies, Local Browser Storage &amp; Typography</h2>
+        <h2>5. Cookies, Analytics &amp; Local Browser Storage</h2>
         <p>
           Launchpad does <strong>not</strong> deploy third-party advertising
-          cookies, behavioral tracking pixels, or third-party analytics
-          scripts. Application fonts are self-hosted with the application so no
+          cookies or cross-site behavioral tracking pixels. We use privacy-focused,
+          cookie-free <strong>Vercel Web Analytics</strong> to measure aggregated
+          page traffic without storing personal cookies or persistent cross-site
+          identifiers. Application fonts are self-hosted with the application so no
           requests are sent to external font servers when pages load. We rely
           solely on strictly necessary cookies and local browser storage:
         </p>

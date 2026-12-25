@@ -18,7 +18,7 @@ import {
 
 const SYNC_BATCH_SIZE = 6;
 const UPSERT_CHUNK_SIZE = 150;
-const BOARD_REFRESH_AGE_MS = 25 * 60 * 1000;
+const BOARD_REFRESH_AGE_MS = 4 * 60 * 60 * 1000;
 const MAX_WORKDAY_PAGES_PER_BOARD = 8; // Up to 160 newest postings per giant Workday enterprise per cycle
 const MAX_SR_PAGES_PER_BOARD = 4; // Up to 400 postings per SmartRecruiters board per cycle
 
@@ -153,6 +153,7 @@ export const syncNextBatch = internalAction({
             ok: true,
             openingsCount: jobs.length,
             totalAvailable,
+            seenUrls: jobs.map((j) => j.url),
           });
         } catch {
           await ctx.runMutation(internal.discover.finalizeBoardSync, {
@@ -165,10 +166,12 @@ export const syncNextBatch = internalAction({
       })
     );
 
-    // Update live counts incrementally so users see new roles immediately
-    await ctx.runMutation(internal.discover.finishSyncCycle, {
-      markDone: false,
-    });
+    // Periodically refresh summary counters from lightweight discover_boards rows
+    if (args.round % 4 === 0) {
+      await ctx.runMutation(internal.discover.finishSyncCycle, {
+        markDone: false,
+      });
+    }
 
     // Schedule next batch immediately in the background
     await ctx.scheduler.runAfter(250, internal.discoverSync.syncNextBatch, {
@@ -306,6 +309,7 @@ export const probeAndIndexCompany = action({
           ok: true,
           openingsCount: jobs.length,
           totalAvailable,
+          seenUrls: jobs.map((j) => j.url),
         });
         totalJobs += jobs.length;
       } catch {

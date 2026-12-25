@@ -21,13 +21,17 @@ function displayName(record: RorRecord) {
   return (record.names.find(entry => entry.types.includes("ror_display")) ?? record.names[0])?.value ?? "";
 }
 
+function normalizeName(text: string) {
+  return text.trim().toLowerCase().replace(/[–—]/g, "-");
+}
+
 function scoreRorRecord(record: RorRecord, query: string, originalIndex: number) {
-  const q = query.trim().toLowerCase();
+  const q = normalizeName(query);
   const qNoThe = q.replace(/^the\s+/, "");
-  const primary = displayName(record).toLowerCase();
+  const primary = normalizeName(displayName(record));
   const primaryNoThe = primary.replace(/^the\s+/, "");
-  const allNames = record.names.map(n => n.value.toLowerCase());
-  const aliasesAndAcronyms = record.names.filter(n => n.types.includes("alias") || n.types.includes("acronym")).map(n => n.value.toLowerCase());
+  const allNames = record.names.map(n => normalizeName(n.value));
+  const aliasesAndAcronyms = record.names.filter(n => n.types.includes("alias") || n.types.includes("acronym")).map(n => normalizeName(n.value));
 
   let score = 0;
   if (primary === q || primaryNoThe === qNoThe) score += 1000;

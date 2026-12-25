@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { formatDate, cn, formatUserErrorMessage, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { getAiNotConfiguredCopy } from "@/components/shared/AiNotConfiguredNotice";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 import { useFeedback } from "@/components/ui/feedback";
 
@@ -27,6 +28,7 @@ export default function ApplicationDetailPage() {
   const updateAppStatus = useWorkspaceMutation(api.applications.updateStatus);
   const updateTracking = useWorkspaceMutation(api.applications.updateTracking);
   const calculateScore = useWorkspaceAction(api.ai.scoreFit);
+  const aiStatus = useWorkspaceQuery(api.aiSettings.getAiAccessStatus);
   const deleteOpp = useWorkspaceMutation(api.opportunities.remove);
   const acceptDraft = useWorkspaceMutation(api.opportunities.acceptDraft);
   const discardDraft = useWorkspaceMutation(api.opportunities.discardDraft);
@@ -88,6 +90,10 @@ export default function ApplicationDetailPage() {
   };
 
   const handleScoreFit = async () => {
+    if (aiStatus && !aiStatus.ai_configured) {
+      toast.info(getAiNotConfiguredCopy(aiStatus, "fit scoring").description);
+      return;
+    }
     if (!appDetails?.opportunity) return;
     setIsScoring(true);
     try {

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertCircle, ArrowUpRight, Camera, ClipboardPaste, Link2, Loader2, Sparkles, Upload } from "lucide-react";
+import { AiNotConfiguredNotice } from "@/components/shared/AiNotConfiguredNotice";
 import { cn, formatUserErrorMessage, isAiConfigErrorMessage } from "@/lib/utils";
 
 export type IngestMode = "manual" | "smart_paste" | "vision";
@@ -75,11 +76,14 @@ export function SmartIngestPanel({
   const generateUploadUrl = useWorkspaceMutation(api.documents.generateUploadUrl);
   const processImage = useWorkspaceAction(api.ingestion.processImage);
   const aiStatus = useWorkspaceQuery(api.aiSettings.getAiAccessStatus);
+  const aiNotConfigured = Boolean(aiStatus && !aiStatus.ai_configured);
 
   const aiFooterText = aiStatus?.is_unlimited
     ? `Using your BYOK (${aiStatus.byok_provider}) · Unlimited`
     : aiStatus
-      ? `Uses ${mode === "vision" ? 2 : 1} AI credit${mode === "vision" ? "s" : ""} (${aiStatus.credits_remaining} left)`
+      ? aiStatus.ai_configured
+        ? `Uses ${mode === "vision" ? 2 : 1} AI credit${mode === "vision" ? "s" : ""} (${aiStatus.credits_remaining} left)`
+        : "AI not configured yet"
       : "Runs via workspace AI";
 
   const [urlInput, setUrlInput] = useState("");
@@ -259,6 +263,11 @@ export function SmartIngestPanel({
 
       {mode === "smart_paste" && (
         <div className="rounded-xl border border-border/70 bg-secondary/20 p-4 space-y-3">
+          <AiNotConfiguredNotice
+            status={aiStatus}
+            featureName="Link / Text extraction"
+          />
+
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-foreground block">
               {targetMode === "program"
@@ -328,7 +337,11 @@ export function SmartIngestPanel({
               type="button"
               size="sm"
               onClick={handleTextOrUrlExtract}
-              disabled={isExtracting || (!urlInput.trim() && !rawText.trim())}
+              disabled={
+                aiNotConfigured ||
+                isExtracting ||
+                (!urlInput.trim() && !rawText.trim())
+              }
               className="gap-1.5 shrink-0"
             >
               {isExtracting ? (
@@ -350,11 +363,13 @@ export function SmartIngestPanel({
       {mode === "vision" && (
         <div
           onDragOver={(e) => {
+            if (aiNotConfigured) return;
             e.preventDefault();
             setIsDragging(true);
           }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={(e) => {
+            if (aiNotConfigured) return;
             e.preventDefault();
             setIsDragging(false);
             const dropped = e.dataTransfer.files?.[0];
@@ -367,6 +382,10 @@ export function SmartIngestPanel({
               : "border-border/70 bg-secondary/20"
           )}
         >
+          <AiNotConfiguredNotice
+            status={aiStatus}
+            featureName="Screenshot extraction"
+          />
           <input
             ref={fileInputRef}
             type="file"
@@ -423,7 +442,7 @@ export function SmartIngestPanel({
               type="button"
               variant="outline"
               size="sm"
-              disabled={isExtracting}
+              disabled={aiNotConfigured || isExtracting}
               onClick={() => fileInputRef.current?.click()}
               className="gap-1.5 text-xs"
             >

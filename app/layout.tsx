@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { ConvexClientProvider } from "@/components/providers/ConvexClientProvider";
 import { FeedbackProvider } from "@/components/ui/feedback";
@@ -42,6 +43,7 @@ export default function RootLayout({
             {children}
           </FeedbackProvider>
         </ConvexClientProvider>
+        <Analytics />
       </body>
     </html>
   );

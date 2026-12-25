@@ -985,6 +985,8 @@ export default defineSchema({
     last_synced_at: v.number(),
     last_sync_ok: v.boolean(),
     openings_count: v.number(),
+    internship_count: v.optional(v.number()),
+    fulltime_count: v.optional(v.number()),
     total_available: v.optional(v.number()),
     fail_count: v.number(),
   })

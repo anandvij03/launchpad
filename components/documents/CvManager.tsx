@@ -15,7 +15,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import { useFeedback } from "@/components/ui/feedback";
-import { cn, toSafeExternalUrl } from "@/lib/utils";
+import { cn, formatUserErrorMessage, toSafeExternalUrl } from "@/lib/utils";
+import { getAiNotConfiguredCopy } from "@/components/shared/AiNotConfiguredNotice";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -204,6 +205,10 @@ export function CvManager() {
     docId: Id<"documents">,
     allowUnredactedImage = false
   ) => {
+    if (aiStatus && !aiStatus.ai_configured) {
+      toast.info(getAiNotConfiguredCopy(aiStatus, "CV analysis").description);
+      return;
+    }
     setAnalyzingId(String(docId));
     try {
       const res = await analyzeCvDocument({
@@ -219,7 +224,7 @@ export function CvManager() {
         `AI analyzed "${res.recommended_title}" (${res.skills.length} skills extracted${piiNote}).`
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "AI CV analysis failed.";
+      const msg = formatUserErrorMessage(err, "AI CV analysis failed.");
       if (msg.includes("UNREDACTED_IMAGE_CONFIRM_REQUIRED")) {
         setImageConfirmDocId(docId);
       } else {
@@ -279,6 +284,10 @@ export function CvManager() {
 
   const handleRunTailor = async () => {
     if (!tailorDocId || !tailorTargetId) return;
+    if (aiStatus && !aiStatus.ai_configured) {
+      toast.info(getAiNotConfiguredCopy(aiStatus, "CV tailoring").description);
+      return;
+    }
     setIsTailoring(true);
     setTailorResult(null);
     try {
@@ -295,7 +304,7 @@ export function CvManager() {
           : "";
       toast.success(`Saved tailored CV "${res.title}"${piiNote}.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "AI CV tailoring failed.");
+      toast.error(formatUserErrorMessage(err, "AI CV tailoring failed."));
     } finally {
       setIsTailoring(false);
     }
@@ -368,7 +377,7 @@ export function CvManager() {
           </span>
           {aiStatus && (
             <Link
-              href="/settings"
+              href="/settings#ai-settings"
               className={cn(
                 "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border transition-colors",
                 aiReady
@@ -382,7 +391,7 @@ export function CvManager() {
                   <KeyRound className="h-3 w-3" />
                   <span>BYOK Active ({aiStatus.byok_provider})</span>
                 </>
-              ) : aiStatus.platform_ai_available ? (
+              ) : aiStatus.ai_configured ? (
                 <>
                   <Coins className="h-3 w-3" />
                   <span>
@@ -392,7 +401,7 @@ export function CvManager() {
               ) : (
                 <>
                   <AlertTriangle className="h-3 w-3" />
-                  <span>Configure AI Key in Settings</span>
+                  <span>AI Not Configured · Setup</span>
                 </>
               )}
             </Link>

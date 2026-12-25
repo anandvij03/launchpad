@@ -42,6 +42,8 @@ type AiAccessStatus = {
   credits_used: number;
   is_unlimited: boolean;
   platform_ai_available: boolean;
+  ai_configured: boolean;
+  ai_status_reason?: "ready" | "no_server_key" | "no_credits" | "missing_byok_key";
 };
 
 const PROVIDER_DEFAULTS: Record<
@@ -267,9 +269,9 @@ function AiAccessForm({
             "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border self-start sm:self-auto",
             status.is_unlimited
               ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-              : status.credits_remaining > 0
+              : status.ai_configured
                 ? "bg-primary/10 text-primary border-primary/30"
-                : "bg-destructive/10 text-destructive border-destructive/30"
+                : "bg-amber-500/10 text-amber-400 border-amber-500/30"
           )}
         >
           {status.is_unlimited ? (
@@ -277,12 +279,17 @@ function AiAccessForm({
               <KeyRound className="h-3.5 w-3.5" />
               <span>BYOK Active · Unlimited</span>
             </>
-          ) : (
+          ) : status.ai_configured ? (
             <>
               <Coins className="h-3.5 w-3.5" />
               <span>
                 {status.credits_remaining} / {status.credits_total_included} Credits Left
               </span>
+            </>
+          ) : (
+            <>
+              <AlertCircle className="h-3.5 w-3.5" />
+              <span>AI Not Configured</span>
             </>
           )}
         </span>

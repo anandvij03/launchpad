@@ -17,8 +17,8 @@ const MAX_GLOBAL_CRAWLS = 6;
 const MAX_USER_CRAWLS = 2;
 const MAX_INITIAL_PROGRAMS = 1000;
 
-const getCachedCatalogsPersistent = unstable_cache(discoverCatalogs, ["program-catalog-index-v7"], { revalidate: 3600 });
-const getCachedSubjectPersistent = unstable_cache(subjectDegrees, ["subject-degrees-v7"], { revalidate: 3600 });
+const getCachedCatalogsPersistent = unstable_cache(discoverCatalogs, ["program-catalog-index-v9"], { revalidate: 3600 });
+const getCachedSubjectPersistent = unstable_cache(subjectDegrees, ["subject-degrees-v9"], { revalidate: 3600 });
 
 const catalogCache = new Map<string, { value: CatalogIndex; expiresAt: number }>();
 const catalogInFlight = new Map<string, Promise<CatalogIndex>>();

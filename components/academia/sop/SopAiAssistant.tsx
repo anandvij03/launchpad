@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
-import { useWorkspaceAction } from "@/components/providers/WorkspaceProvider";
+import { useWorkspaceAction, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Sparkles, CheckCircle2, AlertTriangle, Lightbulb, BookOpen, Loader2, ArrowRight, X, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AiNotConfiguredNotice } from "@/components/shared/AiNotConfiguredNotice";
 import { cn, formatUserErrorMessage } from "@/lib/utils";
 
 interface SopAiAssistantProps {
@@ -34,6 +35,8 @@ export function SopAiAssistant({
 }: SopAiAssistantProps) {
   const generateOutline = useWorkspaceAction(api.ai.generateSopOutline);
   const critiqueDraft = useWorkspaceAction(api.ai.critiqueSopDraft);
+  const aiStatus = useWorkspaceQuery(api.aiSettings.getAiAccessStatus);
+  const aiNotConfigured = Boolean(aiStatus && !aiStatus.ai_configured);
 
   const [activeTab, setActiveTab] = useState<"outline" | "critique">("outline");
 
@@ -166,10 +169,15 @@ export function SopAiAssistant({
             </p>
           </div>
 
+          <AiNotConfiguredNotice
+            status={aiStatus}
+            featureName="SOP outline generation"
+          />
+
           <Button
             size="sm"
             onClick={handleGenerateOutline}
-            disabled={isGeneratingOutline}
+            disabled={aiNotConfigured || isGeneratingOutline}
             className="w-full bg-academia hover:bg-academia/90 text-white text-xs h-9"
           >
             {isGeneratingOutline ? (
@@ -259,10 +267,15 @@ export function SopAiAssistant({
             Run an admissions committee evaluation against prompt alignment, technical specificity, and academic voice.
           </div>
 
+          <AiNotConfiguredNotice
+            status={aiStatus}
+            featureName="Admissions Critique"
+          />
+
           <Button
             size="sm"
             onClick={handleRunCritique}
-            disabled={isCritiquing}
+            disabled={aiNotConfigured || isCritiquing}
             className="w-full bg-academia hover:bg-academia/90 text-white text-xs h-9"
           >
             {isCritiquing ? (

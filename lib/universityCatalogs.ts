@@ -19,15 +19,15 @@ const MAX_CRAWL_DELAY_MS = 8000;
 const ROBOTS_CACHE_TTL_MS = 60 * 60 * 1000;
 const ROBOTS_CACHE_MAX = 500;
 
-const catalogWords = /\b(catalog(?:ue)?s?|programmes?|programs?|degrees?|majors|minors|courses|course of study|fields of study|areas of study|course finder|program finder|programme finder|programme guide|choose your programme|study options|academic offerings|degree charts|programkatalog(?:en)?|masterprogram|kandidatprogram|onderwijsaanbod|opleidingen|studieng[äa]nge|studienangebot|formations?|corsi di studio|offerta formativa|titulaciones|cursos|gradua[çc][ãa]o|p[óo]s-gradua[çc][ãa]o|all (?:bachelors?|masters?))\b|\bchoosing a major\b|\bfind a (?:course|program(?:me)?)\b/i;
+const catalogWords = /\b(catalog(?:ue)?s?|programmes?|programs?|degrees?|majors|minors|courses|course of study|fields of study|areas of study|course finder|program finder|programme finder|programme guide|choose your programme|study options?|find a study option|academic offerings|degree charts|programkatalog(?:en)?|masterprogram|kandidatprogram|hitta(?:[- ]alla)?[- ](?:master)?program|program-och-kurser|onderwijsaanbod|opleidingen|studieng[äa]nge|studienangebot|formations?|corsi di studio|offerta formativa|titulaciones|cursos|gradua[çc][ãa]o|p[óo]s-gradua[çc][ãa]o|all (?:bachelors?|masters?|studies|study programmes)|division programs|majors\s*(?:&|and)\s*(?:programs|certificates))\b|\bchoosing a major\b|\bfind a (?:course|program(?:me)?|master'?s? programme)\b/i;
 const multilingualCatalogWords = /(学部|大学院|修士課程|博士(?:後期)?課程|専攻|学科|学位|학부|대학원|학과|전공)/;
-const unrelated = /\b(news|events?|articles?|seminars?|archives?|glossary|policies|requirements|fees|fee-based|tuition|deadlines?|scholarships?|funding|progression|foundation|pathway|nondegree|non-degree|short courses?|continuing education|lifelong|executive education|mooc|free online courses|course schedule|course descriptions|workshops?|conferences?|webinars?|study abroad|exchange|erasmus|helmholtz|eu-programme|research-project|verbuende|sustainability-education|summer school|athletics|sports|housing|dining|parking|alumni|careers?|jobs?|donate|giving|press|media|blog|privacy|cookie|accessibility|login|portal|library|shibboleth)\b/i;
+const unrelated = /\b(news|events?|articles?|seminars?|archives?|glossary|policies|requirements|fees|fee-based|tuition|deadlines?|scholarships?|funding|progression|foundation|pathway|nondegree|non-degree|short courses?|continuing education|professional development|lifelong|executive education|mooc|free online courses|course schedule|course descriptions|workshops?|conferences?|webinars?|study abroad|exchange|erasmus|helmholtz|eu-programme|research-project|verbuende|sustainability-education|summer school|athletics|sports|housing|dining|parking|alumni|careers?|jobs?|donate|giving|press|media|blog|privacy|cookie|accessibility|login|portal|library|shibboleth)\b/i;
 const navigation = /^(?:academics?|education|study(?: with us| at .+| options)?|studies(?: at .+)?|admissions?|undergraduate(?: study| admissions| education| school)?|graduate(?: study| admissions| education| school)?|postgraduate(?: study| admissions| education)?|master'?s?(?: degrees?| study| studies| programs?| programmes?)?|bachelor'?s?(?: degrees?| study| studies| programs?| programmes?)?|phd(?: programs?| study)?|doctoral(?: programs?| study| studies)?|taught programmes|research programmes|future students|prospective students|utbildning|studium|ensino|didattica|learn)$/i;
 const credential = /\b(?:B\.?\s?Sc\.?R?|B\.?\s?Eng\.?|B\.?\s?Tech\.?|B\.?\s?A\.?\s?Sc\.?|B\.?\s?S\.?\s?E\.?|B\.?\s?S\.?\s?N\.?|B\.?\s?F\.?\s?A\.?|B\.?\s?B\.?\s?A\.?|B\.?\s?Ed\.?|B\.?\s?E\.?|B\.?\s?A\.?|B\.?\s?S\.?|S\.?\s?B\.?|M\.?\s?Sc\.?R?|M\.?\s?Eng\.?|M\.?\s?Tech\.?|M\.?\s?A\.?\s?Sc\.?|M\.?\s?S\.?\s?E\.?|M\.?\s?S\.?\s?N\.?|M\.?\s?S\.?\s?W\.?|M\.?\s?B\.?\s?A\.?|M\.?\s?B\.?\s?An\.?|M\.?\s?Phil\.?|M\.?\s?Arch\.?|M\.?\s?Fin\.?|M\.?\s?C\.?\s?P\.?|M\.?\s?P\.?\s?H\.?|M\.?\s?P\.?\s?A\.?|M\.?\s?P\.?\s?P\.?|M\.?\s?F\.?\s?A\.?|M\.?\s?Ed\.?|M\.?\s?Des\.?|M\.?\s?Res\.?|M\.?\s?Mus\.?|M\.?\s?A\.?|M\.?\s?S\.?|S\.?\s?M\.?|Ph\.?\s?D\.?|D\.?\s?Phil\.?|Sc\.?\s?D\.?|Eng\.?\s?D\.?|Ed\.?\s?D\.?|Pharm\.?\s?D\.?|M\.?\s?D\.?|J\.?\s?D\.?|LL\.?\s?[BM]\.?|PgDip|PGCert)\b|\b(?:Bachelor|Master|Doctor)(?:'s|s)?\s+of\s+\w|\b(?:Bachelor|Master)(?:'s)?\s+(?:in|degree)\b|\bDoctorate\b/i;
-const credentialStrict = /\b(?:BSc|BEng|BA|BFA|BBA|BTech|BE|SB|BS|BEd|BSN|BASc|BSE|MA|MEng|MScR?|MS|SM|MBA|MPhil|MTech|MArch|MFin|MCP|MBAn|MASc|MSE|MSN|MSW|MPH|MPA|MPP|MFA|MEd|MDes|MRes|MMus|PhD|DPhil|ScD|EngD|EdD|PharmD|MD|JD|LL[BM]|PgDip|PGCert)\b|\b(?:B|M)\.\s?(?:S|A|Sc|Eng|Tech|Phil|Arch|Ed|Des|Res|S\.E|A\.Sc)\.?|\bPh\.\s?D\.?|\bD\.\s?Phil\.?|\bS\.\s?M\.?|\bSc\.\s?D\.?|\bEd\.\s?D\.?|\bLL\.\s?[BM]\.?|\b(?:Bachelor|Master|Doctor)(?:'s)?\s+of\s+\w/i;
-const programPathHint = /\/(?:program(?:me)?s?|majors?|degrees?|courses?|studiengaenge|studiengangbeschreibung|studienangebot|study-options\/programs|academics\/programs|course-finder|degree-programs|qualifications|formations|opleidingen\/(?:bachelors?|masters?)|opleidingen)\/[^/]+/i;
-const catalogSubdomainHint = /^(?:catalog|catalogue|bulletins?|calendar|courses|study|grad|graduate|undergraduate|programs?|degrees?|admissions|admit|future-students|onderwijsaanbod|you)\./i;
-const noisyPathHint = /\/(?:research|forschung|forschen|about(?:-us)?|news|events?|blog|press|media|sustainability|people|staff|faculty-directory|alumni|careers?|jobs?|library|giving|donate|contact|legal|privacy|pce|fee-based)\//i;
+const credentialStrict = /\b(?:BSc|BEng|BAcc|BDS|BVMS|BA|BFA|BBA|BTech|BE|SB|BS|BEd|BSN|BASc|BSE|MA|MAnth|MBChB|MChem|MEng|MLitt|MScR?|MSci|MS|SM|MBA|MPhil|MTech|MArch|MFin|MCP|MBAn|MASc|MSE|MSN|MSW|MPH|MPA|MPP|MFA|MEd|MDes|MRes|MMus|PhD|DPhil|ScD|EngD|EdD|PharmD|MD|JD|LL[BM]|PgDip|PGCert)\b|\b(?:B|M)\.\s?(?:S|A|Sc|Eng|Tech|Phil|Arch|Ed|Des|Res|S\.E|A\.Sc)\.?|\bPh\.\s?D\.?|\bD\.\s?Phil\.?|\bS\.\s?M\.?|\bSc\.\s?D\.?|\bEd\.\s?D\.?|\bLL\.\s?[BM]\.?|\b(?:Bachelor|Master|Doctor)(?:'s|’s)?\s+of\s+\w|\b(?:Bachelor|Master|Doctoral)(?:'s|’s)?\s+Program(?:me)?\b/i;
+const programPathHint = /\/(?:program(?:me)?s?|majors?|degrees?|courses?|cursos|find-a-study-option|study-options|academic-programs|graduate-schools|undergraduate\/degrees|postgraduate\/(?:taught|research)|studiengaenge|studiengangbeschreibung|studienangebot|study-options\/programs|academics\/programs|course-finder|degree-programs|qualifications|formations|opleidingen\/(?:bachelors?|masters?)|opleidingen)\/[^/]+/i;
+const catalogSubdomainHint = /^(?:catalog|catalogue|bulletins?|calendar|courses|study|grad|graduate|undergraduate|programs?|degrees?|admissions|admit|future-students|onderwijsaanbod|you|comvest|prg|prpg|guide|bese|cemse|pse)\./i;
+const noisyPathHint = /\/(?:research|forschung|forschen|about(?:-us)?|news|events?|spotlight|blog|press|media|sustainability|people|staff|faculty-directory|alumni|careers?|jobs?|library|giving|donate|contact|legal|privacy|pce|fee-based|admission-services|studyabroad|how-to-apply)\//i;
 const genericProgramLabel = /^(?:all |browse |search |find |explore |discover |view |see |apply |how to |learn more|read more|more info|click here|details|go to )|^(?:more|next|previous|back|home|menu|filter|reset|clear|undergraduate|graduate|postgraduate|bachelor'?s?|master'?s?|phd|doctoral|degrees?|programs?|programmes?|majors?|courses?|you are on page.*)$|\b(?:admissions?|programmes?|programs?|courses)\s*$/i;
 const blockedThirdPartyHosts = /(?:^|\.)(?:terradotta\.com|symplicity\.com|coursera\.org|edx\.org|youtube\.com|youtu\.be|linkedin\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|tiktok\.com|wikipedia\.org|google\.com|apple\.com|microsoft\.com|zoom\.us|vimeo\.com)$/i;
 const multiPartTlds = new Set([
@@ -204,6 +204,21 @@ export function publishedCards(html: string, page: URL) {
         }
       }
     }
+      const genericName = typeof (value as { name?: string }).name === "string" ? (value as { name: string }).name.trim() : "";
+      const genericHref = (value as { url?: unknown }).url;
+      if (genericName && typeof genericHref === "string" && genericName.length >= 3 && genericName.length <= 160 && !unrelated.test(genericName)) {
+        const gUrl = officialLink(genericHref);
+        if (gUrl && /\/(?:graduate-schools|academic-programs|programmes|programs)\/[^/]+/i.test(gUrl.pathname) && !noisyPathHint.test(gUrl.pathname)) {
+          const cleanName = genericName.replace(/\.$/, "");
+          const inferred = degreeLevel(cleanName + " " + gUrl.pathname);
+          programs.set(gUrl.href, {
+            title: cleanName,
+            url: gUrl.href,
+            kind: "degree",
+            level: inferred !== "General" ? inferred : /graduate-schools/i.test(gUrl.pathname) ? "Graduate" : "General",
+          });
+        }
+      }
     for (const child of Object.values(value)) collect(child);
   }
   const chunks: string[] = [];
@@ -393,13 +408,17 @@ export function catalogEntries(html: string, page: URL, level: string): CatalogE
     if (!url || url.origin !== page.origin || !/\/program(?:me)?s?\/[^/]+\/?$/i.test(url.pathname)) return;
     addEntry({ title, url: url.href, level: award[1].toUpperCase() === "B" ? "Undergraduate" : "Graduate", kind: "degree" });
   });
-  $("nav, header, footer, aside, [role=navigation], [hidden]").remove();
-  const main = $("main, [role=main], #content, #contentMain, .content-main, article").first();
+  $("nav, header, footer, aside, [role=navigation], [hidden], script, style, svg").remove();
+  const mainContainer = $("main, [role=main], #content, #contentMain, .content-main").first();
+  const singleArticle = !mainContainer.length && $("article").length === 1 ? $("article").first() : null;
   const parent = page.pathname.replace(/\/$/, "") + "/";
-  const scope = main.length ? main : $("body");
+  const scope = mainContainer.length ? mainContainer : singleArticle ?? $("body");
   const heading = $("h1").first().text().replace(/\s+/g, " ").trim();
   const degreeText = (text: string) => text.replace(/\s+/g, " ").trim();
   const cleanCardTitle = (text: string) => {
+    // Strip Auckland-style structured card prefixes: "Programme name: Bachelor of Arts Faculty: ...".
+    const labeled = /^Programme name:\s*(.+?)(?:\s+Faculty:|$)/i.exec(text);
+    if (labeled) return labeled[1].trim();
     // Strip leading metadata pipes like "English | 2 years | Full-time MSc Aerospace Engineering".
     if (!text.includes("|")) return text;
     const afterLastPipe = text.split("|").pop()?.trim() ?? text;
@@ -470,7 +489,21 @@ export function catalogEntries(html: string, page: URL, level: string): CatalogE
     const rawHref = $(el).attr("href");
     if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("javascript:")) return;
     const titleNode = $(el).find(".title, .entryBlock-title, h1, h2, h3, h4").first();
-    const rawTitle = (titleNode.length ? spacedText($, titleNode[0]) : spacedText($, el));
+    // Resolve generic card CTAs ("Explore Program") to their enclosing card heading.
+    const rawAnchorLabel = (titleNode.length ? spacedText($, titleNode[0]) : spacedText($, el));
+    if (/^explore program(?:me)?$/i.test(rawAnchorLabel)) {
+      const cardHeading = $(el).closest("div, section, article, li").prevAll("h2, h3, h4").first().text()
+        || $(el).parents().filter((_, node) => $(node).find("h2, h3, h4").length === 1).first().find("h2, h3, h4").first().text();
+      const cleaned = cardHeading.replace(/\s+/g, " ").trim();
+      const url = URL.parse(rawHref, page);
+      if (cleaned && cleaned.length >= 3 && cleaned.length <= 160 && url && /^https?:$/.test(url.protocol) && sameInstitutionDomain(url, page)) {
+        url.protocol = "https:";
+        url.hash = "";
+        addEntry({ title: cleaned, url: url.href, level: degreeLevel(cleaned + " " + url.pathname) !== "General" ? degreeLevel(cleaned + " " + url.pathname) : level, kind: "degree" });
+      }
+      return;
+    }
+    const rawTitle = rawAnchorLabel;
     const title = cleanCardTitle(rawTitle);
     const url = URL.parse(rawHref, page);
     if (!url || !/^https?:$/.test(url.protocol) || !sameInstitutionDomain(url, page)) return;
@@ -523,13 +556,14 @@ export function catalogEntries(html: string, page: URL, level: string): CatalogE
 
 export function inspectCatalogPage(html: string, page: URL) {
   const $ = load(html, { scriptingEnabled: false });
-  $("script, style, [hidden]").remove();
+  $("script, style, svg, [hidden]").remove();
   const pageLang = ($("html").attr("lang") ?? "").toLowerCase();
   const isNonEnglishPage = (Boolean(pageLang) && !pageLang.startsWith("en"))
     || /^\/(?:de|fr|nl|sv|it|es|pt|ja|ko|zh)(?:\/|\.html|$)/i.test(page.pathname);
   const heading = $("h1").first().text().replace(/\s+/g, " ").trim();
+  const genericHeading = !heading || /^(?:welcome!?|home|navigation|skip to main content|undergraduate study|postgraduate study|graduate study)$/i.test(heading);
   const japanese = japaneseProgram($("title").text(), page);
-  const title = japanese?.title ?? (!heading || /^(welcome!?|home)$/i.test(heading)
+  const title = japanese?.title ?? (genericHeading
     ? $("title").text().split(/[|–-]/).map(s => s.trim()).find(s => catalogWords.test(s) || multilingualCatalogWords.test(s)) || heading
     : heading).trim();
   const links = new Map<string, { url: URL; label: string; score: number }>();
@@ -540,7 +574,7 @@ export function inspectCatalogPage(html: string, page: URL) {
     if (!rawHref) return;
     const url = URL.parse(rawHref, page);
     if (!url || !/^https?:$/.test(url.protocol) || !label || label.length > 110) return;
-    if (blockedThirdPartyHosts.test(url.hostname)) return;
+    if (blockedThirdPartyHosts.test(url.hostname) || /^studyabroad\./i.test(url.hostname)) return;
     url.protocol = "https:";
     url.hash = "";
     const sameDomain = sameInstitutionDomain(url, page);
@@ -564,7 +598,7 @@ export function inspectCatalogPage(html: string, page: URL) {
     const programIndex = /\b(programs?|programmes?|degrees?|courses?|majors?|programkatalogen)\b/i.test(label)
       && (catalogSubdomainHint.test(url.hostname) || /catalog|bulletin|onderwijsaanbod/i.test(url.hostname))
       && /^(?:\/(?:undergraduate|graduate|postgraduate|en|opleidingen))?(?:\/(?:e|programs?|programmes?|degrees?|courses?|majors?))?\/?$/.test(url.pathname);
-    const indexLink = /^(?:degree charts|degree programs|degree programmes|academic programs|find a program|find a course|course finder|program finder|programme guide|choose your programme|all programmes|all undergraduate courses|all postgraduate programmes|browse all programmes|list of all .*programmes|master'?s? degrees?|bachelor'?s? degrees?|bachelor'?s? programs?|bachelor'?s? programmes?|master'?s? programs?|master'?s? programmes?|bachelors?|masters?|undergraduate programs?|undergraduate majors|graduate programs?|graduate degree programs|postgraduate courses?|postgraduate programmes?|taught programmes|research programmes|course and programme directory)$/i.test(label);
+    const indexLink = /^(?:degree charts|degree programs|degree programmes|academic programs|browse our academic programs|programs in english|programs in french|find a program|find a course|course finder|program finder|programme guide|choose your programme|all programmes|all undergraduate courses|all postgraduate programmes|browse all programmes|list of all .*programmes|master'?s? degrees?|bachelor'?s? degrees?|bachelor'?s? programs?|bachelor'?s? programmes?|master'?s? programs?|master'?s? programmes?|bachelors?|masters?|undergraduate programs?|undergraduate majors|graduate programs?|graduate degree programs|postgraduate courses?|postgraduate programmes?|taught programmes|research programmes|course and programme directory)$/i.test(label);
     let score = isEnglishSwitcher ? 10
       : programIndex ? 20
         : japaneseDirectory || indexLink || datedCatalog || (graduateOffice && url.pathname === "/") ? 13
@@ -584,8 +618,10 @@ export function inspectCatalogPage(html: string, page: URL) {
   const catalogSearch = /\bcatalog(?:ue)?\b/i.test(title) && page.pathname === "/"
     && $("form").toArray().some(form => /search/i.test($(form).text() + $(form).attr("action")));
   $("nav, header, footer, aside, [role=navigation]").remove();
-  const content = $("main, [role=main], article, #content, #contentMain, .content-main").first();
-  const bodyLinks = (content.length ? content : $("body")).find("a[href]");
+  const mainEl = $("main, [role=main], #content, #contentMain, .content-main").first();
+  const singleArt = !mainEl.length && $("article").length === 1 ? $("article").first() : null;
+  const content = mainEl.length ? mainEl : singleArt ?? $("body");
+  const bodyLinks = content.find("a[href]");
   const studyLinks = bodyLinks.toArray()
     .filter(el => /\b(engineering|science|studies|history|business|arts|chemistry|physics|biology|mathematics|design|medicine|economics|architecture|informatics|computing|law)\b/i.test($(el).text()));
   const subjectLinks = new Set(studyLinks.map(el => $(el).attr("href")));
@@ -621,14 +657,22 @@ export function inspectCatalogPage(html: string, page: URL) {
       if ((links.get(key)?.score ?? 0) < score) links.set(key, { url, label, score });
     }
   }
+  const credentialLinks = new Set(bodyLinks.toArray()
+    .filter(el => {
+      const txt = $(el).text().replace(/\s+/g, " ").trim();
+      return txt.length >= 4 && txt.length <= 140 && credentialStrict.test(txt) && !unrelated.test(txt);
+    })
+    .map(el => $(el).attr("href")));
+  const exploreProgramCount = bodyLinks.toArray().filter(el => /^explore program(?:me)?$/i.test($(el).text().trim())).length;
   const hasEmbeddedStore = /window\.__compressedApplicationStore__/.test(html) || Boolean(openSearchConfig(html, page));
   const fallbackTitle = $("title").text().split(/[|–-]/).map(s => s.trim()).find(s => catalogWords.test(s) || multilingualCatalogWords.test(s)) || heading;
   const displayTitle = hasEmbeddedStore && !catalogWords.test(title) ? fallbackTitle : title;
   const hasDirectory = hasEmbeddedStore || catalogSearch || degreeMatrix || subjectLinks.size >= 3 || directProgramLinks.size >= 4
+    || credentialLinks.size >= 5 || exploreProgramCount >= 4
     || (degreeLevel(displayTitle) === "Graduate" && departmentLinks($, page).length >= 2)
     || directoryLinks.some(label => /\b(browse|finder|search|by subject|a-z)\b/i.test(label))
     || ["Undergraduate", "Graduate"].every(level => directoryLinks.some(label => degreeLevel(label) === level));
-  const titleLooksCatalog = hasEmbeddedStore || catalogWords.test(displayTitle) || multilingualCatalogWords.test(displayTitle);
+  const titleLooksCatalog = hasEmbeddedStore || credentialLinks.size >= 5 || exploreProgramCount >= 4 || catalogWords.test(displayTitle) || multilingualCatalogWords.test(displayTitle);
   return {
     title: displayTitle,
     verified: !!japanese || (titleLooksCatalog && !unrelated.test(displayTitle) && !noisyPathHint.test(page.pathname) && hasDirectory),
