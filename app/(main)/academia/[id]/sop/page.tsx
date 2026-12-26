@@ -24,7 +24,7 @@ export default function ProgramSopStudioPage() {
   return (
     <Suspense
       fallback={
-        <div className="h-screen w-full flex items-center justify-center bg-background text-muted-foreground text-sm">
+        <div className="h-full w-full flex items-center justify-center bg-background text-muted-foreground text-sm">
           <Loader2 className="h-5 w-5 animate-spin mr-2 text-academia" />
           Loading SOP Studio...
         </div>

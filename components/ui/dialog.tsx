@@ -35,7 +35,7 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 print:hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:p-4 print:hidden">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-fade-in"
@@ -46,7 +46,7 @@ export function Dialog({
         className={cn(
           "relative z-10 w-full max-w-lg rounded-xl border border-border",
           "bg-card shadow-2xl shadow-black/50 animate-slide-in",
-          "max-h-[90vh] overflow-y-auto",
+          "max-h-[90dvh] overflow-y-auto",
           className,
         )}
         onClick={(e) => e.stopPropagation()}

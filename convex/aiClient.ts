@@ -1,8 +1,17 @@
 import type { ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { ConvexError } from "convex/values";
+import { scrubAiPayload } from "./piiScrub";
 
 export type AiProviderId = "openrouter" | "openai" | "gemini" | "custom";
+
+export const PROVIDER_DISPLAY_NAMES: Record<AiProviderId, string> = {
+  openrouter: "OpenRouter",
+  openai: "OpenAI",
+  gemini: "Google Gemini",
+  custom: "custom endpoint",
+};
 
 export const DEFAULT_MODEL_BY_PROVIDER: Record<AiProviderId, string> = {
   openrouter: "openai/gpt-6-luna",
@@ -108,19 +117,19 @@ export function resolveChatCompletionsEndpoint(
 
   const raw = (customBaseUrl || "").trim();
   if (!raw) {
-    throw new Error("Custom provider base URL is required when using a Custom endpoint.");
+    throw new ConvexError("Custom provider base URL is required when using a Custom endpoint.");
   }
   let parsed: URL;
   try {
     parsed = new URL(raw);
   } catch {
-    throw new Error("Custom base URL must be a valid https:// or http:// URL.");
+    throw new ConvexError("Custom base URL must be a valid https:// or http:// URL.");
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new Error("Custom base URL must use https:// or http://.");
+    throw new ConvexError("Custom base URL must use https:// or http://.");
   }
   if (isPrivateOrDisallowedHost(parsed.hostname)) {
-    throw new Error(
+    throw new ConvexError(
       "Localhost and private LAN URLs cannot be reached directly from Convex cloud actions. Expose via an HTTPS tunnel or use OpenRouter / OpenAI / Gemini."
     );
   }
@@ -171,11 +180,12 @@ export function formatAiProviderError({
 }): string {
   const detail = extractRawErrorDetail(rawBody);
   const lower = detail.toLowerCase();
+  const providerName = PROVIDER_DISPLAY_NAMES[provider];
 
   if (status === 401 || status === 403) {
     return isByok
-      ? `Your ${provider} API key was rejected (HTTP ${status}). Check your key and model access in Settings → AI Setup.`
-      : `Platform AI provider rejected credentials (HTTP ${status}). Add a BYOK key in Settings → AI Setup.`;
+      ? `Your ${providerName} API key was rejected (HTTP ${status}). Check your key and model access in Settings → AI Setup.`
+      : `Platform AI provider credentials were rejected (HTTP ${status}). Add a BYOK key in Settings → AI Setup.`;
   }
 
   if (
@@ -190,7 +200,7 @@ export function formatAiProviderError({
   }
 
   if (status === 404) {
-    return `Model "${model}" or endpoint was not found (HTTP 404) on ${provider}. Verify the exact Model ID in Settings → AI Setup.`;
+    return `Model "${model}" or endpoint was not found (HTTP 404) on ${providerName}. Verify the exact Model ID in Settings → AI Setup.`;
   }
 
   if (status === 429) {
@@ -199,18 +209,18 @@ export function formatAiProviderError({
       return `Upstream rate limit on free model "${model}" (HTTP 429). Free OpenRouter endpoints share capacity and throttle frequently — retry in a moment, pick a paid/dedicated model, or switch providers.`;
     }
     if (detail) {
-      return `AI provider rate limit exceeded (HTTP 429): ${detail.slice(0, 180)}`;
+      return `${providerName} rate limit exceeded (HTTP 429): ${detail.slice(0, 180)}`;
     }
-    return `AI provider rate limit exceeded (HTTP 429). Wait a moment or check your ${provider} quota.`;
+    return `${providerName} rate limit exceeded (HTTP 429). Wait a moment or check your ${providerName} quota.`;
   }
 
   if (status >= 500) {
-    return `Upstream ${provider} service is temporarily unavailable (HTTP ${status}). Retry shortly or switch models in Settings → AI Setup.`;
+    return `Upstream ${providerName} service is temporarily unavailable (HTTP ${status}). Retry shortly or switch models in Settings → AI Setup.`;
   }
 
   return detail
-    ? `AI request failed on ${provider} (HTTP ${status}): ${detail.slice(0, 180)}`
-    : `AI request failed on ${provider} (HTTP ${status}). Verify your model ID and configuration.`;
+    ? `AI request failed on ${providerName} (HTTP ${status}): ${detail.slice(0, 180)}`
+    : `AI request failed on ${providerName} (HTTP ${status}). Verify your model ID and configuration.`;
 }
 
 function isRetryableStatus(status: number): boolean {
@@ -295,8 +305,8 @@ export async function performChatCompletion({
     });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(
-        `Request to ${provider} timed out after ${Math.round(timeoutMs / 1000)}s. Please retry or try a faster model.`
+      throw new ConvexError(
+        `Request to ${PROVIDER_DISPLAY_NAMES[provider]} timed out after ${Math.round(timeoutMs / 1000)}s. Please retry or try a faster model.`
       );
     }
     throw err;
@@ -305,7 +315,13 @@ export async function performChatCompletion({
   }
 }
 
-export async function runWorkspaceAiJson<T = any>(
+export interface AiRunResult<T> {
+  data: T;
+  piiScrubbedCount: number;
+  piiCategories: string[];
+}
+
+export async function runWorkspaceAiJsonWithPrivacy<T = any>(
   ctx: ActionCtx,
   {
     workspace_id,
@@ -314,6 +330,7 @@ export async function runWorkspaceAiJson<T = any>(
     userContent,
     creditCost = 1,
     modelOverride,
+    scrubLeadingCvName = false,
   }: {
     workspace_id?: Id<"workspaces">;
     title: string;
@@ -321,8 +338,9 @@ export async function runWorkspaceAiJson<T = any>(
     userContent: AiMessageContent;
     creditCost?: number;
     modelOverride?: string;
+    scrubLeadingCvName?: boolean;
   }
-): Promise<T> {
+): Promise<AiRunResult<T>> {
   const exec = await ctx.runMutation(
     internal.aiSettings.resolveAndConsumeAiExecution,
     {
@@ -330,6 +348,10 @@ export async function runWorkspaceAiJson<T = any>(
       creditCost,
     }
   );
+
+  const scrubbed = scrubAiPayload(systemPrompt, userContent, exec.piiHints, {
+    scrubLeadingCvName,
+  });
 
   const isByok = exec.mode === "byok";
   const platformEnv = !isByok ? resolvePlatformAiFromEnv() : null;
@@ -350,7 +372,7 @@ export async function runWorkspaceAiJson<T = any>(
         amount: exec.deductedCredits,
       });
     }
-    throw new Error(
+    throw new ConvexError(
       isByok
         ? "No API key saved for your BYOK provider. Add your key in Settings → AI Setup."
         : "Launchpad platform AI credits are currently unavailable on this server. Add your own API key in Settings → AI Setup to run AI features."
@@ -377,8 +399,8 @@ export async function runWorkspaceAiJson<T = any>(
         model: activeModel,
         provider,
         title,
-        systemPrompt,
-        userContent,
+        systemPrompt: scrubbed.systemPrompt,
+        userContent: scrubbed.userContent,
         includeResponseFormat: true,
         openrouterRequireZdr,
       });
@@ -391,8 +413,8 @@ export async function runWorkspaceAiJson<T = any>(
           model: activeModel,
           provider,
           title,
-          systemPrompt,
-          userContent,
+          systemPrompt: scrubbed.systemPrompt,
+          userContent: scrubbed.userContent,
           includeResponseFormat: false,
           openrouterRequireZdr,
         });
@@ -415,8 +437,8 @@ export async function runWorkspaceAiJson<T = any>(
           model: activeModel,
           provider,
           title,
-          systemPrompt,
-          userContent,
+          systemPrompt: scrubbed.systemPrompt,
+          userContent: scrubbed.userContent,
           includeResponseFormat: provider !== "custom",
           openrouterRequireZdr,
         });
@@ -434,7 +456,7 @@ export async function runWorkspaceAiJson<T = any>(
         status,
         lastErrorText
       );
-      throw new Error(
+      throw new ConvexError(
         formatAiProviderError({
           provider,
           status,
@@ -448,20 +470,28 @@ export async function runWorkspaceAiJson<T = any>(
     const data = await response.json();
     const content = data?.choices?.[0]?.message?.content?.trim();
     if (!content) {
-      throw new Error("AI model returned an empty response.");
+      throw new ConvexError("AI model returned an empty response. Try running again or switching models.");
     }
 
     const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    let parsedJson: T;
     try {
-      return JSON.parse(cleaned) as T;
+      parsedJson = JSON.parse(cleaned) as T;
     } catch {
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]) as T;
+        parsedJson = JSON.parse(jsonMatch[0]) as T;
+      } else {
+        console.error(`Invalid JSON from AI (${title}):`, content);
+        throw new ConvexError("AI model returned an unexpected format instead of JSON. Retry or try a different model in Settings → AI Setup.");
       }
-      console.error(`Invalid JSON from AI (${title}):`, content);
-      throw new Error("AI model did not return valid JSON.");
     }
+
+    return {
+      data: parsedJson,
+      piiScrubbedCount: scrubbed.redactedCount,
+      piiCategories: scrubbed.categories,
+    };
   } catch (err) {
     if (exec.deductedCredits > 0) {
       await ctx.runMutation(internal.aiSettings.refundAiCredits, {
@@ -471,4 +501,20 @@ export async function runWorkspaceAiJson<T = any>(
     }
     throw err;
   }
+}
+
+export async function runWorkspaceAiJson<T = any>(
+  ctx: ActionCtx,
+  args: {
+    workspace_id?: Id<"workspaces">;
+    title: string;
+    systemPrompt: string;
+    userContent: AiMessageContent;
+    creditCost?: number;
+    modelOverride?: string;
+    scrubLeadingCvName?: boolean;
+  }
+): Promise<T> {
+  const result = await runWorkspaceAiJsonWithPrivacy<T>(ctx, args);
+  return result.data;
 }

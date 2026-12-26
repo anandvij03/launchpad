@@ -266,7 +266,7 @@ function KanbanCard({ app, isDragging, onDragStart, onClick }: {
                 {isRolling && !scholarshipDeadline && " (Rolling)"}
               </span>
               {scholarshipDeadline && (
-                <span className="text-[9px] opacity-70">
+                <span className="text-[11px] opacity-80">
                   (Final App: {formatDate(regularDeadline)}{isRolling && " Rolling"})
                 </span>
               )}

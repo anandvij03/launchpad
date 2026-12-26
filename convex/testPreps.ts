@@ -420,12 +420,6 @@ export const getTestRequirementsMatrix = query({
             prep: prepMap.get("GMAT") || null,
             scoreSent: prepMap.get("GMAT")?.score_sent_programs?.includes(p._id) || false,
           },
-          gate: {
-            required: req?.gate_required || "no",
-            minScore: req?.min_gate_score || null,
-            prep: prepMap.get("GATE") || null,
-            scoreSent: prepMap.get("GATE")?.score_sent_programs?.includes(p._id) || false,
-          },
           additional: additionalExams.map((ae) => {
             const prep = prepMap.get(ae.name.toUpperCase()) || null;
             return {
@@ -523,13 +517,6 @@ export const seedFromRequirements = mutation({
           test_type: "GMAT",
           category: "business_management",
           score_target: req.min_gmat_score ? `${req.min_gmat_score}+` : "700+",
-        });
-      }
-      if (req.gate_required === "yes" || req.gate_required === true) {
-        discovered.set("GATE", {
-          test_type: "GATE",
-          category: "engineering_technical",
-          score_target: req.min_gate_score ? `${req.min_gate_score}+` : "700+",
         });
       }
       if (req.additional_exams && Array.isArray(req.additional_exams)) {

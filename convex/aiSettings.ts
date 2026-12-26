@@ -1,6 +1,6 @@
 import { action, internalMutation, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { resolveTargetWorkspace } from "./authHelpers";
 import {
   AiProviderId,
@@ -41,6 +41,20 @@ export const getAiAccessStatus = query({
     const hasCustomUrl = Boolean(record?.byok_base_url?.trim());
     const isUnlimited =
       mode === "byok" && (hasByokKey || (provider === "custom" && hasCustomUrl));
+    const creditsRemaining = record?.credits_remaining ?? DEFAULT_FREE_AI_CREDITS;
+    const platformAiAvailable = Boolean(resolvePlatformAiFromEnv());
+    const aiConfigured = isUnlimited || (platformAiAvailable && creditsRemaining > 0);
+    const aiStatusReason:
+      | "ready"
+      | "no_server_key"
+      | "no_credits"
+      | "missing_byok_key" = aiConfigured
+      ? "ready"
+      : mode === "byok"
+        ? "missing_byok_key"
+        : !platformAiAvailable
+          ? "no_server_key"
+          : "no_credits";
 
     return {
       caller_role: role,
@@ -51,11 +65,13 @@ export const getAiAccessStatus = query({
       byok_base_url: record?.byok_base_url ?? "",
       byok_model: record?.byok_model ?? DEFAULT_MODEL_BY_PROVIDER[provider],
       byok_openrouter_zdr: record?.byok_openrouter_zdr ?? true,
-      credits_remaining: record?.credits_remaining ?? DEFAULT_FREE_AI_CREDITS,
+      credits_remaining: creditsRemaining,
       credits_total_included: DEFAULT_FREE_AI_CREDITS,
       credits_used: record?.credits_used ?? 0,
       is_unlimited: isUnlimited,
-      platform_ai_available: Boolean(resolvePlatformAiFromEnv()),
+      platform_ai_available: platformAiAvailable,
+      ai_configured: aiConfigured,
+      ai_status_reason: aiStatusReason,
     };
   },
 });
@@ -118,11 +134,28 @@ export const saveAiAccessConfig = mutation({
       nextPreview = undefined;
     } else if (args.new_api_key && args.new_api_key.trim()) {
       nextKey = args.new_api_key.trim();
+      if (provider !== "custom") {
+        if (nextKey.startsWith("AIza") && provider !== "gemini") {
+          throw new ConvexError(
+            'That looks like a Google Gemini key ("AIza..."). Switch AI Provider to Google Gemini before saving.'
+          );
+        }
+        if (nextKey.startsWith("sk-or-") && provider !== "openrouter") {
+          throw new ConvexError(
+            'That looks like an OpenRouter key ("sk-or-..."). Switch AI Provider to OpenRouter before saving.'
+          );
+        }
+        if (nextKey.startsWith("sk-proj-") && provider !== "openai") {
+          throw new ConvexError(
+            'That looks like an OpenAI Direct key ("sk-proj-..."). Switch AI Provider to OpenAI Direct before saving.'
+          );
+        }
+      }
       nextPreview = maskApiKey(nextKey);
     }
 
     if (args.mode === "byok" && provider !== "custom" && !nextKey) {
-      throw new Error(
+      throw new ConvexError(
         `Enter an API key for ${provider} before enabling BYOK mode.`
       );
     }
@@ -189,6 +222,16 @@ export const resolveAndConsumeAiExecution = internalMutation({
       record = (await ctx.db.get(id))!;
     }
 
+    const userSettings = await ctx.db
+      .query("userSettings")
+      .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+      .first();
+    const piiHints = {
+      fullName: userSettings?.full_name,
+      email: userSettings?.email,
+      phone: userSettings?.phone,
+    };
+
     const provider: AiProviderId = record.byok_provider ?? "openrouter";
     const byokReady =
       record.mode === "byok" &&
@@ -205,13 +248,19 @@ export const resolveAndConsumeAiExecution = internalMutation({
         model: record.byok_model || DEFAULT_MODEL_BY_PROVIDER[provider],
         openrouterRequireZdr: record.byok_openrouter_zdr ?? true,
         deductedCredits: 0,
+        piiHints,
       };
     }
 
     const cost = Math.max(0, Math.round(creditCost));
+    if (cost > 0 && !resolvePlatformAiFromEnv()) {
+      throw new ConvexError(
+        "AI is not configured yet for this workspace. Add your own OpenRouter, OpenAI, or Gemini key in Settings → AI & Credits."
+      );
+    }
     if (record.credits_remaining < cost) {
-      throw new Error(
-        `Insufficient Launchpad AI credits (${record.credits_remaining} left, ${cost} needed). Add your own OpenRouter, OpenAI, Gemini, or custom API key in Settings → AI Setup for unlimited runs.`
+      throw new ConvexError(
+        `Insufficient Launchpad AI credits (${record.credits_remaining} left, ${cost} needed). Add your own OpenRouter, OpenAI, Gemini, or custom API key in Settings → AI & Credits for unlimited runs.`
       );
     }
 
@@ -232,6 +281,7 @@ export const resolveAndConsumeAiExecution = internalMutation({
       model: DEFAULT_MODEL_BY_PROVIDER.openrouter,
       openrouterRequireZdr: true,
       deductedCredits: cost,
+      piiHints,
     };
   },
 });
@@ -294,10 +344,18 @@ export const testAiConnection = action({
       { workspace_id, creditCost: 0 }
     );
 
-    const provider: AiProviderId = exec.provider;
     const isByok = exec.mode === "byok";
-    const model = exec.model || DEFAULT_MODEL_BY_PROVIDER[provider];
-    const apiKey = isByok ? exec.apiKey : process.env.OPENROUTER_API_KEY;
+    const platformEnv = !isByok ? resolvePlatformAiFromEnv() : null;
+    const provider: AiProviderId = isByok
+      ? exec.provider
+      : (platformEnv?.provider ?? exec.provider);
+    const model =
+      (isByok ? exec.model : platformEnv?.model) ||
+      DEFAULT_MODEL_BY_PROVIDER[provider];
+    const apiKey = isByok ? exec.apiKey : platformEnv?.apiKey;
+    const openrouterRequireZdr = isByok
+      ? exec.openrouterRequireZdr
+      : provider === "openrouter";
 
     let endpoint: string;
     try {
@@ -318,7 +376,7 @@ export const testAiConnection = action({
         ok: false,
         error: isByok
           ? "No API key configured for BYOK mode."
-          : "Server OPENROUTER_API_KEY is not configured; switch to BYOK to use your own key.",
+          : "AI is not configured on this server (no OPENROUTER_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY env var). Switch to BYOK to use your own key.",
         mode: exec.mode,
         provider,
         model,
@@ -336,7 +394,7 @@ export const testAiConnection = action({
         systemPrompt: 'Reply with valid JSON: {"ok": true}',
         userContent: "ping",
         includeResponseFormat: false,
-        openrouterRequireZdr: exec.openrouterRequireZdr,
+        openrouterRequireZdr,
         maxTokens: 20,
         timeoutMs: 15_000,
       });

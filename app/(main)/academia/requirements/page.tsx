@@ -11,7 +11,7 @@ export default function RequirementsHubPage() {
   const router = useRouter();
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 sm:gap-4 min-w-0">
           <Button variant="ghost" size="sm" onClick={() => router.push("/academia")} className="text-muted-foreground hover:text-foreground whitespace-nowrap shrink-0">

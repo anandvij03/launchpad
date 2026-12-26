@@ -9,10 +9,28 @@ crons.daily(
   internal.persons.triggerFollowUpReminders,
 );
 
-crons.hourly(
+crons.interval(
   "Recompute Urgency Scores",
-  { minuteUTC: 0 },
+  { hours: 6 },
   internal.deadline_events.recomputeUrgencyScores,
+);
+
+crons.interval(
+  "Sync Shared Discover Job Index",
+  { hours: 4 },
+  internal.discoverSync.runScheduledSync,
+);
+
+crons.interval(
+  "Auto-Source Discover Company Boards",
+  { hours: 12 },
+  internal.discoverSync.runBoardDiscovery,
+);
+
+crons.daily(
+  "Daily Sync Community Sheet Sources",
+  { hourUTC: 6, minuteUTC: 0 },
+  internal.communities.runDailySync,
 );
 
 export default crons;

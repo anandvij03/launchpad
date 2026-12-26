@@ -8,6 +8,21 @@ import {
   useAuth,
 } from "@workos-inc/authkit-nextjs/components";
 
+function isJwtExpiredOrExpiring(token?: string | null, skewSeconds = 15): boolean {
+  if (!token) return true;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "="));
+    const parsed = JSON.parse(json) as { exp?: number };
+    if (typeof parsed.exp !== "number") return false;
+    return parsed.exp <= Math.floor(Date.now() / 1000) + skewSeconds;
+  } catch {
+    return false;
+  }
+}
+
 function useAuthFromAuthKit() {
   const { user, loading: isLoading } = useAuth();
   const { getAccessToken, refresh } = useAccessToken();
@@ -21,10 +36,19 @@ function useAuthFromAuthKit() {
         if (forceRefreshToken) {
           return (await refresh()) ?? null;
         }
-        return (await getAccessToken()) ?? null;
+        const token = await getAccessToken();
+        if (!token || isJwtExpiredOrExpiring(token)) {
+          return (await refresh()) ?? token ?? null;
+        }
+        return token;
       } catch (error) {
-        console.error("Failed to fetch WorkOS access token:", error);
-        return null;
+        console.error("Failed to fetch WorkOS access token, trying refresh:", error);
+        try {
+          return (await refresh()) ?? null;
+        } catch (refreshError) {
+          console.error("Terminal WorkOS token refresh failure:", refreshError);
+          return null;
+        }
       }
     },
     [user, refresh, getAccessToken]

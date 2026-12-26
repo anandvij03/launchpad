@@ -11,6 +11,7 @@ const loader = registerHooks({
         "./authHelpers",
         "./contactFields",
         "./documentHelpers",
+        "./piiScrub",
         "./tokenHelpers",
       ].includes(specifier)
     ) {

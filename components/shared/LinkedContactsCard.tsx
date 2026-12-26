@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { Users, Link as LinkIcon, Plus, Trash2, ExternalLink, Star } from "lucide-react";
-import { cn, toSafeExternalUrl } from "@/lib/utils";
+import { cn, formatUserErrorMessage, toSafeExternalUrl } from "@/lib/utils";
+import { getAiNotConfiguredCopy } from "@/components/shared/AiNotConfiguredNotice";
 import { useFeedback } from "@/components/ui/feedback";
 
 interface LinkedContactsCardProps {
@@ -52,6 +53,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
   const unlinkFromTarget = useWorkspaceMutation(api.persons.unlinkFromTarget);
   const toggleStar = useWorkspaceMutation(api.persons.toggleStar);
   const scoreFit = useWorkspaceAction(api.ai.scoreFit);
+  const aiStatus = useWorkspaceQuery(api.aiSettings.getAiAccessStatus);
 
   const [isScoring, setIsScoring] = useState<Record<string, boolean>>({});
 
@@ -137,6 +139,10 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
   };
 
   const handleScore = async (personId: Id<"persons">) => {
+    if (aiStatus && !aiStatus.ai_configured) {
+      toast.info(getAiNotConfiguredCopy(aiStatus, "fit scoring").description);
+      return;
+    }
     if (!textToScore) {
       toast.info("No text available to score fit against (missing JD or program description).");
       return;
@@ -149,7 +155,7 @@ export function LinkedContactsCard({ targetId, targetType, organizationId, conta
         personId,
       });
     } catch (e: any) {
-      toast.error(e.message || "Failed to calculate fit score.");
+      toast.error(formatUserErrorMessage(e, "Failed to calculate fit score."));
     } finally {
       setIsScoring(prev => ({ ...prev, [personId]: false }));
     }

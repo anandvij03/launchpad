@@ -55,7 +55,7 @@ export function PortalShell({ children }: PortalShellProps) {
 
   return (
     <div
-      className={`${themeClass} min-h-screen bg-background text-foreground flex flex-col font-sans antialiased selection:bg-secondary selection:text-foreground transition-colors duration-200 print:bg-white print:text-neutral-900`}
+      className={`${themeClass} min-h-dvh bg-background text-foreground flex flex-col font-sans antialiased selection:bg-secondary selection:text-foreground transition-colors duration-200 print:bg-white print:text-neutral-900`}
     >
       {/* Clean Header */}
       <header className="border-b border-border/70 bg-card/80 backdrop-blur-md sticky top-0 z-40 print:hidden">

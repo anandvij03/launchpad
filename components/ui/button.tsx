@@ -27,10 +27,10 @@ const variantClasses: Record<NonNullable<ButtonProps["variant"]>, string> = {
 };
 
 const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
-  default: "h-9 px-4 py-2 text-sm",
-  sm: "h-7 rounded-md px-3 text-xs",
-  lg: "h-10 rounded-md px-8 text-sm",
-  icon: "h-8 w-8",
+  default: "h-10 sm:h-9 px-4 py-2 text-sm",
+  sm: "h-9 sm:h-7 rounded-md px-3 text-xs",
+  lg: "h-11 sm:h-10 rounded-md px-8 text-sm",
+  icon: "h-10 w-10 sm:h-8 sm:w-8",
 };
 
 export function buttonClassName({

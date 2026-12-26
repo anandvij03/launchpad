@@ -1,5 +1,6 @@
 import { withAuth } from "@workos-inc/authkit-nextjs";
 import {
+  AEROSPACE_AUTO_PROBE_COMPANIES,
   discoverFromHackerNews,
   discoverFromListingsFeeds,
   probeCompaniesOnAts,
@@ -44,13 +45,17 @@ export async function POST(request: Request) {
     });
   }
 
-  const [hnBoards, listingBoards] = await Promise.all([
+  const aeroBatch = AEROSPACE_AUTO_PROBE_COMPANIES.slice(0, 12);
+  const [aeroBoards, hnBoards, listingBoards] = await Promise.all([
+    probeCompaniesOnAts(aeroBatch, signal, { existingUrls }).then((rows) =>
+      rows.map((row) => ({ ...row, source: "aerospace" as const }))
+    ),
     discoverFromHackerNews(signal, { existingUrls, limit: 120 }),
     discoverFromListingsFeeds(signal, { existingUrls, limit: 200 }),
   ]);
 
   const merged = new Map<string, DiscoveredBoard>();
-  for (const board of [...hnBoards, ...listingBoards]) {
+  for (const board of [...aeroBoards, ...hnBoards, ...listingBoards]) {
     const key = board.url.toLowerCase();
     if (!merged.has(key)) {
       merged.set(key, board);
@@ -60,6 +65,7 @@ export async function POST(request: Request) {
   return Response.json({
     discovered: [...merged.values()],
     counts: {
+      aerospace: aeroBoards.length,
       hn: hnBoards.length,
       listings: listingBoards.length,
       probe: 0,

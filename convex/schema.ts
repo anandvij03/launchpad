@@ -560,12 +560,12 @@ export default defineSchema({
 
   // -------------------------------------------------------------------------
   // TestPrep — Academia track (doc 01, doc 05)
-  // One record per test type (GRE/TOEFL/IELTS/GMAT/GATE/Custom) — shared across all programs.
+  // One record per test type (GRE/TOEFL/IELTS/GMAT/Custom) — shared across all programs.
   // -------------------------------------------------------------------------
   test_preps: defineTable({
     workspace_id: v.optional(v.id("workspaces")),
-    test_type: v.string(),                      // e.g. "GRE", "TOEFL", "IELTS", "GMAT", "GATE", or custom exam name
-    title: v.optional(v.string()),              // e.g. "GMAT Focus Edition", "GATE CS & IT 2027"
+    test_type: v.string(),                      // e.g. "GRE", "TOEFL", "IELTS", "GMAT", or custom exam name
+    title: v.optional(v.string()),              // e.g. "GMAT Focus Edition" or custom exam title
     category: v.optional(v.union(
       v.literal("general"),
       v.literal("language"),
@@ -763,4 +763,284 @@ export default defineSchema({
     credits_used: v.number(),
     updated_at: v.number(),
   }).index("by_workspace", ["workspace_id"]),
+
+  // -------------------------------------------------------------------------
+  // Public Community Trackers (Separate from private workspace_id tables)
+  // -------------------------------------------------------------------------
+  community_trackers: defineTable({
+    slug: v.string(),
+    canonical_key: v.string(), // "<level>/<discipline_slug>/<degree_group>/<cycle>"
+    name: v.string(),
+    short_name: v.string(),
+    level: v.union(v.literal("graduate"), v.literal("undergraduate"), v.literal("both")),
+    discipline_slug: v.string(),
+    discipline_label: v.string(),
+    degree_group: v.string(),
+    degree_label: v.string(),
+    cycle: v.string(),
+    description: v.string(),
+    enabled_modules: v.array(v.string()),
+    status: v.union(v.literal("active"), v.literal("archived")),
+    owner_user_id: v.string(),
+    program_count: v.number(),
+    institution_count: v.number(),
+    interviews_out_count: v.number(),
+    verified_count: v.number(),
+    created_at: v.number(),
+    updated_at: v.number(),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_canonical_key", ["canonical_key"])
+    .index("by_level_status", ["level", "status"]),
+
+  // External public Google Sheets synced daily (multiple sheets can feed one canonical board)
+  community_sources: defineTable({
+    source_id: v.string(), // stable slug e.g. "bioscience-phd-2027-2028"
+    title: v.string(),
+    sheet_id: v.string(),
+    url: v.string(),
+    gid: v.optional(v.string()),
+    tab_name: v.optional(v.string()),
+    level: v.union(v.literal("graduate"), v.literal("undergraduate"), v.literal("both")),
+    cycle: v.string(),
+    kind: v.union(
+      v.literal("field_sheet"),
+      v.literal("multi_field_master"),
+      v.literal("directory")
+    ),
+    header_row: v.optional(v.number()),
+    default_degree_group: v.string(),
+    default_discipline_slug: v.optional(v.string()),
+    institution_col_override: v.optional(v.number()),
+    program_col_override: v.optional(v.number()),
+    trust_verified_column: v.optional(v.boolean()),
+    sync_parser_version: v.optional(v.number()),
+    enabled: v.boolean(),
+    sync_status: v.union(
+      v.literal("ok"),
+      v.literal("unchanged"),
+      v.literal("permission_locked"),
+      v.literal("schema_changed"),
+      v.literal("rate_limited"),
+      v.literal("error")
+    ),
+    last_hash: v.optional(v.string()),
+    last_attempted_at: v.optional(v.number()),
+    last_synced_at: v.optional(v.number()),
+    last_row_count: v.optional(v.number()),
+    last_deduped_count: v.optional(v.number()),
+    last_inserted_count: v.optional(v.number()),
+    last_updated_count: v.optional(v.number()),
+    last_error: v.optional(v.string()),
+    created_at: v.number(),
+    updated_at: v.number(),
+  })
+    .index("by_source_id", ["source_id"])
+    .index("by_enabled", ["enabled"]),
+
+  // Shared alias/equivalence table (e.g. "aeroastro" -> "aerospace-engineering")
+  community_aliases: defineTable({
+    alias_normalized: v.string(),
+    canonical_slug: v.string(),
+    canonical_label: v.string(),
+    kind: v.union(v.literal("discipline"), v.literal("program"), v.literal("institution")),
+    tracker_id: v.optional(v.id("community_trackers")),
+    created_by: v.string(),
+    created_at: v.number(),
+  })
+    .index("by_alias_kind", ["alias_normalized", "kind"])
+    .index("by_canonical_slug", ["canonical_slug"])
+    .index("by_tracker", ["tracker_id"]),
+
+  community_members: defineTable({
+    tracker_id: v.id("community_trackers"),
+    user_id: v.string(),
+    role: v.union(v.literal("owner"), v.literal("moderator")),
+    status: v.union(v.literal("active"), v.literal("revoked")),
+    created_at: v.number(),
+  })
+    .index("by_tracker", ["tracker_id"])
+    .index("by_tracker_user", ["tracker_id", "user_id"]),
+
+  community_programs: defineTable({
+    tracker_id: v.id("community_trackers"),
+    slug: v.string(),
+    institution_name: v.string(),
+    institution_slug: v.string(),
+    program_name: v.string(),
+    program_canonical_key: v.string(), // "<inst_slug>::<canonical_prog_slug>" prevents AeroAstro vs Aerospace Engineering dupes
+    country: v.string(),
+    region: v.string(),
+    degree_level: v.string(),
+    broad_category: v.string(),
+    sub_category: v.string(),
+    // Separate procedure columns instead of one collapsed status enum
+    interviews_out: v.boolean(),
+    interview_verified: v.boolean(),
+    interview_invite_date: v.optional(v.string()),
+    citizenship: v.union(
+      v.literal("domestic_only"),
+      v.literal("international_only"),
+      v.literal("both"),
+      v.literal("unknown")
+    ),
+    interview_format: v.union(
+      v.literal("virtual"),
+      v.literal("in_person"),
+      v.literal("hybrid"),
+      v.literal("unknown")
+    ),
+    interview_round: v.union(
+      v.literal("round_1"),
+      v.literal("final_single"),
+      v.literal("unknown")
+    ),
+    interview_dates_text: v.optional(v.string()),
+    contact_method: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    applied_count: v.number(),
+    invite_count: v.number(),
+    verification_source: v.optional(
+      v.union(v.literal("none"), v.literal("sheet"), v.literal("community_mod"))
+    ),
+    last_seen_in_source_at: v.optional(v.number()),
+    missing_from_source: v.optional(v.boolean()),
+    source_citations: v.optional(
+      v.array(
+        v.object({
+          source_id: v.string(),
+          source_title: v.string(),
+          source_url: v.string(),
+          source_tab: v.optional(v.string()),
+          sheet_id: v.optional(v.string()),
+          cycle: v.string(),
+          last_synced_at: v.optional(v.string()),
+        })
+      )
+    ),
+    updated_at: v.number(),
+  })
+    .index("by_tracker", ["tracker_id"])
+    .index("by_tracker_slug", ["tracker_id", "slug"])
+    .index("by_tracker_program_key", ["tracker_id", "program_canonical_key"])
+    .index("by_tracker_interviews", ["tracker_id", "interviews_out"])
+    .index("by_tracker_institution", ["tracker_id", "institution_slug"]),
+
+  community_reports: defineTable({
+    tracker_id: v.id("community_trackers"),
+    program_id: v.id("community_programs"),
+    reporter_user_id: v.string(), // omitted from all public queries
+    report_type: v.union(
+      v.literal("interview_invite"),
+      v.literal("coordinator_update"),
+      v.literal("schedule_update")
+    ),
+    citizenship: v.union(
+      v.literal("domestic"),
+      v.literal("international"),
+      v.literal("unknown")
+    ),
+    interview_format: v.optional(
+      v.union(v.literal("virtual"), v.literal("in_person"), v.literal("hybrid"))
+    ),
+    interview_round: v.optional(
+      v.union(v.literal("round_1"), v.literal("final_single"))
+    ),
+    interview_dates_text: v.optional(v.string()),
+    receipt_date: v.string(),
+    notes: v.optional(v.string()),
+    proof_storage_id: v.optional(v.id("_storage")),
+    status: v.union(v.literal("pending"), v.literal("verified"), v.literal("rejected")),
+    reviewed_by: v.optional(v.string()),
+    reviewed_at: v.optional(v.number()),
+    created_at: v.number(),
+  })
+    .index("by_tracker_status", ["tracker_id", "status"])
+    .index("by_program", ["program_id"]),
+
+  // -------------------------------------------------------------------------
+  // Shared Discover Job Index (Global, non-workspace — synced via cron)
+  // One shared database read per search instead of N client fetches per load.
+  // -------------------------------------------------------------------------
+  discover_boards: defineTable({
+    url: v.string(),
+    provider: v.union(
+      v.literal("greenhouse"),
+      v.literal("workday"),
+      v.literal("lever"),
+      v.literal("ashby"),
+      v.literal("smartrecruiters"),
+      v.literal("workable")
+    ),
+    label: v.string(),
+    domain: v.optional(v.string()),
+    source: v.union(
+      v.literal("seed"),
+      v.literal("auto_aerospace"),
+      v.literal("hn"),
+      v.literal("listings"),
+      v.literal("search_probe")
+    ),
+    active: v.boolean(),
+    last_synced_at: v.number(),
+    last_sync_ok: v.boolean(),
+    openings_count: v.number(),
+    internship_count: v.optional(v.number()),
+    fulltime_count: v.optional(v.number()),
+    total_available: v.optional(v.number()),
+    fail_count: v.number(),
+  })
+    .index("by_url", ["url"])
+    .index("by_active_synced", ["active", "last_synced_at"]),
+
+  discover_openings: defineTable({
+    url: v.string(),
+    external_id: v.string(),
+    board_url: v.string(),
+    provider: v.union(
+      v.literal("greenhouse"),
+      v.literal("workday"),
+      v.literal("lever"),
+      v.literal("ashby"),
+      v.literal("smartrecruiters"),
+      v.literal("workable")
+    ),
+    title: v.string(),
+    employer: v.string(),
+    location: v.string(),
+    department: v.optional(v.string()),
+    published: v.optional(v.string()),
+    published_ts: v.number(),
+    employer_domain: v.optional(v.string()),
+    logo_url: v.optional(v.string()),
+    compensation: v.optional(v.string()),
+    employment_type: v.optional(v.string()),
+    workplace_type: v.optional(v.string()),
+    role_type: v.union(v.literal("internship"), v.literal("fulltime")),
+    search_text: v.string(),
+    is_active: v.boolean(),
+    synced_at: v.number(),
+  })
+    .index("by_url", ["url"])
+    .index("by_board", ["board_url"])
+    .index("by_active_published", ["is_active", "published_ts"])
+    .index("by_active_role_published", ["is_active", "role_type", "published_ts"])
+    .index("by_active_employer_published", ["is_active", "employer", "published_ts"])
+    .searchIndex("search_openings", {
+      searchField: "search_text",
+      filterFields: ["is_active", "role_type", "employer"],
+    }),
+
+  discover_sync_state: defineTable({
+    key: v.literal("global"),
+    last_sync_at: v.number(),
+    last_discovery_at: v.number(),
+    total_openings: v.number(),
+    active_companies: v.number(),
+    total_boards: v.number(),
+    internship_count: v.number(),
+    fulltime_count: v.number(),
+    syncing: v.boolean(),
+    sync_started_at: v.optional(v.number()),
+  }).index("by_key", ["key"]),
 });

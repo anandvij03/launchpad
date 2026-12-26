@@ -11,7 +11,7 @@ export default function IndustryPipelineRedirectPage() {
   }, [router]);
 
   return (
-    <div className="h-screen flex items-center justify-center text-sm text-muted-foreground animate-pulse">
+    <div className="h-full flex items-center justify-center text-sm text-muted-foreground animate-pulse">
       Redirecting to Pipeline...
     </div>
   );

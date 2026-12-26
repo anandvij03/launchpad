@@ -26,7 +26,7 @@ export function AuthWelcomePage({
   const isSignUp = mode === "sign-up";
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
+    <div className="min-h-dvh bg-background text-foreground flex flex-col justify-between">
       {/* Subtle top bar */}
       <header className="border-b border-border/50 bg-card/80">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">

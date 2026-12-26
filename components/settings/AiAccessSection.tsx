@@ -24,7 +24,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatUserErrorMessage } from "@/lib/utils";
 
 type ProviderId = "openrouter" | "openai" | "gemini" | "custom";
 
@@ -42,6 +42,8 @@ type AiAccessStatus = {
   credits_used: number;
   is_unlimited: boolean;
   platform_ai_available: boolean;
+  ai_configured: boolean;
+  ai_status_reason?: "ready" | "no_server_key" | "no_credits" | "missing_byok_key";
 };
 
 const PROVIDER_DEFAULTS: Record<
@@ -175,7 +177,7 @@ function AiAccessForm({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to save AI configuration.",
+        text: formatUserErrorMessage(err, "Failed to save AI configuration."),
       });
     } finally {
       setSaving(false);
@@ -199,7 +201,7 @@ function AiAccessForm({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to clear API key.",
+        text: formatUserErrorMessage(err, "Failed to clear API key."),
       });
     } finally {
       setSaving(false);
@@ -228,7 +230,7 @@ function AiAccessForm({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Connection test failed.",
+        text: formatUserErrorMessage(err, "Connection test failed."),
       });
     } finally {
       setTesting(false);
@@ -255,10 +257,10 @@ function AiAccessForm({
         <div>
           <h2 className="text-xl font-semibold flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            AI Setup (BYOK &amp; Credits)
+            AI &amp; Credits
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Powers Link/Text extraction, Screenshot Vision parsing, Opportunity Fit Scoring, and SOP Studio.
+            Extraction, fit scoring, SOPs, and CVs.
           </p>
         </div>
 
@@ -267,9 +269,9 @@ function AiAccessForm({
             "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border self-start sm:self-auto",
             status.is_unlimited
               ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-              : status.credits_remaining > 0
+              : status.ai_configured
                 ? "bg-primary/10 text-primary border-primary/30"
-                : "bg-destructive/10 text-destructive border-destructive/30"
+                : "bg-amber-500/10 text-amber-400 border-amber-500/30"
           )}
         >
           {status.is_unlimited ? (
@@ -277,12 +279,17 @@ function AiAccessForm({
               <KeyRound className="h-3.5 w-3.5" />
               <span>BYOK Active · Unlimited</span>
             </>
-          ) : (
+          ) : status.ai_configured ? (
             <>
               <Coins className="h-3.5 w-3.5" />
               <span>
                 {status.credits_remaining} / {status.credits_total_included} Credits Left
               </span>
+            </>
+          ) : (
+            <>
+              <AlertCircle className="h-3.5 w-3.5" />
+              <span>AI Not Configured</span>
             </>
           )}
         </span>
@@ -308,14 +315,14 @@ function AiAccessForm({
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold flex items-center gap-1.5">
               <Coins className="h-4 w-4 text-primary" />
-              Launchpad Included Credits
+              Included Credits
             </span>
             <span className="text-[11px] font-mono text-muted-foreground">
               {status.credits_remaining} left
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
-            Includes {status.credits_total_included} free workspace credits (1 per text/URL/SOP run, 2 per screenshot).
+            {status.credits_total_included} free credits (1 text/CV/SOP, 2 screenshot).
           </p>
           <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
             <div
@@ -343,7 +350,7 @@ function AiAccessForm({
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold flex items-center gap-1.5">
               <KeyRound className="h-4 w-4 text-emerald-400" />
-              Bring Your Own Key (BYOK)
+              Your API key (BYOK)
             </span>
             {status.has_byok_key && (
               <span className="text-[11px] font-mono text-emerald-400">
@@ -352,7 +359,7 @@ function AiAccessForm({
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Connect your own OpenRouter, OpenAI, Gemini, or custom endpoint for unlimited runs billed directly to your account.
+            OpenRouter, OpenAI, Gemini, or custom endpoint. Unlimited runs billed to your key.
           </p>
         </button>
       </div>
@@ -361,8 +368,8 @@ function AiAccessForm({
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 flex items-start gap-2">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>
-            This deployment has no shared server OpenRouter key configured. Switch to{" "}
-            <strong>Bring Your Own Key (BYOK)</strong> to run AI extraction and SOP features.
+            No platform API key configured on this server. Add{" "}
+            <strong>your own key</strong> below to use AI features.
           </span>
         </div>
       )}

@@ -11,7 +11,8 @@ import { DocumentManager } from "@/components/documents/DocumentManager";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
-import { formatDate, cn, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { formatDate, cn, formatUserErrorMessage, toSafeExternalUrl, toDateInputValue, fromDateInputValue } from "@/lib/utils";
+import { getAiNotConfiguredCopy } from "@/components/shared/AiNotConfiguredNotice";
 import { LinkedContactsCard } from "@/components/shared/LinkedContactsCard";
 import { useFeedback } from "@/components/ui/feedback";
 
@@ -27,6 +28,7 @@ export default function ApplicationDetailPage() {
   const updateAppStatus = useWorkspaceMutation(api.applications.updateStatus);
   const updateTracking = useWorkspaceMutation(api.applications.updateTracking);
   const calculateScore = useWorkspaceAction(api.ai.scoreFit);
+  const aiStatus = useWorkspaceQuery(api.aiSettings.getAiAccessStatus);
   const deleteOpp = useWorkspaceMutation(api.opportunities.remove);
   const acceptDraft = useWorkspaceMutation(api.opportunities.acceptDraft);
   const discardDraft = useWorkspaceMutation(api.opportunities.discardDraft);
@@ -88,6 +90,10 @@ export default function ApplicationDetailPage() {
   };
 
   const handleScoreFit = async () => {
+    if (aiStatus && !aiStatus.ai_configured) {
+      toast.info(getAiNotConfiguredCopy(aiStatus, "fit scoring").description);
+      return;
+    }
     if (!appDetails?.opportunity) return;
     setIsScoring(true);
     try {
@@ -96,7 +102,7 @@ export default function ApplicationDetailPage() {
         opportunityId: appDetails.opportunity._id,
       });
     } catch (e: any) {
-      toast.error(e.message || "Failed to calculate score.");
+      toast.error(formatUserErrorMessage(e, "Failed to calculate fit score."));
     } finally {
       setIsScoring(false);
     }
@@ -176,7 +182,7 @@ export default function ApplicationDetailPage() {
   const { opportunity, organization } = appDetails;
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.push('/industry')}>

@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
-import { useWorkspaceAction } from "@/components/providers/WorkspaceProvider";
+import { useWorkspaceAction, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { GraduationCap, ExternalLink, Plus, Sparkles, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toSafeExternalUrl } from "@/lib/utils";
+import { AiNotConfiguredNotice } from "@/components/shared/AiNotConfiguredNotice";
+import { formatUserErrorMessage, toSafeExternalUrl } from "@/lib/utils";
 
 interface FacultyMember {
   _id: string;
@@ -30,6 +31,8 @@ export function SopFacultyRail({
   currentSectionText,
 }: SopFacultyRailProps) {
   const suggestAlignment = useWorkspaceAction(api.ai.suggestFacultyAlignment);
+  const aiStatus = useWorkspaceQuery(api.aiSettings.getAiAccessStatus);
+  const aiNotConfigured = Boolean(aiStatus && !aiStatus.ai_configured);
   const [generatingForId, setGeneratingForId] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Record<string, string[]>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -57,9 +60,7 @@ export function SopFacultyRail({
       }
     } catch (e) {
       setSynergyError(
-        e instanceof Error
-          ? e.message
-          : "Failed to generate alignment suggestion."
+        formatUserErrorMessage(e, "Failed to generate alignment suggestion.")
       );
     } finally {
       setGeneratingForId(null);
@@ -95,6 +96,14 @@ export function SopFacultyRail({
         <div className="mx-4 mt-3 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive">
           {synergyError}
         </div>
+      )}
+
+      {aiNotConfigured && (
+        <AiNotConfiguredNotice
+          compact
+          status={aiStatus}
+          className="mx-4 mt-3"
+        />
       )}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -171,9 +180,13 @@ export function SopFacultyRail({
                     variant="ghost"
                     size="sm"
                     className="h-7 text-[11px] px-2 bg-academia/10 text-academia hover:bg-academia/20"
-                    disabled={isGenerating}
+                    disabled={aiNotConfigured || isGenerating}
                     onClick={() => handleGenerateSynergy(prof)}
-                    title="Generate 2 synergy options with AI"
+                    title={
+                      aiNotConfigured
+                        ? "Configure AI in Settings first"
+                        : "Generate 2 synergy options with AI"
+                    }
                   >
                     {isGenerating ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -199,7 +212,7 @@ export function SopFacultyRail({
                         >
                           <p>{sugg}</p>
                           <div className="mt-1 flex justify-end">
-                            <span className="text-[9px] text-academia font-medium flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                            <span className="text-[11px] text-academia font-medium flex items-center gap-1 opacity-80 group-hover:opacity-100">
                               {copiedKey === suggKey ? (
                                 <>
                                   <Check className="h-2.5 w-2.5 text-emerald-500" /> Inserted

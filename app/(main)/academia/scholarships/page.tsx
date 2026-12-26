@@ -148,7 +148,7 @@ export default function ScholarshipsPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-4 md:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
@@ -321,7 +321,7 @@ export default function ScholarshipsPage() {
                                   )}
                                 >
                                   {rec.name}
-                                  <span className="text-[9px] text-muted-foreground capitalize">
+                                  <span className="text-[11px] text-muted-foreground capitalize">
                                     ({lor.status === "submitted" ? "✓ Done" : lor.status.replace("_", " ")})
                                   </span>
                                 </span>

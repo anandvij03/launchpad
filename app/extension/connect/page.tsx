@@ -144,15 +144,15 @@ function ExtensionConnectContent() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6">
+    <div className="min-h-dvh bg-background flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-lg bg-card border border-border rounded-2xl p-7 shadow-sm space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <BrandLogo size="lg" showWordmark={false} />
             <div>
-              <h1 className="text-lg font-bold tracking-tight">Connect Launchpad Extension</h1>
+              <h1 className="text-lg font-bold tracking-tight">Pair Chrome Extension</h1>
               <p className="text-xs text-muted-foreground">
-                Sync Chrome clipping directly with your Launchpad workspace &amp; AI settings
+                Link the extension to your Launchpad workspace.
               </p>
             </div>
           </div>
@@ -162,11 +162,10 @@ function ExtensionConnectContent() {
         <div className="rounded-xl bg-muted/40 border border-border/70 p-4 text-xs text-muted-foreground space-y-1.5">
           <div className="flex items-center gap-2 font-medium text-foreground">
             <ShieldCheck className="h-4 w-4 text-primary" />
-            Bound to your active Launchpad session
+            Uses your active session
           </div>
           <p>
-            This pairs your unpacked or installed Chrome extension with your Launchpad account
-            without creating a separate login. Signing out of Launchpad revokes extension access.
+            No separate login. Signing out of Launchpad revokes extension access.
           </p>
         </div>
 
@@ -182,8 +181,7 @@ function ExtensionConnectContent() {
             className="font-mono text-xs"
           />
           <p className="text-[11px] text-muted-foreground">
-            Tip: Click &ldquo;Connect to Launchpad&rdquo; from the extension Side Panel to fill
-            this automatically.
+            Click Connect from the side panel to auto-fill.
           </p>
         </div>
 
@@ -200,8 +198,7 @@ function ExtensionConnectContent() {
             <div className="space-y-1">
               <p className="font-semibold">Extension connected as {pairedPayload.user.email}</p>
               <p>
-                You can close this tab and use the Launchpad Side Panel on any job board or
-                university program page.
+                Close this tab and clip from the Chrome side panel.
               </p>
             </div>
           </div>
@@ -256,7 +253,7 @@ export default function ExtensionConnectPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-background flex items-center justify-center text-sm text-muted-foreground">
+        <div className="min-h-dvh bg-background flex items-center justify-center text-sm text-muted-foreground">
           Loading extension pairing...
         </div>
       }

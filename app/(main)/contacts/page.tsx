@@ -7,7 +7,7 @@ import { AddContactDialog } from "@/components/shared/AddContactDialog";
 
 export default function ContactsPage() {
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
       <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold tracking-tight">LAUNCHPAD</h1>

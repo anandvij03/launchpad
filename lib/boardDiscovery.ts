@@ -1,16 +1,61 @@
 import {
+  inferAerospaceSector,
   loadBoardOpenings,
   parseBoardUrl,
+  resolveEmployerDomain,
   type BoardProvider,
   type JobBoardConfig,
 } from "./jobBoards.ts";
 
 export interface DiscoveredBoard extends JobBoardConfig {
-  source: "hn" | "listings" | "probe";
+  source: "hn" | "listings" | "probe" | "aerospace";
   openingsCount?: number;
 }
 
+export const AEROSPACE_AUTO_PROBE_COMPANIES: string[] = [
+  "Firefly Aerospace",
+  "Impulse Space",
+  "Muon Space",
+  "K2 Space",
+  "Planet Labs",
+  "Loft Orbital",
+  "Orbex",
+  "Skyrora",
+  "D-Orbit",
+  "Exotrail",
+  "ZeroAvia",
+  "Joby Aviation",
+  "Beta Technologies",
+  "Wisk",
+  "Heart Aerospace",
+  "Quantum Systems",
+  "Destinus",
+  "Evolved Aerospace",
+  "True Anomaly",
+  "Mach Industries",
+  "Castelion",
+  "Epirus",
+  "Pyka",
+  "Capella Space",
+  "Umbra",
+  "BlackSky",
+  "Spire Global",
+  "Sierra Space",
+  "Axiom Space",
+  "Redwire",
+  "Safran",
+  "ArianeGroup",
+  "Thales",
+  "OHB",
+  "Vertical Aerospace",
+];
+
 const HN_ATS_QUERIES: Array<{ query: string; label: string }> = [
+  { query: "greenhouse.io aerospace", label: "Greenhouse Aerospace" },
+  { query: "ashbyhq.com aerospace", label: "Ashby Aerospace" },
+  { query: "lever.co aerospace", label: "Lever Aerospace" },
+  { query: "greenhouse.io space", label: "Greenhouse Space" },
+  { query: "ashbyhq.com defense", label: "Ashby Defense" },
   { query: "greenhouse.io", label: "Greenhouse" },
   { query: "ashbyhq.com", label: "Ashby" },
   { query: "lever.co", label: "Lever" },
@@ -71,11 +116,16 @@ function addIfValidBoard(
     if (existingUrls?.has(lowerUrl) || targetMap.has(lowerUrl)) {
       return;
     }
+    const label = labelHint?.trim() || parsed.defaultLabel;
+    const domain = resolveEmployerDomain(label, parsed.canonicalUrl, rawUrl);
+    const sector = inferAerospaceSector(label, undefined, parsed.canonicalUrl);
     targetMap.set(lowerUrl, {
       id: `${parsed.provider}:${parsed.canonicalUrl}`,
       provider: parsed.provider,
-      label: labelHint?.trim() || parsed.defaultLabel,
+      label,
       url: parsed.canonicalUrl,
+      domain,
+      sector,
       source,
     });
   } catch {
@@ -236,11 +286,15 @@ export async function probeCompaniesOnAts(
       );
       const count = res.totalAvailable ?? res.jobs.length;
       if (count <= 0 && res.jobs.length === 0) return null;
+      const domain = resolveEmployerDomain(task.label, res.board.canonicalUrl);
+      const sector = inferAerospaceSector(task.label, undefined, res.board.canonicalUrl);
       return {
         id: `${res.board.provider}:${res.board.canonicalUrl}`,
         provider: res.board.provider,
         label: task.label,
         url: res.board.canonicalUrl,
+        domain,
+        sector,
         source: "probe" as const,
         openingsCount: count,
       };

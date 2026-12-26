@@ -80,7 +80,7 @@ export function ContactsList() {
         <div className="relative min-w-[200px]">
           <Filter className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <select
-            className="flex h-9 w-full rounded-md border border-input bg-background py-1 pl-9 pr-3 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 appearance-none cursor-pointer"
+            className="flex h-10 sm:h-9 w-full rounded-md border border-input bg-background py-1 pl-9 pr-8 text-base sm:text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 appearance-none cursor-pointer"
             value={instituteFilter}
             onChange={(e) => setInstituteFilter(e.target.value)}
           >

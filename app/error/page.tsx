@@ -26,7 +26,7 @@ export default function ErrorRedirectPage() {
   }, [router]);
 
   return (
-    <div className="flex h-screen w-full flex-col items-center justify-center bg-background text-foreground gap-4">
+    <div className="flex h-dvh w-full flex-col items-center justify-center bg-background text-foreground gap-4">
       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       <p className="text-sm text-muted-foreground">Redirecting to Launchpad...</p>
     </div>

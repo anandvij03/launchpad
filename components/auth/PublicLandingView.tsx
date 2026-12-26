@@ -7,6 +7,7 @@ import {
   Briefcase,
   Calendar,
   FileText,
+  Globe2,
   GraduationCap,
   ShieldCheck,
   Users,
@@ -26,7 +27,7 @@ export function PublicLandingView() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
+    <div className="min-h-dvh bg-background text-foreground flex flex-col justify-between">
       {/* Minimal Header */}
       <header className="border-b border-border/50 bg-card/80">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
@@ -37,13 +38,19 @@ export function PublicLandingView() {
             />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/communities"
+              className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+            >
+              Community
+            </Link>
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => openModal("sign-in")}
-              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+              className="hidden sm:inline-flex text-xs font-medium text-muted-foreground hover:text-foreground whitespace-nowrap"
             >
               Sign in
             </Button>
@@ -51,7 +58,7 @@ export function PublicLandingView() {
               type="button"
               size="sm"
               onClick={() => openModal("sign-up")}
-              className="text-xs font-medium gap-1.5"
+              className="text-xs font-medium gap-1.5 whitespace-nowrap"
             >
               <span>Get started</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -83,19 +90,18 @@ export function PublicLandingView() {
                 <span>Create workspace</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => openModal("sign-in")}
-                className="h-10 px-5 text-sm font-medium border-border/70 bg-card/60"
+              <Link
+                href="/communities"
+                className="inline-flex items-center justify-center h-10 px-5 rounded-md border border-border/70 bg-card/60 text-sm font-medium text-foreground hover:bg-secondary/60 transition-colors gap-2"
               >
-                Sign in
-              </Button>
+                <Globe2 className="h-4 w-4 text-academia" />
+                <span>Browse Community</span>
+              </Link>
             </div>
           </div>
 
           {/* Minimal Feature Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="rounded-xl border border-border/60 bg-card/60 p-5 space-y-1.5">
               <div className="flex items-center gap-2 text-sm font-semibold text-academia">
                 <GraduationCap className="h-4 w-4" />
@@ -117,6 +123,26 @@ export function PublicLandingView() {
                 reminders.
               </p>
             </div>
+
+            <Link
+              href="/communities"
+              className="group rounded-xl border border-border/60 bg-card/60 p-5 space-y-1.5 hover:border-primary/50 transition-colors flex flex-col justify-between"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Globe2 className="h-4 w-4 text-academia" />
+                  <span>Community</span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Browse graduate and undergraduate interview trackers by field,
+                  round, format, and citizenship without an account.
+                </p>
+              </div>
+              <span className="text-xs font-medium text-primary pt-2 inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                Open
+                <ArrowRight className="h-3 w-3" />
+              </span>
+            </Link>
           </div>
 
           {/* Shared Spine Strip */}

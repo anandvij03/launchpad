@@ -6,15 +6,32 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@workos-inc/authkit-nextjs/components";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { AlertTriangle, Loader2, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { WorkspaceProvider, useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { PublicLandingView } from "@/components/auth/PublicLandingView";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Button } from "@/components/ui/button";
 
 function MainWorkspaceGate({ children }: { children: React.ReactNode }) {
-  const { authError, activeWorkspace, activeWorkspaceId, isLoading, retryWorkspaceInit } =
-    useWorkspace();
+  const {
+    authError,
+    authErrorDetails,
+    activeWorkspace,
+    activeWorkspaceId,
+    isLoading,
+    isRetrying,
+    retryWorkspaceInit,
+  } = useWorkspace();
   const { signOut } = useAuth();
   const acceptPolicies = useMutation(api.workspaces.acceptWorkspacePolicies);
 
@@ -22,43 +39,93 @@ function MainWorkspaceGate({ children }: { children: React.ReactNode }) {
   const [acceptedAiSafety, setAcceptedAiSafety] = useState(false);
   const [isSavingConsent, setIsSavingConsent] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
 
   if (authError && !activeWorkspaceId) {
+    const title = authErrorDetails?.title || "Unable to verify your session";
+    const diagnostic = authErrorDetails?.diagnostic;
+
     return (
-      <div className="flex-1 flex items-center justify-center p-6">
-        <div className="max-w-lg w-full rounded-xl border border-destructive/40 bg-card p-6 space-y-4 shadow-lg">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
-            <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-foreground">
-                Workspace failed to initialize
+      <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto bg-radial from-primary/5 via-background to-background">
+        <div className="max-w-md w-full rounded-2xl border border-border/70 bg-card/95 p-6 sm:p-7 space-y-5 shadow-2xl">
+          <div className="flex items-center justify-between">
+            <BrandLogo size="sm" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-400">
+              Session paused
+            </span>
+          </div>
+
+          <div className="flex items-start gap-3.5 pt-1">
+            <div className="h-10 w-10 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center shrink-0">
+              <ShieldAlert className="h-5 w-5 text-amber-400" />
+            </div>
+            <div className="space-y-1.5 min-w-0">
+              <h2 className="text-base font-semibold text-foreground tracking-tight">
+                {title}
               </h2>
-              <p className="text-xs text-muted-foreground leading-relaxed break-words">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {authError}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 pt-1">
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <Button
               type="button"
               size="sm"
+              disabled={isRetrying}
               onClick={retryWorkspaceInit}
-              className="h-8 text-xs gap-1.5"
+              className="flex-1 h-9 text-xs gap-1.5"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRetrying ? "animate-spin" : ""}`}
+              />
+              {isRetrying ? "Refreshing session..." : "Refresh Session"}
             </Button>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => signOut({ returnTo: `${window.location.origin}/` })}
-              className="h-8 text-xs gap-1.5"
+              disabled={isRetrying}
+              onClick={() => signOut({ returnTo: `${window.location.origin}/sign-in` })}
+              className="flex-1 h-9 text-xs gap-1.5"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign Out
+              <LogIn className="h-3.5 w-3.5" />
+              Sign In Again
             </Button>
           </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-border/50">
+            <button
+              type="button"
+              onClick={() => signOut({ returnTo: `${window.location.origin}/` })}
+              className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <LogOut className="h-3 w-3" />
+              Sign out to home
+            </button>
+
+            {diagnostic && (
+              <button
+                type="button"
+                onClick={() => setShowDiagnostics((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <span>Technical details</span>
+                {showDiagnostics ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
+              </button>
+            )}
+          </div>
+
+          {showDiagnostics && diagnostic && (
+            <div className="rounded-lg border border-border/60 bg-background/70 px-3 py-2.5 text-[11px] font-mono text-muted-foreground break-all leading-relaxed">
+              {diagnostic}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -219,7 +286,7 @@ export function MainLayoutClient({
 
   if (loading || !user) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-background text-muted-foreground gap-2.5 text-sm">
+      <div className="h-dvh w-full flex items-center justify-center bg-background text-muted-foreground gap-2.5 text-sm">
         <Loader2 className="h-4 w-4 animate-spin text-primary" />
         <span>Verifying session...</span>
       </div>
@@ -228,9 +295,9 @@ export function MainLayoutClient({
 
   return (
     <WorkspaceProvider>
-      <div className="flex flex-col md:flex-row h-screen bg-background">
+      <div className="flex flex-col md:flex-row h-dvh bg-background">
         <Sidebar />
-        <main className="flex-1 min-w-0 overflow-hidden flex flex-col">
+        <main className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
           <MainWorkspaceGate>{children}</MainWorkspaceGate>
         </main>
       </div>

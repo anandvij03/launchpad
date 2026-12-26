@@ -229,9 +229,9 @@ export default function SettingsPage() {
 
         <div className="bg-card border border-border rounded-xl p-6 shadow-sm space-y-4">
           <div>
-            <h2 className="text-xl font-semibold">Applicant Profile</h2>
+            <h2 className="text-xl font-semibold">Profile</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              These details appear on your public recommendation portal and export dossiers.
+              Shown on recommender links and exports.
             </p>
           </div>
 
@@ -302,7 +302,7 @@ export default function SettingsPage() {
         <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
           <h2 className="text-xl font-semibold mb-4">Research & Career Interests</h2>
           <Textarea 
-            placeholder="Describe your long-term goals, specific research fields, or the exact type of role you are looking for..."
+            placeholder="Target roles, research areas, and goals..."
             className="min-h-[150px]"
             value={interests}
             onChange={e => setInterests(e.target.value)}
@@ -333,9 +333,9 @@ export default function SettingsPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight mb-2 flex items-center gap-2">
             <Database className="h-6 w-6 text-primary" />
-            Data Center (Ingestion & Deduplication)
+            Data Import
           </h2>
-          <p className="text-muted-foreground mb-4">Import QS Data, Universities, and Opportunities</p>
+          <p className="text-muted-foreground mb-4">CSV/JSON import for universities and roles.</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <section 
               className={`bg-card border-2 border-dashed rounded-xl p-6 flex flex-col h-full transition-colors ${
