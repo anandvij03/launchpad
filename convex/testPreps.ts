@@ -24,11 +24,15 @@ export const getByTestType = query({
   },
   handler: async (ctx, args) => {
     const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "viewer");
+    const normalizedTarget = args.test_type.trim().toUpperCase();
     const preps = await ctx.db
       .query("test_preps")
       .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .collect();
-    return preps.find((tp) => tp.test_type === args.test_type) || null;
+    return (
+      preps.find((tp) => tp.test_type.trim().toUpperCase() === normalizedTarget) ||
+      null
+    );
   },
 });
 
@@ -83,14 +87,19 @@ export const saveTestPrep = mutation({
   },
   handler: async (ctx, args) => {
     const { workspace } = await resolveTargetWorkspace(ctx, args.workspace_id, "editor");
+    const normalizedType = args.test_type.trim();
+    const normalizedKey = normalizedType.toUpperCase();
     const preps = await ctx.db
       .query("test_preps")
       .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
       .collect();
-    const existing = preps.find((tp) => tp.test_type === args.test_type);
+    const existing = preps.find(
+      (tp) => tp.test_type.trim().toUpperCase() === normalizedKey
+    );
 
     if (existing) {
       await ctx.db.patch(existing._id, {
+        test_type: normalizedType,
         title: args.title ?? existing.title,
         category: args.category ?? existing.category,
         status: args.status ?? existing.status,
@@ -110,7 +119,7 @@ export const saveTestPrep = mutation({
     } else {
       return await ctx.db.insert("test_preps", {
         workspace_id: workspace._id,
-        test_type: args.test_type,
+        test_type: normalizedType,
         title: args.title,
         category: args.category,
         status: args.status ?? "planned",

@@ -87,18 +87,28 @@ async function getCatalogIndex(rorId: string, website: string, userId: string): 
   return task;
 }
 
-async function getSubjectCoalesced(url: string, level: string, department?: string, campus?: string): Promise<CatalogEntry[]> {
+async function getSubjectCoalesced(
+  userId: string,
+  url: string,
+  level: string,
+  department?: string,
+  campus?: string
+): Promise<CatalogEntry[]> {
   const key = JSON.stringify([level, url, department ?? "", campus ?? ""]);
   const cached = readMemoryCache(subjectCache, key);
   if (cached) return cached;
   const pending = subjectInFlight.get(key);
   if (pending) return pending;
+  if (!acquireCrawlSlot(userId)) {
+    throw Object.assign(Error("Too many concurrent catalog lookups"), { status: 429 });
+  }
   const task = (async () => {
     try {
       const value = await getCachedSubjectPersistent(url, level, department, campus);
       writeMemoryCache(subjectCache, key, value, SUBJECT_CACHE_TTL_MS);
       return value;
     } finally {
+      releaseCrawlSlot(userId);
       subjectInFlight.delete(key);
     }
   })();
@@ -157,7 +167,11 @@ export async function GET(request: Request) {
         partial: index.partial,
       });
     }
-    return Response.json(await searchCatalogPrograms(index, query, getSubjectCoalesced));
+    return Response.json(
+      await searchCatalogPrograms(index, query, (url, level, dept, campus) =>
+        getSubjectCoalesced(user.id, url, level, dept, campus)
+      )
+    );
   } catch (err) {
     const status = (err as { status?: number })?.status;
     if (status === 429) {

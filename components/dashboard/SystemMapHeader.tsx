@@ -35,6 +35,7 @@ interface SystemMapHeaderProps {
   onJumpTo30d: () => void;
   onOpenPendingDecisions: () => void;
   onJumpToBottlenecks: () => void;
+  allowedTracks?: { academia: boolean; industry: boolean };
 }
 
 export function SystemMapHeader({
@@ -46,8 +47,10 @@ export function SystemMapHeader({
   onJumpTo30d,
   onOpenPendingDecisions,
   onJumpToBottlenecks,
+  allowedTracks = { academia: true, industry: true },
 }: SystemMapHeaderProps) {
   const next = stats.nextMilestone;
+  const showBothTracks = allowedTracks.academia && allowedTracks.industry;
 
   return (
     <div className="space-y-5">
@@ -118,7 +121,7 @@ export function SystemMapHeader({
                 <Calendar className="w-3.5 h-3.5 text-blue-500" /> Active 30-Day Horizon
               </span>
               <span className="text-[10px] bg-secondary px-1.5 py-0.5 rounded text-muted-foreground">
-                Cross-Track
+                {showBothTracks ? "Cross-Track" : allowedTracks.academia ? "Academia" : "Industry"}
               </span>
             </div>
             <div className="my-1">
@@ -126,17 +129,25 @@ export function SystemMapHeader({
                 {stats.upcoming30dCount}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Deadlines & tests due this month
+                {allowedTracks.academia && allowedTracks.industry
+                  ? "Deadlines & tests due this month"
+                  : allowedTracks.academia
+                  ? "Deadlines & exams due this month"
+                  : "Deadlines & interviews due this month"}
               </p>
             </div>
           </div>
           <div className="pt-2 border-t border-border/40">
             <div className="text-[11px] text-muted-foreground flex justify-between flex-wrap gap-1">
-              <span>Academia: {stats.totalTrackedAcademia}</span>
-              {(stats.totalTrackedScholarships ?? 0) > 0 && (
+              {allowedTracks.academia && (
+                <span>Academia: {stats.totalTrackedAcademia}</span>
+              )}
+              {allowedTracks.academia && (stats.totalTrackedScholarships ?? 0) > 0 && (
                 <span>Scholarships: {stats.totalTrackedScholarships}</span>
               )}
-              <span>Industry: {stats.totalTrackedIndustry}</span>
+              {allowedTracks.industry && (
+                <span>Industry: {stats.totalTrackedIndustry}</span>
+              )}
             </div>
           </div>
         </div>
@@ -222,42 +233,58 @@ export function SystemMapHeader({
 
       {/* Control Bar: View Switcher & Track Filter Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-        {/* Track Filter Tabs */}
-        <div className="flex items-center gap-1.5 bg-secondary/40 p-1 rounded-lg border border-border/50 text-xs w-fit">
-          <button
-            onClick={() => onSelectTrack("all")}
-            className={cn(
-              "px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5",
-              selectedTrack === "all" 
-                ? "bg-card text-foreground shadow-sm" 
-                : "text-muted-foreground hover:text-foreground"
+        {/* Track Filter Tabs (only shown when user has both tracks) */}
+        {showBothTracks ? (
+          <div className="flex items-center gap-1.5 bg-secondary/40 p-1 rounded-lg border border-border/50 text-xs w-fit">
+            <button
+              onClick={() => onSelectTrack("all")}
+              className={cn(
+                "px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5",
+                selectedTrack === "all"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Layers className="w-3.5 h-3.5" /> All Tracks
+            </button>
+            <button
+              onClick={() => onSelectTrack("academia")}
+              className={cn(
+                "px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5",
+                selectedTrack === "academia"
+                  ? "bg-academia text-white shadow-sm font-semibold"
+                  : "text-muted-foreground hover:text-academia"
+              )}
+            >
+              <GraduationCap className="w-3.5 h-3.5" /> Academia Track
+            </button>
+            <button
+              onClick={() => onSelectTrack("industry")}
+              className={cn(
+                "px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5",
+                selectedTrack === "industry"
+                  ? "bg-industry text-white shadow-sm font-semibold"
+                  : "text-muted-foreground hover:text-industry"
+              )}
+            >
+              <Briefcase className="w-3.5 h-3.5" /> Industry Track
+            </button>
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-border/50 bg-secondary/40 w-fit">
+            {allowedTracks.academia ? (
+              <>
+                <GraduationCap className="w-3.5 h-3.5 text-academia" />
+                <span>Academia Track Only</span>
+              </>
+            ) : (
+              <>
+                <Briefcase className="w-3.5 h-3.5 text-industry" />
+                <span>Industry Track Only</span>
+              </>
             )}
-          >
-            <Layers className="w-3.5 h-3.5" /> All Tracks
-          </button>
-          <button
-            onClick={() => onSelectTrack("academia")}
-            className={cn(
-              "px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5",
-              selectedTrack === "academia" 
-                ? "bg-academia text-white shadow-sm font-semibold" 
-                : "text-muted-foreground hover:text-academia"
-            )}
-          >
-            <GraduationCap className="w-3.5 h-3.5" /> Academia Track
-          </button>
-          <button
-            onClick={() => onSelectTrack("industry")}
-            className={cn(
-              "px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5",
-              selectedTrack === "industry" 
-                ? "bg-industry text-white shadow-sm font-semibold" 
-                : "text-muted-foreground hover:text-industry"
-            )}
-          >
-            <Briefcase className="w-3.5 h-3.5" /> Industry Track
-          </button>
-        </div>
+          </div>
+        )}
 
         {/* View Mode Switcher */}
         <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-lg border border-border/60 text-xs self-start sm:self-auto">

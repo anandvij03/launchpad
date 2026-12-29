@@ -51,7 +51,6 @@ const PROVIDER_DEFAULTS: Record<
   {
     label: string;
     defaultModel: string;
-    presets: { id: string; label: string }[];
     placeholderKey: string;
     hint: string;
   }
@@ -59,40 +58,24 @@ const PROVIDER_DEFAULTS: Record<
   openrouter: {
     label: "OpenRouter (Multi-Model Router)",
     defaultModel: "openai/gpt-6-luna",
-    presets: [
-      { id: "openai/gpt-6-luna", label: "GPT-6 Luna" },
-      { id: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite" },
-      { id: "openrouter/auto", label: "Auto Router" },
-      { id: "openrouter/free", label: "Free Router (Non-ZDR)" },
-    ],
     placeholderKey: "sk-or-v1-...",
     hint: "Routes across OpenAI, Gemini, Claude, and open models with optional ZDR filtering.",
   },
   openai: {
     label: "OpenAI Direct",
     defaultModel: "gpt-6-luna",
-    presets: [
-      { id: "gpt-6-luna", label: "GPT-6 Luna (Fast)" },
-      { id: "gpt-6.1-terra", label: "GPT-6.1 Terra (Vision/Writing)" },
-      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol (Balanced)" },
-    ],
     placeholderKey: "sk-proj-...",
     hint: "Direct OpenAI API key for fast extraction, vision parsing, and SOP feedback.",
   },
   gemini: {
     label: "Google Gemini",
     defaultModel: "gemini-3.5-flash-lite",
-    presets: [
-      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite" },
-      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
-    ],
     placeholderKey: "AIza...",
     hint: "Google AI Studio key via Gemini OpenAI-compatible endpoint.",
   },
   custom: {
     label: "Custom OpenAI-Compatible Endpoint",
     defaultModel: "gpt-6-luna",
-    presets: [{ id: "gpt-6-luna", label: "Default" }],
     placeholderKey: "Optional API key",
     hint: "Public HTTPS URL (e.g. Groq, Together, or tunneled Ollama/vLLM).",
   },
@@ -139,11 +122,8 @@ function AiAccessForm({
 
   const handleProviderChange = (nextProvider: ProviderId) => {
     const prevDefault = PROVIDER_DEFAULTS[provider].defaultModel;
-    const prevKnown = PROVIDER_DEFAULTS[provider].presets.some(
-      (p) => p.id === model.trim()
-    );
     setProvider(nextProvider);
-    if (!model.trim() || model.trim() === prevDefault || prevKnown) {
+    if (!model.trim() || model.trim() === prevDefault) {
       setModel(PROVIDER_DEFAULTS[nextProvider].defaultModel);
     }
     setFeedback(null);
@@ -406,30 +386,9 @@ function AiAccessForm({
                 onChange={(e) => setModel(e.target.value)}
                 placeholder={PROVIDER_DEFAULTS[provider].defaultModel}
               />
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                {PROVIDER_DEFAULTS[provider].presets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={!isOwner || saving}
-                    onClick={() => {
-                      setModel(preset.id);
-                      if (preset.id.endsWith(":free") || preset.id === "openrouter/free") {
-                        setOpenrouterZdr(false);
-                      }
-                      setFeedback(null);
-                    }}
-                    className={cn(
-                      "px-2 py-0.5 rounded border text-[10px] transition-colors",
-                      model.trim() === preset.id
-                        ? "border-primary/60 bg-primary/10 text-primary font-medium"
-                        : "border-border/60 bg-secondary/30 text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Default: <code>{PROVIDER_DEFAULTS[provider].defaultModel}</code>
+              </p>
             </div>
           </div>
 

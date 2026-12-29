@@ -12,8 +12,10 @@ import type * as academia from "../academia.js";
 import type * as ai from "../ai.js";
 import type * as aiClient from "../aiClient.js";
 import type * as aiSettings from "../aiSettings.js";
+import type * as aiValidation from "../aiValidation.js";
 import type * as applications from "../applications.js";
 import type * as authHelpers from "../authHelpers.js";
+import type * as cohort from "../cohort.js";
 import type * as communities from "../communities.js";
 import type * as communityCanonical from "../communityCanonical.js";
 import type * as contactFields from "../contactFields.js";
@@ -42,6 +44,7 @@ import type * as sopDrafts from "../sopDrafts.js";
 import type * as systemMap from "../systemMap.js";
 import type * as testPreps from "../testPreps.js";
 import type * as tokenHelpers from "../tokenHelpers.js";
+import type * as userProfile from "../userProfile.js";
 import type * as workspaces from "../workspaces.js";
 
 import type {
@@ -55,8 +58,10 @@ declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   aiClient: typeof aiClient;
   aiSettings: typeof aiSettings;
+  aiValidation: typeof aiValidation;
   applications: typeof applications;
   authHelpers: typeof authHelpers;
+  cohort: typeof cohort;
   communities: typeof communities;
   communityCanonical: typeof communityCanonical;
   contactFields: typeof contactFields;
@@ -85,6 +90,7 @@ declare const fullApi: ApiFromModules<{
   systemMap: typeof systemMap;
   testPreps: typeof testPreps;
   tokenHelpers: typeof tokenHelpers;
+  userProfile: typeof userProfile;
   workspaces: typeof workspaces;
 }>;
 

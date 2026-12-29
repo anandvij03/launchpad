@@ -3,7 +3,9 @@
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "convex/react";
 import { ExternalLink, Search, X } from "lucide-react";
+import { api } from "@/convex/_generated/api";
 import { resolveCanonicalDiscipline } from "@/lib/communities/dedup";
 import { SHEET_SOURCES } from "@/lib/communities/sources";
 import type {
@@ -35,11 +37,66 @@ export function CommunitiesDirectoryClient({
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
   const [query, setQuery] = useState("");
+  const liveTrackers = useQuery(api.communities.listTrackers, { limit: 100 });
+  const liveSources = useQuery(api.communities.listSources, {});
+
+  const liveSourceMap = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof liveSources>[number]>();
+    for (const s of liveSources ?? []) map.set(s.sourceId, s);
+    return map;
+  }, [liveSources]);
+
+  const combinedEntries = useMemo<CommunityDirectoryEntry[]>(() => {
+    const merged: CommunityDirectoryEntry[] = [...entries];
+    const seenKeys = new Set(
+      entries.map((e) => `${e.community.slug}/${e.community.activeCycle}`)
+    );
+    for (const t of liveTrackers ?? []) {
+      const key = `${t.slug}/${t.cycle}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      merged.push({
+        community: {
+          slug: t.slug,
+          name: t.name,
+          shortName: t.shortName,
+          level: t.level,
+          category: t.disciplineLabel,
+          categorySlug: t.disciplineSlug,
+          degreeGroup: t.degreeGroup,
+          degreeLevel: t.degreeLabel,
+          description: t.description,
+          accentColor: t.level === "undergraduate" ? "industry" : "academia",
+          activeCycle: t.cycle,
+          historicalCycles: [],
+          enabledModules: ["programs"],
+        },
+        activeCycleLabel: t.cycle,
+        kpis: {
+          programCount: t.programCount,
+          institutionCount: t.institutionCount,
+          interviewsOutCount: t.interviewsOutCount,
+          verifiedCount: t.verifiedCount,
+          internationalNotifiedCount: 0,
+          domesticOnlyCount: 0,
+          updatesCount: 0,
+          statsCount: 0,
+          pollVotesTotal: 0,
+        },
+        verifiedInterviewsCount: t.verifiedCount,
+        lastSyncedAt: new Date(t.updatedAt).toISOString().slice(0, 10),
+        topCategories: [],
+        latestReports: [],
+        sources: [],
+      });
+    }
+    return merged;
+  }, [entries, liveTrackers]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const resolved = q ? resolveCanonicalDiscipline(q) : null;
-    return entries.filter((e) => {
+    return combinedEntries.filter((e) => {
       if (levelFilter !== "all" && e.community.level !== levelFilter) return false;
       if (q) {
         if (resolved && e.community.categorySlug === resolved.slug) return true;
@@ -49,10 +106,10 @@ export function CommunitiesDirectoryClient({
       }
       return true;
     });
-  }, [entries, levelFilter, query]);
+  }, [combinedEntries, levelFilter, query]);
 
-  const gradCount = entries.filter((e) => e.community.level === "graduate").length;
-  const ugCount = entries.filter((e) => e.community.level === "undergraduate").length;
+  const gradCount = combinedEntries.filter((e) => e.community.level === "graduate").length;
+  const ugCount = combinedEntries.filter((e) => e.community.level === "undergraduate").length;
 
   const latestInvites = useMemo(() => {
     return filtered
@@ -78,7 +135,7 @@ export function CommunitiesDirectoryClient({
         <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-xs self-start">
           {(
             [
-              { id: "all", label: `All (${entries.length})` },
+              { id: "all", label: `All (${combinedEntries.length})` },
               { id: "graduate", label: `Graduate (${gradCount})` },
               { id: "undergraduate", label: `Undergraduate (${ugCount})` },
             ] as const
@@ -355,21 +412,49 @@ export function CommunitiesDirectoryClient({
                     {src.cycle}
                   </td>
                   <td className="py-2 px-2 whitespace-nowrap hidden sm:table-cell">
-                    <span
-                      className={`text-[11px] ${
-                        src.status === "active" && src.verifiedReadable
-                          ? "text-academia"
-                          : "text-muted-foreground"
-                      }`}
-                    >
-                      {src.verifiedReadable
-                        ? src.status === "active"
-                          ? "Active · readable"
-                          : src.status === "defunct"
-                          ? "Defunct · readable"
-                          : "Archive · readable"
-                        : "Discovered · unverified"}
-                    </span>
+                    {(() => {
+                      const live = liveSourceMap.get(src.id);
+                      if (live) {
+                        const ok = live.syncStatus === "ok" || live.syncStatus === "unchanged";
+                        return (
+                          <div className="space-y-0.5">
+                            <span
+                              className={`text-[11px] font-medium ${
+                                ok
+                                  ? "text-academia"
+                                  : live.syncStatus === "running"
+                                  ? "text-sky-300"
+                                  : "text-amber-400"
+                              }`}
+                            >
+                              {live.syncStatus.replace(/_/g, " ")}
+                            </span>
+                            {live.lastUniqueKeyCount !== undefined && (
+                              <span className="block text-[10px] font-mono text-muted-foreground">
+                                {live.lastUniqueKeyCount} programs
+                              </span>
+                            )}
+                          </div>
+                        );
+                      }
+                      return (
+                        <span
+                          className={`text-[11px] ${
+                            src.status === "active" && src.verifiedReadable
+                              ? "text-academia"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {src.verifiedReadable
+                            ? src.status === "active"
+                              ? "Active · readable"
+                              : src.status === "defunct"
+                              ? "Defunct · readable"
+                              : "Archive · readable"
+                            : "Discovered · unverified"}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="py-2 pl-2 pr-4 text-[11px] text-muted-foreground hidden md:table-cell max-w-md">
                     {src.schemaHints.notes ?? "From Master Link Directory"}

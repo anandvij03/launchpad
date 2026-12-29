@@ -3,12 +3,13 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { api } from "@/convex/_generated/api";
-import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useWorkspace, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useFeedback } from "@/components/ui/feedback";
 import { X, Plus, Save, Upload, Database, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
+import { UseCaseSection } from "@/components/settings/UseCaseSection";
 import { WorkspaceAccessSection } from "@/components/settings/WorkspaceAccessSection";
 import { DataPrivacySection } from "@/components/settings/DataPrivacySection";
 import { AiAccessSection } from "@/components/settings/AiAccessSection";
@@ -21,6 +22,10 @@ const SalientExportTool = dynamic(
 
 export default function SettingsPage() {
   const { toast } = useFeedback();
+  const { useCaseConfig } = useWorkspace();
+  const allowAcademia = useCaseConfig.tracks.academia;
+  const allowIndustry = useCaseConfig.tracks.industry;
+  const showBothTracks = allowAcademia && allowIndustry;
   const settings = useWorkspaceQuery(api.ai.getUserSettings);
   const saveSettings = useWorkspaceMutation(api.ai.saveUserSettings);
 
@@ -43,7 +48,13 @@ export default function SettingsPage() {
   const setInterests = (value: string) => setInterestsDraft(value);
 
   // Data import states
-  const [csvMode, setCsvMode] = useState<"academia" | "industry">("academia");
+  const [csvModeOverride, setCsvModeOverride] = useState<"academia" | "industry" | null>(null);
+  const csvMode: "academia" | "industry" = !showBothTracks
+    ? allowAcademia
+      ? "academia"
+      : "industry"
+    : csvModeOverride ?? "academia";
+  const setCsvMode = setCsvModeOverride;
   const [csvText, setCsvText] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [results, setResults] = useState<{ type: string; msg: string }[]>([]);
@@ -315,6 +326,9 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        {/* View Mode & Use Case */}
+        <UseCaseSection />
+
         {/* Workspace Access & Email Whitelist */}
         <WorkspaceAccessSection />
 
@@ -373,30 +387,32 @@ export default function SettingsPage() {
                   </label>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-secondary/50 border border-border/50 mb-3">
-                <button
-                  type="button"
-                  onClick={() => setCsvMode("academia")}
-                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
-                    csvMode === "academia"
-                      ? "bg-card text-foreground shadow-xs border border-border/60"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Academia Programs
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCsvMode("industry")}
-                  className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
-                    csvMode === "industry"
-                      ? "bg-card text-foreground shadow-xs border border-border/60"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Industry Opportunities
-                </button>
-              </div>
+              {showBothTracks && (
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-secondary/50 border border-border/50 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => setCsvMode("academia")}
+                    className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                      csvMode === "academia"
+                        ? "bg-card text-foreground shadow-xs border border-border/60"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Academia Programs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCsvMode("industry")}
+                    className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                      csvMode === "industry"
+                        ? "bg-card text-foreground shadow-xs border border-border/60"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Industry Opportunities
+                  </button>
+                </div>
+              )}
               <p className="text-xs text-muted-foreground mb-4">
                 {csvMode === "industry" ? (
                   <>

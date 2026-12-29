@@ -1,7 +1,8 @@
 "use client";
 
 import { api } from "@/convex/_generated/api";
-import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useWorkspace, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { ACADEMIA_CONTACT_ROLES, INDUSTRY_CONTACT_ROLES } from "@/lib/useCaseConfig";
 import { Mail, Linkedin, User, Building, Edit2, Search, Filter, ExternalLink, Star, Trash2, UserMinus } from "lucide-react";
 import { cn, toSafeExternalUrl } from "@/lib/utils";
 import { EditContactDialog } from "./EditContactDialog";
@@ -11,12 +12,15 @@ import { useFeedback } from "@/components/ui/feedback";
 
 export function ContactsList() {
   const { toast, confirm } = useFeedback();
+  const { useCaseConfig } = useWorkspace();
   const persons = useWorkspaceQuery(api.persons.listWithOrg);
   const [editingContact, setEditingContact] = useState<any | null>(null);
   const [expandedContactId, setExpandedContactId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [instituteFilter, setInstituteFilter] = useState("all");
   const [showStarredOnly, setShowStarredOnly] = useState(false);
+  const [roleScopeOverride, setRoleScopeOverride] = useState<"all" | "academia" | "industry" | null>(null);
+  const roleScope = roleScopeOverride ?? useCaseConfig.defaultContactScope;
   const toggleStar = useWorkspaceMutation(api.persons.toggleStar);
   const updatePerson = useWorkspaceMutation(api.persons.update);
   const removePerson = useWorkspaceMutation(api.persons.remove);
@@ -30,6 +34,8 @@ export function ContactsList() {
   const filteredPersons = useMemo(() => {
     if (!persons) return [];
     let filtered = persons.filter(p => {
+      if (roleScope === "academia" && !ACADEMIA_CONTACT_ROLES.has(p.role)) return false;
+      if (roleScope === "industry" && !INDUSTRY_CONTACT_ROLES.has(p.role)) return false;
       if (showStarredOnly && !p.is_starred) return false;
       if (instituteFilter !== "all" && p.organization?.name !== instituteFilter) return false;
       if (searchQuery) {
@@ -51,7 +57,7 @@ export function ContactsList() {
     });
 
     return filtered;
-  }, [persons, searchQuery, instituteFilter, showStarredOnly]);
+  }, [persons, searchQuery, instituteFilter, showStarredOnly, roleScope]);
 
   if (persons === undefined) {
     return <div className="text-sm text-muted-foreground p-4">Loading contacts...</div>;
@@ -100,6 +106,30 @@ export function ContactsList() {
           <Star className="h-4 w-4 mr-2" fill={showStarredOnly ? "currentColor" : "none"} />
           Starred
         </button>
+      </div>
+
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {(
+          [
+            { id: "academia", label: "Academic (PIs & LORs)" },
+            { id: "industry", label: "Industry (Recruiters & HR)" },
+            { id: "all", label: "All Roles" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setRoleScopeOverride(tab.id)}
+            className={cn(
+              "px-2.5 py-1 rounded-full text-xs font-medium border transition-colors",
+              roleScope === tab.id
+                ? "bg-secondary text-foreground border-border"
+                : "bg-transparent text-muted-foreground border-border/50 hover:text-foreground hover:bg-secondary/40"
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {filteredPersons.length === 0 ? (

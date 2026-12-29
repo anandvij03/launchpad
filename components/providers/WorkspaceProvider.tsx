@@ -15,6 +15,13 @@ import { useAccessToken } from "@workos-inc/authkit-nextjs/components";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import {
+  getUseCaseConfig,
+  type EnabledTracks,
+  type UseCase,
+  type UseCaseConfig,
+  type ViewScope,
+} from "@/lib/useCaseConfig";
 
 function decodeJwtRoutingClaims(token?: string | null): { iss?: string; aud?: string | string[]; exp?: number } | null {
   if (!token) return null;
@@ -35,6 +42,7 @@ export type WorkspaceRole = "owner" | "editor" | "viewer";
 export interface AccessibleWorkspace {
   _id: Id<"workspaces">;
   name: string;
+  owner_display_name?: string;
   owner_user_id: string;
   owner_email: string;
   owner_username?: string;
@@ -59,15 +67,34 @@ interface WorkspaceContextValue {
   role: WorkspaceRole;
   isOwner: boolean;
   canEdit: boolean;
+  useCase: UseCase;
+  enabledTracks: EnabledTracks;
+  useCaseConfig: UseCaseConfig;
+  isProfileLoading: boolean;
+  hasCompletedOnboarding: boolean;
+  viewScope: ViewScope;
+  selectedCohortIds: Id<"workspaces">[];
   isLoading: boolean;
   isRetrying: boolean;
   authError: string | null;
   authErrorDetails: WorkspaceAuthErrorDetails | null;
   setActiveWorkspaceId: (id: Id<"workspaces">) => void;
+  setViewScope: (scope: ViewScope) => void;
+  setSelectedCohortIds: (ids: Id<"workspaces">[]) => void;
+  setUseCase: (
+    nextUseCase: UseCase,
+    defaultScope?: ViewScope,
+    enabledTracks?: EnabledTracks
+  ) => Promise<void>;
+  openClientWorkspace: (id: Id<"workspaces">) => void;
   retryWorkspaceInit: () => void;
 }
 
 const ACTIVE_WORKSPACE_KEY = "launchpad_active_workspace_id";
+const VIEW_SCOPE_KEY = "launchpad_view_scope";
+const COHORT_IDS_KEY = "launchpad_cohort_ids";
+const ENABLED_TRACKS_KEY = "launchpad_enabled_tracks";
+const DEFAULT_USE_CASE_CONFIG = getUseCaseConfig("personal");
 
 const WorkspaceContext = createContext<WorkspaceContextValue>({
   workspaces: [],
@@ -76,11 +103,22 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   role: "owner",
   isOwner: true,
   canEdit: true,
+  useCase: "personal",
+  enabledTracks: "both",
+  useCaseConfig: DEFAULT_USE_CASE_CONFIG,
+  isProfileLoading: false,
+  hasCompletedOnboarding: true,
+  viewScope: "workspace",
+  selectedCohortIds: [],
   isLoading: true,
   isRetrying: false,
   authError: null,
   authErrorDetails: null,
   setActiveWorkspaceId: () => {},
+  setViewScope: () => {},
+  setSelectedCohortIds: () => {},
+  setUseCase: async () => {},
+  openClientWorkspace: () => {},
   retryWorkspaceInit: () => {},
 });
 
@@ -88,8 +126,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
   const { getAccessToken, refresh } = useAccessToken();
   const ensurePersonalWorkspace = useMutation(api.workspaces.ensurePersonalWorkspace);
+  const setUseCaseMutation = useMutation(api.userProfile.setUseCase);
   const workspaces = useQuery(
     api.workspaces.listAccessibleWorkspaces,
+    isAuthenticated ? {} : "skip"
+  );
+  const myProfile = useQuery(
+    api.userProfile.getMyProfile,
     isAuthenticated ? {} : "skip"
   );
 
@@ -254,6 +297,47 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeWorkspace, selectedId]);
 
+  const storedScope = useSyncExternalStore(
+    (onStoreChange) => {
+      const handler = () => onStoreChange();
+      window.addEventListener("storage", handler);
+      window.addEventListener("launchpad:view-scope-change", handler);
+      return () => {
+        window.removeEventListener("storage", handler);
+        window.removeEventListener("launchpad:view-scope-change", handler);
+      };
+    },
+    () => {
+      try {
+        const val = localStorage.getItem(VIEW_SCOPE_KEY);
+        return val === "cohort" || val === "workspace" ? val : null;
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+
+  const storedCohortIdsRaw = useSyncExternalStore(
+    (onStoreChange) => {
+      const handler = () => onStoreChange();
+      window.addEventListener("storage", handler);
+      window.addEventListener("launchpad:cohort-ids-change", handler);
+      return () => {
+        window.removeEventListener("storage", handler);
+        window.removeEventListener("launchpad:cohort-ids-change", handler);
+      };
+    },
+    () => {
+      try {
+        return localStorage.getItem(COHORT_IDS_KEY);
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+
   const setActiveWorkspaceId = useCallback((id: Id<"workspaces">) => {
     const idStr = String(id);
     try {
@@ -264,6 +348,146 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const setViewScope = useCallback((scope: ViewScope) => {
+    try {
+      localStorage.setItem(VIEW_SCOPE_KEY, scope);
+      window.dispatchEvent(new Event("launchpad:view-scope-change"));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setSelectedCohortIds = useCallback((ids: Id<"workspaces">[]) => {
+    try {
+      localStorage.setItem(COHORT_IDS_KEY, JSON.stringify(ids));
+      window.dispatchEvent(new Event("launchpad:cohort-ids-change"));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const openClientWorkspace = useCallback(
+    (id: Id<"workspaces">) => {
+      setActiveWorkspaceId(id);
+      setViewScope("workspace");
+    },
+    [setActiveWorkspaceId, setViewScope]
+  );
+
+  const storedEnabledTracks = useSyncExternalStore(
+    (onStoreChange) => {
+      const handler = () => onStoreChange();
+      window.addEventListener("storage", handler);
+      window.addEventListener("launchpad:enabled-tracks-change", handler);
+      return () => {
+        window.removeEventListener("storage", handler);
+        window.removeEventListener("launchpad:enabled-tracks-change", handler);
+      };
+    },
+    () => {
+      try {
+        const val = localStorage.getItem(ENABLED_TRACKS_KEY);
+        return val === "both" || val === "academia" || val === "industry"
+          ? val
+          : null;
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
+
+  const setUseCase = useCallback(
+    async (
+      nextUseCase: UseCase,
+      defaultScope?: ViewScope,
+      nextEnabledTracks?: EnabledTracks
+    ) => {
+      const resolvedScope: ViewScope =
+        nextUseCase === "personal" ? "workspace" : defaultScope ?? "cohort";
+      const resolvedTracks: EnabledTracks =
+        nextUseCase === "personal"
+          ? nextEnabledTracks ?? "both"
+          : nextUseCase === "admissions_counselor"
+          ? "academia"
+          : nextUseCase === "job_agent"
+          ? "industry"
+          : "both";
+      try {
+        await setUseCaseMutation({
+          use_case: nextUseCase,
+          enabled_tracks: resolvedTracks,
+          default_view_scope: resolvedScope,
+        });
+      } catch (err: any) {
+        const msg = String(err?.message || "");
+        if (
+          msg.includes("ArgumentValidationError") &&
+          msg.includes("enabled_tracks")
+        ) {
+          // Backend hasn't pushed `enabled_tracks` yet — persist core use case remotely
+          // and keep track preference synced locally until `npx convex dev` runs.
+          await setUseCaseMutation({
+            use_case: nextUseCase,
+            default_view_scope: resolvedScope,
+          });
+        } else {
+          throw err;
+        }
+      }
+      try {
+        localStorage.setItem(ENABLED_TRACKS_KEY, resolvedTracks);
+        window.dispatchEvent(new Event("launchpad:enabled-tracks-change"));
+      } catch {
+        // ignore
+      }
+      setViewScope(resolvedScope);
+    },
+    [setUseCaseMutation, setViewScope]
+  );
+
+  const useCase: UseCase = myProfile?.use_case ?? "personal";
+  const enabledTracks: EnabledTracks =
+    useCase === "personal"
+      ? myProfile?.enabled_tracks ?? storedEnabledTracks ?? "both"
+      : useCase === "admissions_counselor"
+      ? "academia"
+      : useCase === "job_agent"
+      ? "industry"
+      : "both";
+  const useCaseConfig = useMemo(
+    () => getUseCaseConfig(useCase, enabledTracks),
+    [useCase, enabledTracks]
+  );
+  const isProfileLoading = isAuthenticated && myProfile === undefined;
+  const hasCompletedOnboarding =
+    !isAuthenticated || isProfileLoading
+      ? true
+      : Boolean(myProfile?.onboarding_completed_at);
+
+  const viewScope: ViewScope = useMemo(() => {
+    if (!useCaseConfig.isMultiClient) return "workspace";
+    if (storedScope === "cohort" || storedScope === "workspace") {
+      return storedScope;
+    }
+    return myProfile?.default_view_scope ?? "cohort";
+  }, [useCaseConfig.isMultiClient, storedScope, myProfile?.default_view_scope]);
+
+  const selectedCohortIds = useMemo<Id<"workspaces">[]>(() => {
+    if (!storedCohortIdsRaw || !workspaces) return [];
+    try {
+      const parsed = JSON.parse(storedCohortIdsRaw);
+      if (!Array.isArray(parsed)) return [];
+      const accessible = new Set(workspaces.map((w) => String(w._id)));
+      return parsed.filter(
+        (id): id is Id<"workspaces"> =>
+          typeof id === "string" && accessible.has(id)
+      );
+    } catch {
+      return [];
+    }
+  }, [storedCohortIdsRaw, workspaces]);
+
   const role: WorkspaceRole = activeWorkspace?.role || "owner";
   const value = useMemo<WorkspaceContextValue>(
     () => ({
@@ -273,23 +497,45 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       role,
       isOwner: role === "owner",
       canEdit: role === "owner" || role === "editor",
+      useCase,
+      enabledTracks,
+      useCaseConfig,
+      isProfileLoading,
+      hasCompletedOnboarding,
+      viewScope,
+      selectedCohortIds,
       isLoading: isAuthLoading || (isAuthenticated && workspaces === undefined),
       isRetrying,
       authError,
       authErrorDetails,
       setActiveWorkspaceId,
+      setViewScope,
+      setSelectedCohortIds,
+      setUseCase,
+      openClientWorkspace,
       retryWorkspaceInit,
     }),
     [
       workspaces,
       activeWorkspace,
       role,
+      useCase,
+      enabledTracks,
+      useCaseConfig,
+      isProfileLoading,
+      hasCompletedOnboarding,
+      viewScope,
+      selectedCohortIds,
       isAuthLoading,
       isAuthenticated,
       isRetrying,
       authError,
       authErrorDetails,
       setActiveWorkspaceId,
+      setViewScope,
+      setSelectedCohortIds,
+      setUseCase,
+      openClientWorkspace,
       retryWorkspaceInit,
     ]
   );

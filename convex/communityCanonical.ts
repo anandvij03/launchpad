@@ -1,11 +1,16 @@
 export type CommunityLevel = "graduate" | "undergraduate" | "both";
 export type AliasKind = "discipline" | "program" | "institution";
 
+export type AliasScope = "global" | "tracker";
+export type AliasStatus = "active" | "revoked";
+
 export interface AliasEntry {
   aliasNormalized: string;
   canonicalSlug: string;
   canonicalLabel: string;
   kind: AliasKind;
+  scope?: AliasScope;
+  status?: AliasStatus;
 }
 
 export interface CanonicalCommunitySummary {
@@ -635,14 +640,34 @@ const DEGREE_SYNONYMS: Record<string, string> = {
   internship: "internship",
 };
 
+/** Unicode-safe, full-length normalization for identity comparisons (never truncated). */
+export function normalizeIdentityText(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[\s/_,.:;()[\]{}]+/g, " ")
+    .replace(/[^\p{L}\p{N}\s-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Full-length, Unicode-safe identity slug (never sliced to 80 chars). */
+export function normalizeIdentitySlug(raw: string): string {
+  return normalizeIdentityText(raw)
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+}
+
 export function normalizeTextKey(raw: string): string {
   return raw
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[/_,.:;()[\]{}]+/g, " ")
     .replace(/\b20\d{2}\b/g, " ")
     .replace(/\b\d{2}-\d{2}\b/g, " ")
-    .replace(/[^a-z0-9\s]+/g, " ")
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -737,43 +762,163 @@ export function buildCanonicalKey(input: {
   degreeGroup: string;
   cycle: string;
 }): string {
+  const strictCycle = normalizeCycleStrict(input.cycle) ?? normalizeCycle(input.cycle);
   return [
     input.level,
-    slugifyCanonical(input.categorySlug),
-    slugifyCanonical(input.degreeGroup),
-    normalizeCycle(input.cycle),
+    normalizeIdentitySlug(input.categorySlug),
+    normalizeIdentitySlug(input.degreeGroup),
+    strictCycle,
   ].join("/");
 }
 
+/** Strict cycle grammar returning null for malformed values ("2027" or "2027-2028"). */
+export function normalizeCycleStrict(raw: string): string | null {
+  const trimmed = raw.trim();
+  const fullRange = trimmed.match(/^(20\d{2})\s*[-/]\s*(20\d{2})$/);
+  if (fullRange) {
+    const start = Number(fullRange[1]);
+    const end = Number(fullRange[2]);
+    if (end !== start + 1) return null;
+    return `${start}-${end}`;
+  }
+  const shortRange = trimmed.match(/^(\d{2})\s*[-/]\s*(\d{2})$/);
+  if (shortRange) {
+    const start = 2000 + Number(shortRange[1]);
+    const end = 2000 + Number(shortRange[2]);
+    if (end !== start + 1) return null;
+    return `${start}-${end}`;
+  }
+  if (/^20\d{2}$/.test(trimmed)) return trimmed;
+  return null;
+}
+
+const COUNTRY_PARENTHETICAL_RE =
+  /^(usa?|u\.?s\.?a?\.?|united states|uk|u\.?k\.?|united kingdom|canada|germany|switzerland|austria|spain|portugal|sweden|japan|israel|europe|france|netherlands|australia|china|india)$/i;
+
 /**
- * Resolves an institution name/abbreviation (e.g. "MIT", "The Ohio State University",
- * "Washington University in St. Louis (USA)") to a canonical slug.
+ * Resolves an institution name to a full-length canonical campus slug.
+ * - Matches full campus-qualified names FIRST ("University of California (Davis)" ->
+ *   "university-of-california-davis", NOT "university-of-california").
+ * - Strips a trailing parenthetical ONLY when it is strictly a known country/region label
+ *   (or explicitly covered by a campus alias).
+ * - Never truncates identity slugs to 80 chars.
  */
 export function resolveCanonicalInstitution(
   raw: string,
   customAliases: AliasEntry[] = []
 ): { slug: string; label: string; matchedAlias: boolean } {
-  const withoutTrailingParens = raw.replace(/\s*\([^)]*\)\s*$/g, " ").trim();
-  const norm = normalizeTextKey(withoutTrailingParens).replace(/^the\s+/, "");
-  const fallbackSlug = slugifyCanonical(norm || raw);
+  const fullNorm = normalizeIdentityText(raw).replace(/^the\s+/, "");
+  const fullSlug = normalizeIdentitySlug(fullNorm || raw);
+  if (!fullNorm) return { slug: fullSlug, label: raw.trim(), matchedAlias: false };
 
-  if (!norm) return { slug: fallbackSlug, label: raw.trim(), matchedAlias: false };
+  const activeInstAliases = customAliases.filter(
+    (a) => a.kind === "institution" && a.status !== "revoked"
+  );
 
-  for (const a of customAliases) {
-    if (a.kind !== "institution") continue;
-    if (normalizeTextKey(a.aliasNormalized).replace(/^the\s+/, "") === norm) {
+  // 1. Check full campus-qualified string first (before stripping any parenthetical)
+  for (const a of activeInstAliases) {
+    if (normalizeIdentityText(a.aliasNormalized).replace(/^the\s+/, "") === fullNorm) {
       return { slug: a.canonicalSlug, label: a.canonicalLabel, matchedAlias: true };
     }
   }
   for (const g of DEFAULT_INSTITUTION_GROUPS) {
-    if (g.canonicalSlug === fallbackSlug) {
+    if (g.canonicalSlug === fullSlug) {
       return { slug: g.canonicalSlug, label: g.canonicalLabel, matchedAlias: true };
     }
-    if (g.aliases.some((alias) => normalizeTextKey(alias) === norm)) {
+    if (g.aliases.some((alias) => normalizeIdentityText(alias) === fullNorm)) {
       return { slug: g.canonicalSlug, label: g.canonicalLabel, matchedAlias: true };
     }
   }
-  return { slug: fallbackSlug, label: raw.trim(), matchedAlias: false };
+
+  // 2. Strip trailing parenthetical ONLY if it is a known country/region qualifier
+  const parenMatch = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (parenMatch && COUNTRY_PARENTHETICAL_RE.test(parenMatch[2].trim())) {
+    const strippedNorm = normalizeIdentityText(parenMatch[1]).replace(/^the\s+/, "");
+    const strippedSlug = normalizeIdentitySlug(strippedNorm);
+    for (const a of activeInstAliases) {
+      if (normalizeIdentityText(a.aliasNormalized).replace(/^the\s+/, "") === strippedNorm) {
+        return { slug: a.canonicalSlug, label: a.canonicalLabel, matchedAlias: true };
+      }
+    }
+    for (const g of DEFAULT_INSTITUTION_GROUPS) {
+      if (g.canonicalSlug === strippedSlug) {
+        return { slug: g.canonicalSlug, label: g.canonicalLabel, matchedAlias: true };
+      }
+      if (g.aliases.some((alias) => normalizeIdentityText(alias) === strippedNorm)) {
+        return { slug: g.canonicalSlug, label: g.canonicalLabel, matchedAlias: true };
+      }
+    }
+    return { slug: strippedSlug, label: parenMatch[1].trim(), matchedAlias: false };
+  }
+
+  return { slug: fullSlug, label: raw.trim(), matchedAlias: false };
+}
+
+export interface CampusGeography {
+  countryCode: string;
+  country: string;
+  region: string;
+}
+
+const US_CAMPUS_SLUGS = new Set([
+  "massachusetts-institute-of-technology",
+  "california-institute-of-technology",
+  "university-of-california-berkeley",
+  "university-of-california-los-angeles",
+  "university-of-california-san-diego",
+  "university-of-california-san-francisco",
+  "university-of-california-davis",
+  "university-of-california-irvine",
+  "university-of-california-santa-barbara",
+  "university-of-california-santa-cruz",
+  "university-of-california-riverside",
+  "johns-hopkins-university",
+  "washington-university-in-st-louis",
+  "university-of-pennsylvania",
+  "university-of-michigan",
+  "university-of-washington",
+  "university-of-wisconsin-madison",
+  "university-of-north-carolina-at-chapel-hill",
+  "university-of-southern-california",
+  "new-york-university",
+  "ut-southwestern",
+  "university-of-illinois-urbana-champaign",
+  "georgia-institute-of-technology",
+  "carnegie-mellon-university",
+  "arizona-state-university",
+  "pennsylvania-state-university",
+  "ohio-state-university",
+  "texas-a-and-m-university",
+  "university-of-pittsburgh",
+  "university-of-virginia",
+  "university-of-maryland",
+  "university-of-minnesota",
+  "stanford-university",
+  "harvard-university",
+  "yale-university",
+  "columbia-university",
+  "princeton-university",
+  "cornell-university",
+  "duke-university",
+  "brown-university",
+  "emory-university",
+  "vanderbilt-university",
+  "northwestern-university",
+  "university-of-chicago",
+  "max-planck-florida",
+  "bowling-green-state-university",
+  "case-western-reserve-university",
+  "chatham-university",
+  "northeastern",
+  "binghamton-university",
+]);
+
+/** Curated campus-level geography lookup (returns null instead of fabricating "Unknown"). */
+export function resolveCampusGeography(institutionSlug: string): CampusGeography | null {
+  if (US_CAMPUS_SLUGS.has(institutionSlug)) {
+    return { countryCode: "US", country: "United States", region: "North America" };
+  }
+  return null;
 }
 
 const PROGRAM_TOKEN_SYNONYMS: Record<string, string> = {
@@ -800,9 +945,10 @@ const PROGRAM_TOKEN_SYNONYMS: Record<string, string> = {
 };
 
 /**
- * Strict 1:1 program-name equivalence groups for deduplicating the SAME department
- * under different names (NOT for collapsing distinct sub-tracks like Clinical vs
- * Developmental Psychology, which share a board via DEFAULT_DISCIPLINE_GROUPS).
+ * Unambiguous global 1:1 program synonyms ONLY.
+ * Ambiguous short codes ("AE", "ME", "BioEng") and distinct degrees
+ * ("Aeronautical Engineering" vs "Astronautical Engineering") are intentionally
+ * NOT collapsed globally — add them via scoped tracker/institution aliases when confirmed.
  */
 export const PROGRAM_EQUIVALENCE_GROUPS: {
   canonicalSlug: string;
@@ -816,17 +962,14 @@ export const PROGRAM_EQUIVALENCE_GROUPS: {
       "aero/astro",
       "aeronautics and astronautics",
       "aeronautics & astronautics",
-      "aeronautical engineering",
-      "astronautical engineering",
       "aerospace engineering",
       "aerospace",
-      "ae",
       "aae",
     ],
   },
   {
     canonicalSlug: "mechanical-engineering",
-    aliases: ["meche", "mech eng", "me", "mechanical engineering"],
+    aliases: ["meche", "mech eng", "mechanical engineering"],
   },
   {
     canonicalSlug: "computer-science",
@@ -834,7 +977,7 @@ export const PROGRAM_EQUIVALENCE_GROUPS: {
   },
   {
     canonicalSlug: "chemical-engineering",
-    aliases: ["cheme", "che", "chemical engineering"],
+    aliases: ["cheme", "chemical engineering"],
   },
   {
     canonicalSlug: "materials-science",
@@ -849,7 +992,7 @@ export const PROGRAM_EQUIVALENCE_GROUPS: {
   },
   {
     canonicalSlug: "biomedical-engineering",
-    aliases: ["bme", "bioeng", "bioengineering", "biomedical engineering"],
+    aliases: ["bme", "biomedical engineering"],
   },
   {
     canonicalSlug: "electrical-and-computer-engineering",
@@ -892,20 +1035,14 @@ function buildProgramEquivalenceLookup(customAliases: AliasEntry[] = []): Map<st
     }
   }
   for (const entry of customAliases) {
-    if (entry.kind !== "program") continue;
+    if (entry.kind !== "program" || entry.status === "revoked") continue;
     map.set(normalizeTextKey(entry.aliasNormalized), entry.canonicalSlug);
   }
   return map;
 }
 
 /**
- * Program-level canonical key:
- * - Unifies institution abbreviations ("MIT" == "Massachusetts Institute of Technology").
- * - Unifies true program synonyms via strict PROGRAM_EQUIVALENCE_GROUPS + DB `program`
- *   aliases ("AeroAstro" == "Aeronautics & Astronautics" == "Aerospace Engineering").
- * - Normalizes word-level abbreviations ("Clinical Psych" == "Clinical Psychology").
- * - NEVER collapses distinct sub-tracks ("Clinical Psychology" != "Developmental Psychology",
- *   "Biochemistry" != "Biophysics", "Electrical Engineering" != "ECE").
+ * Full-length, Unicode-safe program identity key (never truncated to 80 chars).
  */
 export function buildCanonicalProgramKey(
   institutionName: string,
@@ -914,7 +1051,7 @@ export function buildCanonicalProgramKey(
 ): string {
   const instSlug = resolveCanonicalInstitution(institutionName, customAliases).slug;
   const equivLookup = buildProgramEquivalenceLookup(customAliases);
-  const rawNorm = normalizeTextKey(programName);
+  const rawNorm = normalizeIdentityText(programName);
   const cleanedTokens = rawNorm
     .split(" ")
     .filter((tok) => tok && !STOPWORDS.has(tok) && !DEGREE_SYNONYMS[tok]);
@@ -927,7 +1064,7 @@ export function buildCanonicalProgramKey(
   }
 
   const normalizedTokens = cleanedTokens.map((tok) => PROGRAM_TOKEN_SYNONYMS[tok] ?? tok);
-  const progSlug = slugifyCanonical(normalizedTokens.join(" ") || programName);
+  const progSlug = normalizeIdentitySlug(normalizedTokens.join(" ") || programName);
   return `${instSlug}::${progSlug}`;
 }
 

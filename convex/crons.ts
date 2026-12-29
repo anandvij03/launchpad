@@ -27,10 +27,13 @@ crons.interval(
   internal.discoverSync.runBoardDiscovery,
 );
 
-crons.daily(
-  "Daily Sync Community Sheet Sources",
-  { hourUTC: 6, minuteUTC: 0 },
-  internal.communities.runDailySync,
-);
+// Community daily sync is intentionally DISABLED until staged snapshot sync,
+// alias scope, and campus disambiguation are verified against dev data.
+// To re-enable after dev verification:
+// crons.daily(
+//   "Daily Dispatch Community Sheet Sources",
+//   { hourUTC: 6, minuteUTC: 0 },
+//   internal.communities.dispatchDailySync,
+// );
 
 export default crons;

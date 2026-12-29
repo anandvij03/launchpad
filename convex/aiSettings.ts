@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { ConvexError, v } from "convex/values";
 import { resolveTargetWorkspace } from "./authHelpers";
 import {
-  AiProviderId,
+  type AiProviderId,
   DEFAULT_MODEL_BY_PROVIDER,
   formatAiProviderError,
   performChatCompletion,
@@ -12,6 +12,87 @@ import {
 } from "./aiClient";
 
 export const DEFAULT_FREE_AI_CREDITS = 25;
+export const MAX_USER_CONCURRENT_AI = 2;
+export const MAX_GLOBAL_CONCURRENT_AI = 12;
+export const MAX_USER_DAILY_CREDITS_CALLS = 60;
+export const MAX_USER_DAILY_BYOK_CALLS = 200;
+export const MAX_GLOBAL_DAILY_PLATFORM_CALLS = 500;
+const CONCURRENCY_LOCK_TTL_MS = 60_000;
+
+function utcDayKey(ts = Date.now()): string {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+async function consumeGuardSlot(
+  ctx: any,
+  scopeKey: string,
+  opts: { maxConcurrent: number; maxDaily: number; now: number; label: string }
+) {
+  const day = utcDayKey(opts.now);
+  const existing = await ctx.db
+    .query("ai_usage_guards")
+    .withIndex("by_scope_key", (q: any) => q.eq("scope_key", scopeKey))
+    .first();
+
+  const activeRequests =
+    existing && existing.active_lock_expires_at > opts.now
+      ? existing.active_requests
+      : 0;
+  const dailyRequests =
+    existing && existing.day_key === day ? existing.daily_requests : 0;
+
+  if (activeRequests >= opts.maxConcurrent) {
+    throw new ConvexError(
+      `Too many concurrent AI requests (${opts.label}). Please wait for the current request to finish.`
+    );
+  }
+  if (dailyRequests >= opts.maxDaily) {
+    throw new ConvexError(
+      `Daily AI request budget reached (${opts.label}). Please try again tomorrow.`
+    );
+  }
+
+  const patch = {
+    active_requests: activeRequests + 1,
+    active_lock_expires_at: opts.now + CONCURRENCY_LOCK_TTL_MS,
+    day_key: day,
+    daily_requests: dailyRequests + 1,
+    updated_at: opts.now,
+  };
+  if (existing) {
+    await ctx.db.patch(existing._id, patch);
+  } else {
+    await ctx.db.insert("ai_usage_guards", {
+      scope_key: scopeKey,
+      ...patch,
+    });
+  }
+}
+
+export const releaseAiExecutionSlot = internalMutation({
+  args: {
+    userScopeKey: v.optional(v.string()),
+    releaseGlobal: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { userScopeKey, releaseGlobal }) => {
+    const keys = [
+      ...(userScopeKey ? [userScopeKey] : []),
+      ...(releaseGlobal ? ["global"] : []),
+    ];
+    const now = Date.now();
+    for (const key of keys) {
+      const existing = await ctx.db
+        .query("ai_usage_guards")
+        .withIndex("by_scope_key", (q) => q.eq("scope_key", key))
+        .first();
+      if (!existing) continue;
+      await ctx.db.patch(existing._id, {
+        active_requests: Math.max(0, existing.active_requests - 1),
+        updated_at: now,
+      });
+    }
+  },
+});
 
 function maskApiKey(key: string): string {
   const trimmed = key.trim();
@@ -203,8 +284,9 @@ export const resolveAndConsumeAiExecution = internalMutation({
     creditCost: v.number(),
   },
   handler: async (ctx, { workspace_id, creditCost }) => {
-    const { workspace } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
+    const { workspace, user } = await resolveTargetWorkspace(ctx, workspace_id, "editor");
     const now = Date.now();
+    const userScopeKey = `user:${user.subject}`;
 
     let record = await ctx.db
       .query("workspace_ai_settings")
@@ -239,6 +321,14 @@ export const resolveAndConsumeAiExecution = internalMutation({
         (provider === "custom" && Boolean(record.byok_base_url?.trim())));
 
     if (byokReady) {
+      if (creditCost > 0) {
+        await consumeGuardSlot(ctx, userScopeKey, {
+          maxConcurrent: MAX_USER_CONCURRENT_AI,
+          maxDaily: MAX_USER_DAILY_BYOK_CALLS,
+          now,
+          label: "per-user",
+        });
+      }
       return {
         workspaceId: workspace._id,
         mode: "byok" as const,
@@ -249,6 +339,8 @@ export const resolveAndConsumeAiExecution = internalMutation({
         openrouterRequireZdr: record.byok_openrouter_zdr ?? true,
         deductedCredits: 0,
         piiHints,
+        userScopeKey: creditCost > 0 ? userScopeKey : undefined,
+        globalSlotAcquired: false,
       };
     }
 
@@ -265,6 +357,23 @@ export const resolveAndConsumeAiExecution = internalMutation({
     }
 
     if (cost > 0) {
+      const configuredGlobalCap = Number(process.env.MAX_GLOBAL_DAILY_AI_CALLS);
+      const maxGlobalDaily =
+        Number.isFinite(configuredGlobalCap) && configuredGlobalCap > 0
+          ? Math.floor(configuredGlobalCap)
+          : MAX_GLOBAL_DAILY_PLATFORM_CALLS;
+      await consumeGuardSlot(ctx, userScopeKey, {
+        maxConcurrent: MAX_USER_CONCURRENT_AI,
+        maxDaily: MAX_USER_DAILY_CREDITS_CALLS,
+        now,
+        label: "per-user",
+      });
+      await consumeGuardSlot(ctx, "global", {
+        maxConcurrent: MAX_GLOBAL_CONCURRENT_AI,
+        maxDaily: maxGlobalDaily,
+        now,
+        label: "service-wide",
+      });
       await ctx.db.patch(record._id, {
         credits_remaining: record.credits_remaining - cost,
         credits_used: record.credits_used + cost,
@@ -282,6 +391,8 @@ export const resolveAndConsumeAiExecution = internalMutation({
       openrouterRequireZdr: true,
       deductedCredits: cost,
       piiHints,
+      userScopeKey: cost > 0 ? userScopeKey : undefined,
+      globalSlotAcquired: cost > 0,
     };
   },
 });

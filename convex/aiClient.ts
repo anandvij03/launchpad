@@ -3,6 +3,11 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ConvexError } from "convex/values";
 import { scrubAiPayload } from "./piiScrub";
+import {
+  assertAiInputWithinLimit,
+  MAX_AI_OUTPUT_TOKENS,
+  sanitizeProviderErrorClass,
+} from "./aiValidation";
 
 export type AiProviderId = "openrouter" | "openai" | "gemini" | "custom";
 
@@ -280,7 +285,9 @@ export async function performChatCompletion({
   };
 
   if (typeof maxTokens === "number") {
-    body.max_tokens = maxTokens;
+    body.max_tokens = Math.min(MAX_AI_OUTPUT_TOKENS, Math.max(1, Math.round(maxTokens)));
+  } else {
+    body.max_tokens = MAX_AI_OUTPUT_TOKENS;
   }
   if (includeResponseFormat) {
     body.response_format = { type: "json_object" };
@@ -349,6 +356,41 @@ export async function runWorkspaceAiJsonWithPrivacy<T = any>(
     }
   );
 
+  const releaseGuards = async () => {
+    if (exec.userScopeKey || exec.globalSlotAcquired) {
+      await ctx
+        .runMutation(internal.aiSettings.releaseAiExecutionSlot, {
+          userScopeKey: exec.userScopeKey,
+          releaseGlobal: exec.globalSlotAcquired,
+        })
+        .catch(() => {});
+    }
+  };
+
+  try {
+    assertAiInputWithinLimit("System prompt", systemPrompt);
+    if (typeof userContent === "string") {
+      assertAiInputWithinLimit("Prompt input", userContent);
+    } else {
+      for (const part of userContent) {
+        if (part.type === "text") {
+          assertAiInputWithinLimit("Prompt input", part.text);
+        }
+      }
+    }
+  } catch (inputErr) {
+    if (exec.deductedCredits > 0) {
+      await ctx.runMutation(internal.aiSettings.refundAiCredits, {
+        workspaceId: exec.workspaceId,
+        amount: exec.deductedCredits,
+      }).catch(() => {});
+    }
+    await releaseGuards();
+    throw new ConvexError(
+      inputErr instanceof Error ? inputErr.message : "Prompt input exceeds allowed size."
+    );
+  }
+
   const scrubbed = scrubAiPayload(systemPrompt, userContent, exec.piiHints, {
     scrubLeadingCvName,
   });
@@ -372,6 +414,7 @@ export async function runWorkspaceAiJsonWithPrivacy<T = any>(
         amount: exec.deductedCredits,
       });
     }
+    await releaseGuards();
     throw new ConvexError(
       isByok
         ? "No API key saved for your BYOK provider. Add your key in Settings → AI Setup."
@@ -451,11 +494,14 @@ export async function runWorkspaceAiJsonWithPrivacy<T = any>(
 
     if (!response || !response.ok) {
       const status = response?.status ?? 502;
-      console.error(
-        `AI Provider Error (${provider} / ${activeModel} / ${title}):`,
+      // Fix #10: Log only sanitized provider diagnostics (never submitted text or raw response bodies)
+      console.error("AI Provider Error", {
+        provider,
+        model: activeModel,
+        title,
         status,
-        lastErrorText
-      );
+        errorClass: sanitizeProviderErrorClass(status),
+      });
       throw new ConvexError(
         formatAiProviderError({
           provider,
@@ -480,9 +526,24 @@ export async function runWorkspaceAiJsonWithPrivacy<T = any>(
     } catch {
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        parsedJson = JSON.parse(jsonMatch[0]) as T;
+        try {
+          parsedJson = JSON.parse(jsonMatch[0]) as T;
+        } catch {
+          console.error("Invalid JSON from AI", {
+            provider,
+            model: activeModel,
+            title,
+            errorClass: "invalid_json",
+          });
+          throw new ConvexError("AI model returned an unexpected format instead of JSON. Retry or try a different model in Settings → AI Setup.");
+        }
       } else {
-        console.error(`Invalid JSON from AI (${title}):`, content);
+        console.error("Invalid JSON from AI", {
+          provider,
+          model: activeModel,
+          title,
+          errorClass: "invalid_json",
+        });
         throw new ConvexError("AI model returned an unexpected format instead of JSON. Retry or try a different model in Settings → AI Setup.");
       }
     }
@@ -500,6 +561,8 @@ export async function runWorkspaceAiJsonWithPrivacy<T = any>(
       }).catch(() => {});
     }
     throw err;
+  } finally {
+    await releaseGuards();
   }
 }
 

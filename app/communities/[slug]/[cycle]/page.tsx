@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { getCommunityBundle } from "@/lib/communities/catalog";
 import { toDiscoveryItem } from "@/lib/communities/types";
 import { DiscoveryHub } from "@/components/communities/DiscoveryHub";
+import { LiveBoardView } from "@/components/communities/LiveBoardView";
 
 export const revalidate = 60;
 
@@ -15,7 +15,7 @@ export async function generateMetadata({
   const { slug, cycle } = await params;
   const bundle = getCommunityBundle(slug, cycle);
   if (!bundle) {
-    return { title: "Board Not Found | Launchpad" };
+    return { title: `${slug} (${cycle}) | Launchpad Community` };
   }
   return {
     title: `${bundle.community.name} (${bundle.cycle.label}) | Launchpad`,
@@ -30,7 +30,13 @@ export default async function CommunityCyclePage({
 }) {
   const { slug, cycle } = await params;
   const bundle = getCommunityBundle(slug, cycle);
-  if (!bundle) notFound();
+  if (!bundle) {
+    return (
+      <Suspense fallback={<div className="text-xs text-muted-foreground">Loading board...</div>}>
+        <LiveBoardView slug={slug} cycle={cycle} />
+      </Suspense>
+    );
+  }
 
   const discoveryPrograms = bundle.programs.map(toDiscoveryItem);
 

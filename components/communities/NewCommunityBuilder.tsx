@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMutation } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-nextjs/components";
+import { api } from "@/convex/_generated/api";
 import {
   DEFAULT_DISCIPLINE_GROUPS,
   DEGREE_GROUPS_BY_LEVEL,
@@ -30,8 +32,13 @@ export function NewCommunityBuilder({
 }: {
   existing: CanonicalCommunitySummary[];
 }) {
+  const router = useRouter();
+  const createTracker = useMutation(api.communities.createTracker);
   const { user, loading } = useAuth();
   const isSignedIn = !loading && Boolean(user);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [duplicatePath, setDuplicatePath] = useState<string | null>(null);
 
   const searchParams = useSearchParams();
   const initialLevel =
@@ -397,11 +404,25 @@ export function NewCommunityBuilder({
           </div>
         </div>
 
+        {createError && (
+          <p className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-rose-300">
+            {createError}
+            {duplicatePath && (
+              <>
+                {" "}
+                <Link href={duplicatePath} className="underline text-foreground">
+                  Open existing board
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-border">
           <span className="text-muted-foreground">
             {blocked
               ? "Use the existing board linked above."
-              : "Saving opens once the community database is connected."}
+              : "Creates a canonical interview-only board."}
           </span>
           {blocked ? (
             <button
@@ -414,10 +435,45 @@ export function NewCommunityBuilder({
           ) : isSignedIn ? (
             <button
               type="button"
-              disabled
-              className="rounded-md bg-secondary px-4 py-2 font-medium text-muted-foreground cursor-not-allowed shrink-0"
+              disabled={creating || name.trim().length < 3}
+              onClick={async () => {
+                setCreating(true);
+                setCreateError(null);
+                setDuplicatePath(null);
+                try {
+                  const degObj = DEGREE_GROUPS_BY_LEVEL[level].find(
+                    (d) => d.slug === degreeGroup
+                  );
+                  const discObj = DISCIPLINE_OPTIONS.find(
+                    (d) => d.slug === effectiveFieldSlug
+                  );
+                  const res = await createTracker({
+                    name: name.trim(),
+                    level,
+                    disciplineSlug: effectiveFieldSlug,
+                    disciplineLabel: discObj?.label ?? effectiveFieldSlug,
+                    degreeGroup,
+                    degreeLabel: degObj?.label ?? degreeGroup,
+                    cycle,
+                    enabledModules: modules,
+                  });
+                  if (!res.created) {
+                    setCreateError(`A board already exists: ${res.existingName}.`);
+                    setDuplicatePath(res.sharePath);
+                    return;
+                  }
+                  router.push(res.sharePath);
+                } catch (err) {
+                  setCreateError(
+                    err instanceof Error ? err.message : "Could not create board."
+                  );
+                } finally {
+                  setCreating(false);
+                }
+              }}
+              className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 shrink-0"
             >
-              Create board (soon)
+              {creating ? "Creating..." : "Create board"}
             </button>
           ) : (
             <Link

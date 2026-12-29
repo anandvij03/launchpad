@@ -1,9 +1,13 @@
 import { getWorkOS, saveSession } from "@workos-inc/authkit-nextjs";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  consumeResendCooldown,
   getRequestClientInfo,
   getWorkosClientId,
   parseWorkosAuthError,
+  PENDING_VERIFICATION_COOKIE_NAME,
+  sealPendingVerificationPayload,
+  unsealPendingVerificationPayload,
 } from "@/lib/workosAuthServer";
 import { resolveSafeReturnPath } from "@/lib/workosRedirect";
 
@@ -109,15 +113,34 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "resend-verification") {
-      const userId = body.userId?.trim() || "";
-      if (!userId) {
-        return NextResponse.json(
-          { error: "Unable to resend verification code for this session. Try signing in again." },
-          { status: 400 }
-        );
+      // Fix #9: Resolve recipient strictly from the server-sealed pending challenge cookie.
+      // Ignore any client-supplied userId and return a uniform response across all cases.
+      const uniformOk = () =>
+        NextResponse.json({
+          ok: true,
+          message:
+            "If a verification challenge is active, a fresh code will arrive shortly.",
+        });
+
+      const sealed = request.cookies.get(PENDING_VERIFICATION_COOKIE_NAME)?.value;
+      const pending = sealed ? unsealPendingVerificationPayload(sealed) : null;
+      if (!pending) {
+        return uniformOk();
       }
-      await workos.userManagement.sendVerificationEmail({ userId });
-      return NextResponse.json({ ok: true });
+
+      const { ipAddress } = getRequestClientInfo(request);
+      if (!consumeResendCooldown(pending.userId, ipAddress || "")) {
+        return uniformOk();
+      }
+
+      try {
+        await workos.userManagement.sendVerificationEmail({
+          userId: pending.userId,
+        });
+      } catch {
+        // Uniform public response prevents account/challenge enumeration
+      }
+      return uniformOk();
     }
 
     if (action === "verify-radar") {
@@ -169,16 +192,35 @@ export async function POST(request: NextRequest) {
     const parsed = parseWorkosAuthError(error);
 
     if (parsed.code === "email_verification_required" && parsed.pendingAuthenticationToken) {
-      return NextResponse.json(
+      const response = NextResponse.json(
         {
           step: "email-verification",
           email,
           pendingAuthenticationToken: parsed.pendingAuthenticationToken,
-          userId: parsed.userId,
           message: parsed.message,
         },
         { status: 202 }
       );
+      if (parsed.userId) {
+        const isSecure =
+          request.url.startsWith("https://") ||
+          (process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI || "").startsWith("https://");
+        response.cookies.set(
+          PENDING_VERIFICATION_COOKIE_NAME,
+          sealPendingVerificationPayload({
+            userId: parsed.userId,
+            exp: Date.now() + 15 * 60 * 1000,
+          }),
+          {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: isSecure,
+            path: "/",
+            maxAge: 15 * 60,
+          }
+        );
+      }
+      return response;
     }
 
     if (

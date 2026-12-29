@@ -9,6 +9,7 @@ import { api } from "@/convex/_generated/api";
 import {
   ChevronDown,
   ChevronUp,
+  EyeOff,
   Loader2,
   LogIn,
   LogOut,
@@ -18,9 +19,12 @@ import {
 } from "lucide-react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { WorkspaceProvider, useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { FeatureTourProvider } from "@/components/help/FeatureTour";
 import { PublicLandingView } from "@/components/auth/PublicLandingView";
+import { UseCaseOnboardingGate } from "@/components/onboarding/UseCaseOnboardingGate";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Button } from "@/components/ui/button";
+import { getBlockedTrackForPath } from "@/lib/useCaseConfig";
 
 function MainWorkspaceGate({ children }: { children: React.ReactNode }) {
   const {
@@ -28,10 +32,15 @@ function MainWorkspaceGate({ children }: { children: React.ReactNode }) {
     authErrorDetails,
     activeWorkspace,
     activeWorkspaceId,
+    useCaseConfig,
+    viewScope,
+    isProfileLoading,
+    hasCompletedOnboarding,
     isLoading,
     isRetrying,
     retryWorkspaceInit,
   } = useWorkspace();
+  const pathname = usePathname();
   const { signOut } = useAuth();
   const acceptPolicies = useMutation(api.workspaces.acceptWorkspacePolicies);
 
@@ -258,6 +267,53 @@ function MainWorkspaceGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // Show one-time use-case onboarding right after policy consent
+  if (!isLoading && !isProfileLoading && !hasCompletedOnboarding) {
+    return <UseCaseOnboardingGate />;
+  }
+
+  const blockedTrack =
+    !isProfileLoading && pathname
+      ? getBlockedTrackForPath(pathname, useCaseConfig)
+      : null;
+
+  if (blockedTrack) {
+    const trackLabel = blockedTrack === "industry" ? "Industry Track" : "Academia Track";
+    return (
+      <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto bg-background">
+        <div className="max-w-md w-full rounded-2xl border border-border/70 bg-card p-6 sm:p-7 space-y-5 shadow-sm text-center">
+          <div className="h-11 w-11 rounded-xl bg-secondary/70 border border-border/60 flex items-center justify-center mx-auto">
+            <EyeOff className="h-5 w-5 text-muted-foreground" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-base font-semibold text-foreground tracking-tight">
+              {trackLabel} is hidden in {useCaseConfig.label} view
+            </h2>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Your {useCaseConfig.label} setup only shows{" "}
+              {useCaseConfig.tracks.academia ? "Academia" : "Industry"} tools.
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 pt-1">
+            <Link href="/">
+              <Button size="sm" className="text-xs">
+                Back to{" "}
+                {useCaseConfig.isMultiClient && viewScope === "cohort"
+                  ? useCaseConfig.navLabels.home
+                  : "Today"}
+              </Button>
+            </Link>
+            <Link href="/settings">
+              <Button variant="outline" size="sm" className="text-xs">
+                Account Settings
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return <>{children}</>;
 }
 
@@ -295,12 +351,14 @@ export function MainLayoutClient({
 
   return (
     <WorkspaceProvider>
-      <div className="flex flex-col md:flex-row h-dvh bg-background">
-        <Sidebar />
-        <main className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
-          <MainWorkspaceGate>{children}</MainWorkspaceGate>
-        </main>
-      </div>
+      <FeatureTourProvider>
+        <div className="flex flex-col md:flex-row h-dvh bg-background">
+          <Sidebar />
+          <main className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
+            <MainWorkspaceGate>{children}</MainWorkspaceGate>
+          </main>
+        </div>
+      </FeatureTourProvider>
     </WorkspaceProvider>
   );
 }

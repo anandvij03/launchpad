@@ -44,8 +44,8 @@ A living checklist tracking branding, legal compliance, security hardening, and 
 
 ## Up Next
 
-- [ ] **Remaining Security Checklist (`FIXES.md` Items #6–#12)**
-  - Shareable export allowlist (#6), archive import validation & origin/size checks (#7), resumable account deletion (#8), portal rate limits & signed export URLs (#9–#10), and CI/environment release gates (#11–#12).
+- [x] **Security Checklist (`FIXES.md` Items #6–#12)**
+  - Shareable allowlisted export + JSON preview (#6), archive schema/origin/redirect/byte/hash validation + staged blob cleanup (#7), resumable subject-bound account deletion jobs (#8), sealed-cookie verification resend cooldowns (#9), AI concurrency/budget/output validation + sanitized logging (#10), bounded catalog & subject crawl concurrency (#11), and read-only CI / SHA-pinned promotion without branch code execution (#12), backed by `tests/fixes6to12.test.mjs`.
 - [ ] **Local & Production End-to-End Verification**
   - Sync Convex schema & functions (`npx convex deploy` for production) and verify upload tickets + revocable `/portal/document` links end-to-end in deployment.
   - Note: after rollout, retire legacy unrevoked direct Convex storage URLs distributed before Fix #5.

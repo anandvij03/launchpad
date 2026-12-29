@@ -10,6 +10,12 @@ import {
   runWorkspaceAiJsonWithPrivacy,
 } from "./aiClient";
 import { scrubPrivateInfo } from "./piiScrub";
+import {
+  validateFacultyAlignmentOutput,
+  validateFitScoreOutput,
+  validateSopCritiqueOutput,
+  validateSopOutlineOutput,
+} from "./aiValidation";
 
 export const verifyWorkspaceEditor = internalQuery({
   args: { workspace_id: v.optional(v.id("workspaces")) },
@@ -137,7 +143,7 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
     const userPrompt = `Text to evaluate:\n\n${args.textToScore}`;
 
     // 3. Call Workspace AI Runner (BYOK or included workspace credits)
-    const result = await runWorkspaceAiJson<{ score: number; rationale: string }>(
+    const rawResult = await runWorkspaceAiJson<unknown>(
       ctx,
       {
         workspace_id: args.workspace_id,
@@ -147,6 +153,7 @@ Respond EXACTLY in this JSON format, with no markdown formatting or backticks ar
         creditCost: 1,
       }
     );
+    const result = validateFitScoreOutput(rawResult);
 
     // 4. Save to Database
     if (args.opportunityId) {
@@ -246,13 +253,14 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
 
     const userPrompt = `Essay Prompt:\n"${args.prompt}"`;
 
-    return await runWorkspaceAiJson(ctx, {
+    const rawOutline = await runWorkspaceAiJson<unknown>(ctx, {
       workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
       userContent: userPrompt,
       creditCost: 1,
     });
+    return validateSopOutlineOutput(rawOutline);
   },
 });
 
@@ -297,13 +305,14 @@ Respond strictly in this JSON format, with no markdown code fences or backticks:
   "actionable_suggestions": ["<concrete edit advice 1>", "<concrete edit advice 2>", "<concrete edit advice 3>"]
 }`;
 
-    return await runWorkspaceAiJson(ctx, {
+    const rawCritique = await runWorkspaceAiJson<unknown>(ctx, {
       workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
       userContent: `Draft to evaluate:\n\n${args.draftText}`,
       creditCost: 1,
     });
+    return validateSopCritiqueOutput(rawCritique);
   },
 });
 
@@ -339,13 +348,14 @@ Research Areas: ${args.researchAreas || "N/A"}
 Student Background / Interests: ${args.studentInterests || "Engineering & Applied Research"}
 Current Section Context: ${args.currentSectionDraft || "None"}`;
 
-    return await runWorkspaceAiJson(ctx, {
+    const rawAlignment = await runWorkspaceAiJson<unknown>(ctx, {
       workspace_id: args.workspace_id,
       title: "Launchpad SOP Studio",
       systemPrompt,
       userContent: userPrompt,
       creditCost: 1,
     });
+    return validateFacultyAlignmentOutput(rawAlignment);
   },
 });
 
