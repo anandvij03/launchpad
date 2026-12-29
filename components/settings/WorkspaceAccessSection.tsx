@@ -5,6 +5,10 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import {
+  ADVISOR_TYPE_LABELS,
+  type AdvisorType,
+} from "@/lib/useCaseConfig";
 import { useNow } from "@/lib/hooks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +24,17 @@ import {
   Save,
   AlertCircle,
 } from "lucide-react";
+
+const ADVISOR_BADGE_CLASSES: Record<AdvisorType, string> = {
+  admissions_counselor:
+    "bg-academia/10 text-academia border-academia/25",
+  job_agent:
+    "bg-industry/10 text-industry border-industry/25",
+  career_counselor:
+    "bg-primary/10 text-primary border-primary/25",
+  collaborator:
+    "bg-secondary text-muted-foreground border-border/60",
+};
 
 export function WorkspaceAccessSection() {
   const {
@@ -48,7 +63,10 @@ export function WorkspaceAccessSection() {
   const wsName = wsNameDraft ?? activeWorkspace?.name ?? "";
   const setWsName = (value: string) => setWsNameDraft(value);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"viewer" | "editor">("viewer");
+  const [inviteRole, setInviteRole] = useState<"viewer" | "editor">("editor");
+  const [inviteAdvisorType, setInviteAdvisorType] = useState<AdvisorType>(
+    "admissions_counselor"
+  );
   const [isSavingName, setIsSavingName] = useState(false);
   const [isInviting, setIsInviting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -73,18 +91,32 @@ export function WorkspaceAccessSection() {
     setIsInviting(true);
     setFeedback(null);
     try {
-      await addOrUpdateMember({
-        workspaceId: activeWorkspaceId,
-        email: inviteEmail,
-        role: inviteRole,
-      });
+      try {
+        await addOrUpdateMember({
+          workspaceId: activeWorkspaceId,
+          email: inviteEmail,
+          role: inviteRole,
+          advisor_type: inviteAdvisorType,
+        });
+      } catch (innerErr: any) {
+        const msg = String(innerErr?.message || "");
+        if (msg.includes("ArgumentValidationError") && msg.includes("advisor_type")) {
+          await addOrUpdateMember({
+            workspaceId: activeWorkspaceId,
+            email: inviteEmail,
+            role: inviteRole,
+          });
+        } else {
+          throw innerErr;
+        }
+      }
       setInviteEmail("");
       setFeedback({
         type: "ok",
-        text: `Whitelisted ${inviteEmail.trim().toLowerCase()} with ${inviteRole === "editor" ? "Editor" : "Read-Only Viewer"} access.`,
+        text: `Invited ${inviteEmail.trim().toLowerCase()} as ${ADVISOR_TYPE_LABELS[inviteAdvisorType]} (${inviteRole === "editor" ? "Editor" : "Read-Only Viewer"}).`,
       });
     } catch (err: any) {
-      setFeedback({ type: "err", text: err?.message || "Failed to add whitelist entry." });
+      setFeedback({ type: "err", text: err?.message || "Failed to add advisor." });
     } finally {
       setIsInviting(false);
     }
@@ -92,19 +124,37 @@ export function WorkspaceAccessSection() {
 
   const handleChangeMemberRole = async (
     email: string,
-    nextRole: "viewer" | "editor"
+    nextRole: "viewer" | "editor",
+    advisorType?: AdvisorType
   ) => {
     if (!activeWorkspaceId) return;
     setFeedback(null);
     try {
-      await addOrUpdateMember({
-        workspaceId: activeWorkspaceId,
-        email,
-        role: nextRole,
+      try {
+        await addOrUpdateMember({
+          workspaceId: activeWorkspaceId,
+          email,
+          role: nextRole,
+          ...(advisorType ? { advisor_type: advisorType } : {}),
+        });
+      } catch (innerErr: any) {
+        const msg = String(innerErr?.message || "");
+        if (msg.includes("ArgumentValidationError") && msg.includes("advisor_type")) {
+          await addOrUpdateMember({
+            workspaceId: activeWorkspaceId,
+            email,
+            role: nextRole,
+          });
+        } else {
+          throw innerErr;
+        }
+      }
+      setFeedback({
+        type: "ok",
+        text: `Updated access for ${email}.`,
       });
-      setFeedback({ type: "ok", text: `Updated ${email} to ${nextRole}.` });
     } catch (err: any) {
-      setFeedback({ type: "err", text: err?.message || "Failed to update role." });
+      setFeedback({ type: "err", text: err?.message || "Failed to update access." });
     }
   };
 
@@ -138,10 +188,10 @@ export function WorkspaceAccessSection() {
         <div>
           <h2 className="text-xl font-semibold flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
-            Workspace &amp; Access Whitelist
+            Counselors, Advisors &amp; Access
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Control which email addresses can log into this workspace to view or help edit your applications.
+            Add your admissions counselor, job agent, career counselor, or collaborators so they can view or help manage your applications.
           </p>
         </div>
         {activeWorkspace && (
@@ -188,15 +238,18 @@ export function WorkspaceAccessSection() {
       )}
 
       {isLoading || !activeWorkspace ? (
-        <div className="text-xs text-muted-foreground py-3">Loading workspace access...</div>
+        <div className="text-xs text-muted-foreground py-3">Loading access settings...</div>
       ) : !isOwner ? (
         <div className="p-4 rounded-lg bg-secondary/30 border border-border/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1">
             <div className="text-sm font-medium text-foreground">
-              Viewing <span className="text-primary">{activeWorkspace.name}</span>
+              Viewing{" "}
+              <span className="text-primary">
+                {activeWorkspace.owner_display_name || activeWorkspace.name}
+              </span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Owner: {activeWorkspace.owner_email || activeWorkspace.owner_username || "Owner"} • Only the workspace owner can manage the email whitelist.
+              Owner: {activeWorkspace.owner_email || activeWorkspace.owner_username || "Owner"} • Only the account owner can manage counselors and access.
             </p>
           </div>
           {personalWs && personalWs._id !== activeWorkspace._id && (
@@ -205,7 +258,7 @@ export function WorkspaceAccessSection() {
               size="sm"
               onClick={() => setActiveWorkspaceId(personalWs._id)}
             >
-              Switch to My Workspace
+              Switch to My Account
             </Button>
           )}
         </div>
@@ -234,131 +287,180 @@ export function WorkspaceAccessSection() {
             </Button>
           </div>
 
-          {/* Add Email to Whitelist */}
-          <form onSubmit={handleInvite} className="pt-2 border-t border-border/50 space-y-3">
+          {/* Add Counselor / Job Agent / Collaborator */}
+          <form onSubmit={handleInvite} className="pt-3 border-t border-border/50 space-y-3">
             <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-              Add Email to Whitelist
+              Add a Counselor, Job Agent, or Collaborator
             </label>
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
               <Input
                 type="email"
-                placeholder="collaborator@example.com"
+                placeholder="counselor@example.com"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
-                className="flex-1"
+                className="sm:col-span-5"
                 required
               />
               <select
+                value={inviteAdvisorType}
+                onChange={(e) => setInviteAdvisorType(e.target.value as AdvisorType)}
+                className="sm:col-span-3 h-9 rounded-md border border-input bg-secondary/50 px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                title="Advisor type"
+              >
+                <option value="admissions_counselor">Admissions Counselor</option>
+                <option value="job_agent">Job Agent</option>
+                <option value="career_counselor">Career Counselor</option>
+                <option value="collaborator">Collaborator</option>
+              </select>
+              <select
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as "viewer" | "editor")}
-                className="h-9 rounded-md border border-input bg-secondary/50 px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="sm:col-span-2 h-9 rounded-md border border-input bg-secondary/50 px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                title="Permission level"
               >
-                <option value="viewer">Viewer (Read-Only)</option>
-                <option value="editor">Editor (Can Help Edit)</option>
+                <option value="editor">Can Edit</option>
+                <option value="viewer">Read-Only</option>
               </select>
-              <Button type="submit" disabled={isInviting || !inviteEmail.trim()}>
-                <UserPlus className="h-4 w-4 mr-1.5" />
-                {isInviting ? "Adding..." : "Whitelist Email"}
+              <Button
+                type="submit"
+                disabled={isInviting || !inviteEmail.trim()}
+                className="sm:col-span-2 h-9 text-xs"
+              >
+                <UserPlus className="h-3.5 w-3.5 mr-1.5" />
+                {isInviting ? "Adding..." : "Add"}
               </Button>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              New invitations expire after seven days. The recipient must sign in with the verified email address. Submit the address again to renew a pending invitation.
+              Invitations expire after seven days. Once they sign in with that verified email, your name and progress appear in their dashboard.
             </p>
           </form>
 
-          {/* Existing Whitelist Entries */}
+          {/* Existing Advisors & Whitelist Entries */}
           <div className="space-y-2 pt-2">
             <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Whitelisted Accounts ({members.filter((m) => m.status === "active" && m.user_id).length} active)
+              Added People ({members.filter((m) => m.status === "active" && m.user_id).length} active)
             </div>
             {members.length === 0 ? (
               <div className="text-xs text-muted-foreground italic py-3 px-3 rounded-lg bg-secondary/20 border border-border/40">
-                No other emails whitelisted yet. Only you can access this workspace.
+                No counselors, agents, or collaborators added yet. Only you can access your account.
               </div>
             ) : (
               <div className="divide-y divide-border/50 rounded-lg border border-border/50 bg-secondary/10">
-                {members.map((m) => (
-                  <div
-                    key={m._id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium truncate">{m.email}</span>
-                        {m.status === "revoked" ? (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive border border-destructive/30">
-                            Revoked
+                {members.map((m) => {
+                  const advisorType: AdvisorType = m.advisor_type || "collaborator";
+                  return (
+                    <div
+                      key={m._id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium truncate">
+                            {m.display_name || m.email}
                           </span>
-                        ) : m.user_id ? (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                            Joined
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${ADVISOR_BADGE_CLASSES[advisorType]}`}
+                          >
+                            {ADVISOR_TYPE_LABELS[advisorType]}
                           </span>
-                        ) : (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                            {(m.invite_expires_at ?? 0) > now ? "Pending sign-in" : "Renew invitation"}
-                          </span>
+                          {m.status === "revoked" ? (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-destructive/15 text-destructive border border-destructive/30">
+                              Revoked
+                            </span>
+                          ) : m.user_id ? (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              Joined
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                              {(m.invite_expires_at ?? 0) > now ? "Pending sign-in" : "Renew invitation"}
+                            </span>
+                          )}
+                        </div>
+                        {m.display_name && (
+                          <div className="text-xs text-muted-foreground">{m.email}</div>
                         )}
                       </div>
-                      {m.display_name && (
-                        <div className="text-xs text-muted-foreground">{m.display_name}</div>
-                      )}
-                    </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <select
-                        value={m.role === "editor" ? "editor" : "viewer"}
-                        onChange={(e) =>
-                          handleChangeMemberRole(m.email, e.target.value as "viewer" | "editor")
-                        }
-                        className="h-8 rounded border border-input bg-background px-2 text-xs text-foreground"
-                        title="Permission level"
-                      >
-                        <option value="viewer">Viewer (Read-Only)</option>
-                        <option value="editor">Editor (Can Edit)</option>
-                      </select>
-
-                      {m.status === "active" ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRevoke(m._id, m.email)}
-                          className="h-8 px-2 text-xs text-amber-400 hover:text-amber-300"
-                          title="Revoke access"
-                        >
-                          <Ban className="h-3.5 w-3.5 mr-1" />
-                          Revoke
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        <select
+                          value={advisorType}
+                          onChange={(e) =>
                             handleChangeMemberRole(
                               m.email,
-                              m.role === "editor" ? "editor" : "viewer"
+                              m.role === "editor" ? "editor" : "viewer",
+                              e.target.value as AdvisorType
                             )
                           }
-                          className="h-8 px-2 text-xs text-emerald-400 hover:text-emerald-300"
+                          className="h-8 rounded border border-input bg-background px-2 text-xs text-foreground"
+                          title="Advisor type"
                         >
-                          Restore
-                        </Button>
-                      )}
+                          <option value="admissions_counselor">Admissions Counselor</option>
+                          <option value="job_agent">Job Agent</option>
+                          <option value="career_counselor">Career Counselor</option>
+                          <option value="collaborator">Collaborator</option>
+                        </select>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleRemove(m._id)}
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        title="Delete entry"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                        <select
+                          value={m.role === "editor" ? "editor" : "viewer"}
+                          onChange={(e) =>
+                            handleChangeMemberRole(
+                              m.email,
+                              e.target.value as "viewer" | "editor",
+                              advisorType
+                            )
+                          }
+                          className="h-8 rounded border border-input bg-background px-2 text-xs text-foreground"
+                          title="Permission level"
+                        >
+                          <option value="viewer">Viewer (Read-Only)</option>
+                          <option value="editor">Editor (Can Edit)</option>
+                        </select>
+
+                        {m.status === "active" ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRevoke(m._id, m.email)}
+                            className="h-8 px-2 text-xs text-amber-400 hover:text-amber-300"
+                            title="Revoke access"
+                          >
+                            <Ban className="h-3.5 w-3.5 mr-1" />
+                            Revoke
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              handleChangeMemberRole(
+                                m.email,
+                                m.role === "editor" ? "editor" : "viewer",
+                                advisorType
+                              )
+                            }
+                            className="h-8 px-2 text-xs text-emerald-400 hover:text-emerald-300"
+                          >
+                            Restore
+                          </Button>
+                        )}
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemove(m._id)}
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          title="Delete entry"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

@@ -4,7 +4,7 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { api } from "@/convex/_generated/api";
-import { useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useWorkspace, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { AlertTriangle, ChevronRight } from "lucide-react";
 import { SystemMapHeader } from "./SystemMapHeader";
 import { UpcomingTimelineView } from "./UpcomingTimelineView";
@@ -24,29 +24,82 @@ const SystemReadinessDialog = dynamic(
 );
 
 export function TodayDashboard() {
+  const { useCaseConfig } = useWorkspace();
   const data = useWorkspaceQuery(api.systemMap.getSystemMapData);
+  const { academia: allowAcademia, industry: allowIndustry } = useCaseConfig.tracks;
+  const showBothTracks = allowAcademia && allowIndustry;
 
-  const [selectedTrack, setSelectedTrack] = useState<"all" | "academia" | "industry">("all");
+  const [trackOverride, setTrackOverride] = useState<"all" | "academia" | "industry" | null>(null);
+  const selectedTrack: "all" | "academia" | "industry" = !showBothTracks
+    ? allowAcademia
+      ? "academia"
+      : "industry"
+    : trackOverride ?? "all";
+  const setSelectedTrack = setTrackOverride;
   const [viewMode, setViewMode] = useState<"timeline" | "decision_map">("timeline");
   const [alertsDismissed, setAlertsDismissed] = useState<Record<string, boolean>>({});
   const [pendingDecisionsOpen, setPendingDecisionsOpen] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
 
-  const effectiveTimeline = data?.timeline ?? [];
-  const effectivePendingDecisions = data?.pendingDecisions ?? [];
+  const effectiveTimeline = useMemo(
+    () =>
+      (data?.timeline ?? []).filter((item) =>
+        item.track === "academia" ? allowAcademia : allowIndustry
+      ),
+    [data?.timeline, allowAcademia, allowIndustry]
+  );
+  const effectivePendingDecisions = useMemo(
+    () =>
+      (data?.pendingDecisions ?? []).filter((item) =>
+        item.track === "academia" ? allowAcademia : allowIndustry
+      ),
+    [data?.pendingDecisions, allowAcademia, allowIndustry]
+  );
   const effectiveFunnel = data?.funnel;
   const effectiveDecisionForks = data?.decisionForks;
-  const effectiveStats = data?.stats;
 
-  // Filter alerts by track and dismissed state
   const activeAlerts = useMemo(() => {
     const alerts = data?.alerts ?? [];
     return alerts.filter((alert) => {
+      if (!(alert.track === "academia" ? allowAcademia : allowIndustry)) return false;
       if (alertsDismissed[alert.id]) return false;
       if (selectedTrack !== "all" && alert.track !== selectedTrack) return false;
       return true;
     });
-  }, [data?.alerts, selectedTrack, alertsDismissed]);
+  }, [data?.alerts, selectedTrack, alertsDismissed, allowAcademia, allowIndustry]);
+
+  const effectiveStats = useMemo(() => {
+    if (!data?.stats) return undefined;
+    if (showBothTracks) return data.stats;
+    const upcoming30d = effectiveTimeline.filter(
+      (item) => item.daysLeft >= 0 && item.daysLeft <= 30 && !item.details?.no_imminent_deadline
+    );
+    const nextMilestone =
+      effectiveTimeline.find(
+        (item) => item.daysLeft >= -1 && !item.details?.no_imminent_deadline
+      ) ?? null;
+    const scopedAlertsCount = (data.alerts ?? []).filter((a) =>
+      a.track === "academia" ? allowAcademia : allowIndustry
+    ).length;
+
+    return {
+      ...data.stats,
+      nextMilestone,
+      upcoming30dCount: upcoming30d.length,
+      pendingDecisionsCount: effectivePendingDecisions.length,
+      alertsCount: scopedAlertsCount,
+      totalTrackedAcademia: allowAcademia ? data.stats.totalTrackedAcademia : 0,
+      totalTrackedIndustry: allowIndustry ? data.stats.totalTrackedIndustry : 0,
+    };
+  }, [
+    data?.stats,
+    data?.alerts,
+    showBothTracks,
+    effectiveTimeline,
+    effectivePendingDecisions,
+    allowAcademia,
+    allowIndustry,
+  ]);
 
   const handleJumpTo30d = () => {
     setViewMode("timeline");
@@ -106,6 +159,7 @@ export function TodayDashboard() {
         onJumpTo30d={handleJumpTo30d}
         onOpenPendingDecisions={handleOpenPendingDecisions}
         onJumpToBottlenecks={handleJumpToBottlenecks}
+        allowedTracks={useCaseConfig.tracks}
       />
 
       {/* ─── 2. READINESS & BOTTLENECK ALERTS BANNER ──────────────────────── */}

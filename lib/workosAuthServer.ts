@@ -6,6 +6,88 @@ import type { NextRequest } from "next/server";
 dns.setDefaultResultOrder("ipv4first");
 
 export const OAUTH_PKCE_COOKIE_NAME = "launchpad_oauth_pkce";
+export const PENDING_VERIFICATION_COOKIE_NAME = "launchpad_pending_verify";
+export const RESEND_COOLDOWN_MS = 60 * 1000;
+
+export interface PendingVerificationPayload {
+  userId: string;
+  exp: number;
+}
+
+const recipientCooldowns = new Map<string, number>();
+const clientCooldowns = new Map<string, number>();
+
+export function sealPendingVerificationPayload(
+  payload: PendingVerificationPayload
+): string {
+  const key = getCookieCipherKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8");
+  const encrypted = Buffer.concat([cipher.update(encoded), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, tag, encrypted]).toString("base64url");
+}
+
+export function unsealPendingVerificationPayload(
+  token: string
+): PendingVerificationPayload | null {
+  try {
+    const raw = Buffer.from(token, "base64url");
+    if (raw.length < 29) return null;
+    const iv = raw.subarray(0, 12);
+    const tag = raw.subarray(12, 28);
+    const ciphertext = raw.subarray(28);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", getCookieCipherKey(), iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+    const parsed = JSON.parse(decrypted) as Partial<PendingVerificationPayload>;
+    if (
+      typeof parsed.userId !== "string" ||
+      !parsed.userId.trim() ||
+      typeof parsed.exp !== "number" ||
+      parsed.exp < Date.now()
+    ) {
+      return null;
+    }
+    return { userId: parsed.userId, exp: parsed.exp };
+  } catch {
+    return null;
+  }
+}
+
+export function consumeResendCooldown(
+  recipientKey: string,
+  clientKey: string,
+  cooldownMs = RESEND_COOLDOWN_MS,
+  now = Date.now()
+): boolean {
+  const prune = (map: Map<string, number>) => {
+    if (map.size > 2000) {
+      for (const [k, exp] of map) {
+        if (exp <= now) map.delete(k);
+      }
+    }
+  };
+  prune(recipientCooldowns);
+  prune(clientCooldowns);
+
+  const recUntil = recipientCooldowns.get(recipientKey) ?? 0;
+  const cliUntil = clientKey ? (clientCooldowns.get(clientKey) ?? 0) : 0;
+  if (recUntil > now || cliUntil > now) {
+    return false;
+  }
+  recipientCooldowns.set(recipientKey, now + cooldownMs);
+  if (clientKey) {
+    clientCooldowns.set(clientKey, now + cooldownMs);
+  }
+  return true;
+}
+
+export function resetResendCooldownsForTest(): void {
+  recipientCooldowns.clear();
+  clientCooldowns.clear();
+}
 
 export interface OAuthPkcePayload {
   state: string;

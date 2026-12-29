@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Id } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
-import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useWorkspace, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { Button } from "@/components/ui/button";
 import { cn, formatDate } from "@/lib/utils";
 import { EighthSemNoteModal } from "@/components/notes/EighthSemNoteModal";
@@ -13,10 +13,21 @@ import { useFeedback } from "@/components/ui/feedback";
 
 export default function NotesPage() {
   const { confirm } = useFeedback();
-  const [activeTab, setActiveTab] = useState<"all" | "8th_sem" | "masters">("all");
-  
-  const notes = useWorkspaceQuery(api.notes.list, { 
-    track: activeTab === "all" ? undefined : activeTab 
+  const { useCaseConfig } = useWorkspace();
+  const showAcademia = useCaseConfig.tracks.academia;
+  const showIndustry = useCaseConfig.tracks.industry;
+  const showBothTracks = showAcademia && showIndustry;
+
+  const [tabOverride, setTabOverride] = useState<"all" | "8th_sem" | "masters">("all");
+  const activeTab: "all" | "8th_sem" | "masters" = !showBothTracks
+    ? showAcademia
+      ? "masters"
+      : "8th_sem"
+    : tabOverride;
+  const setActiveTab = setTabOverride;
+
+  const notes = useWorkspaceQuery(api.notes.list, {
+    track: activeTab === "all" ? undefined : activeTab,
   });
   
   const removeNote = useWorkspaceMutation(api.notes.remove);
@@ -50,42 +61,48 @@ export default function NotesPage() {
           <p className="text-sm text-muted-foreground mt-1">Decision log and updates.</p>
         </div>
         <div className="flex gap-2">
-          <EighthSemNoteModal>
-            <Button variant="outline" className="text-industry border-industry/50 hover:bg-industry/10 h-8">
-              <Briefcase className="h-4 w-4 mr-2" />
-              Log Industry Note
-            </Button>
-          </EighthSemNoteModal>
-          <MastersNoteModal>
-            <Button variant="outline" className="text-academia border-academia/50 hover:bg-academia/10 h-8">
-              <GraduationCap className="h-4 w-4 mr-2" />
-              Log Master's Note
-            </Button>
-          </MastersNoteModal>
+          {showIndustry && (
+            <EighthSemNoteModal>
+              <Button variant="outline" className="text-industry border-industry/50 hover:bg-industry/10 h-8">
+                <Briefcase className="h-4 w-4 mr-2" />
+                Log Industry Note
+              </Button>
+            </EighthSemNoteModal>
+          )}
+          {showAcademia && (
+            <MastersNoteModal>
+              <Button variant="outline" className="text-academia border-academia/50 hover:bg-academia/10 h-8">
+                <GraduationCap className="h-4 w-4 mr-2" />
+                Log Master&apos;s Note
+              </Button>
+            </MastersNoteModal>
+          )}
         </div>
       </header>
 
       <main className="flex-1 overflow-y-auto p-6 max-w-4xl">
-        <div className="mb-6 flex gap-2 border-b border-border/50 pb-2">
-          <button 
-            onClick={() => setActiveTab("all")}
-            className={cn("px-4 py-1.5 text-sm font-medium rounded-t-md transition-colors", activeTab === "all" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}
-          >
-            All Logs
-          </button>
-          <button 
-            onClick={() => setActiveTab("8th_sem")}
-            className={cn("px-4 py-1.5 text-sm font-medium rounded-t-md transition-colors", activeTab === "8th_sem" ? "bg-industry/20 text-industry" : "text-muted-foreground hover:text-foreground")}
-          >
-            Industry Track
-          </button>
-          <button 
-            onClick={() => setActiveTab("masters")}
-            className={cn("px-4 py-1.5 text-sm font-medium rounded-t-md transition-colors", activeTab === "masters" ? "bg-academia/20 text-academia" : "text-muted-foreground hover:text-foreground")}
-          >
-            Master's Track
-          </button>
-        </div>
+        {showBothTracks && (
+          <div className="mb-6 flex gap-2 border-b border-border/50 pb-2">
+            <button
+              onClick={() => setActiveTab("all")}
+              className={cn("px-4 py-1.5 text-sm font-medium rounded-t-md transition-colors", activeTab === "all" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}
+            >
+              All Logs
+            </button>
+            <button
+              onClick={() => setActiveTab("8th_sem")}
+              className={cn("px-4 py-1.5 text-sm font-medium rounded-t-md transition-colors", activeTab === "8th_sem" ? "bg-industry/20 text-industry" : "text-muted-foreground hover:text-foreground")}
+            >
+              Industry Track
+            </button>
+            <button
+              onClick={() => setActiveTab("masters")}
+              className={cn("px-4 py-1.5 text-sm font-medium rounded-t-md transition-colors", activeTab === "masters" ? "bg-academia/20 text-academia" : "text-muted-foreground hover:text-foreground")}
+            >
+              Master&apos;s Track
+            </button>
+          </div>
+        )}
 
         <div className="space-y-4">
           {notes === undefined ? (

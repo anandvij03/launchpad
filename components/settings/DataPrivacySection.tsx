@@ -11,6 +11,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import {
+  fetchValidatedArchiveBlob,
+  getApprovedArchiveOrigins,
+  MAX_IMPORT_FILE_BYTES,
+  MAX_IMPORT_JSON_BYTES,
+  MAX_IMPORT_TOTAL_BYTES,
+  validateArchiveSchema,
+} from "@/lib/archiveValidation";
+import { formatUserErrorMessage } from "@/lib/utils";
+import {
   AlertTriangle,
   CheckCircle2,
   Download,
@@ -23,24 +32,31 @@ import {
 
 interface ImportPreviewSummary {
   fileName: string;
+  schemaVersion: number;
   exportedAt?: string;
   payload: Record<string, any>;
   counts: Array<{ label: string; count: number }>;
   storageDocsCount: number;
+  warnings: string[];
 }
 
 export function DataPrivacySection() {
   const router = useRouter();
   const convex = useConvex();
   const { activeWorkspace, activeWorkspaceId, isOwner } = useWorkspace();
-  const deleteOwnedWorkspace = useMutation(api.workspaces.deleteOwnedWorkspace);
   const importWorkspaceData = useMutation(api.workspaces.importWorkspaceData);
+  const deleteStagedUploads = useMutation(api.workspaces.deleteStagedUploads);
   const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [exportMode, setExportMode] = useState<"full" | "redacted" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [redactedPreview, setRedactedPreview] = useState<{
+    filename: string;
+    json: string;
+    payload: unknown;
+  } | null>(null);
 
   const [importPreview, setImportPreview] = useState<ImportPreviewSummary | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -50,6 +66,7 @@ export function DataPrivacySection() {
     totalInserted: number;
     totalSkipped: number;
     blobsReuploaded: number;
+    skippedFiles: Array<{ label: string; reason: string }>;
   } | null>(null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -80,7 +97,11 @@ export function DataPrivacySection() {
         const payload = await convex.query(api.workspaces.exportRedactedWorkspaceData, {
           workspaceId: activeWorkspaceId,
         });
-        downloadJson(payload, `launchpad_redacted_export_${dateStr}.json`);
+        setRedactedPreview({
+          filename: `launchpad_shareable_summary_${dateStr}.json`,
+          json: JSON.stringify(payload, null, 2),
+          payload,
+        });
       } else {
         const payload = await convex.query(api.workspaces.exportWorkspaceData, {
           workspaceId: activeWorkspaceId,
@@ -88,7 +109,7 @@ export function DataPrivacySection() {
         downloadJson(payload, `launchpad_full_export_${dateStr}.json`);
       }
     } catch (err: any) {
-      setExportError(err?.message || "Failed to export workspace data.");
+      setExportError(formatUserErrorMessage(err, "Failed to export workspace data."));
     } finally {
       setExportMode(null);
     }
@@ -103,56 +124,47 @@ export function DataPrivacySection() {
     setImportResult(null);
 
     try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as Record<string, any>;
-
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new Error("Invalid file: expected a Launchpad JSON export object.");
-      }
-      if (parsed.redacted === true) {
+      if (file.size > MAX_IMPORT_JSON_BYTES) {
         throw new Error(
-          "This is a redacted export and cannot be imported. Export a Full Personal Archive (Unredacted JSON) from your source workspace first."
+          `Archive file is too large (${Math.round(file.size / 1024 / 1024)} MB > ${Math.round(MAX_IMPORT_JSON_BYTES / 1024 / 1024)} MB limit).`
         );
       }
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, any>;
+      const validated = validateArchiveSchema(parsed);
 
-      const tableSpecs = [
-        { key: "organizations", label: "Organizations" },
-        { key: "persons", label: "Contacts & Recommenders" },
-        { key: "programs", label: "Grad Programs" },
-        { key: "grad_applications", label: "Grad Applications" },
-        { key: "opportunities", label: "Industry Opportunities" },
-        { key: "applications", label: "Industry Applications" },
-        { key: "documents", label: "Documents" },
-        { key: "essay_drafts", label: "SOP / Essay Drafts" },
-        { key: "test_preps", label: "Test Prep Logs" },
-        { key: "scholarships", label: "Scholarships" },
-        { key: "notes", label: "Notes" },
-        { key: "deadline_events", label: "Deadlines" },
-      ];
+      const labelMap: Record<string, string> = {
+        organizations: "Organizations",
+        persons: "Contacts & Recommenders",
+        programs: "Grad Programs",
+        grad_applications: "Grad Applications",
+        opportunities: "Industry Opportunities",
+        applications: "Industry Applications",
+        documents: "Documents",
+        essay_drafts: "SOP / Essay Drafts",
+        test_preps: "Test Prep Logs",
+        scholarships: "Scholarships",
+        notes: "Notes",
+        deadline_events: "Deadlines",
+        recommender_messages: "Recommender Messages",
+      };
 
-      const counts = tableSpecs
-        .map(({ key, label }) => ({
-          label,
-          count: Array.isArray(parsed[key]) ? parsed[key].length : 0,
-        }))
-        .filter((item) => item.count > 0);
-
-      if (counts.length === 0) {
-        throw new Error("No importable Launchpad records were found in this JSON file.");
-      }
-
-      const docs = Array.isArray(parsed.documents) ? parsed.documents : [];
-      const storageDocsCount = docs.filter((d: any) => Boolean(d?.storage_id && d?.file_url)).length;
+      const counts = validated.tableCounts.map(({ key, count }) => ({
+        label: labelMap[key] || key,
+        count,
+      }));
 
       setImportPreview({
         fileName: file.name,
+        schemaVersion: validated.schemaVersion,
         exportedAt: typeof parsed.exported_at === "string" ? parsed.exported_at : undefined,
         payload: parsed,
         counts,
-        storageDocsCount,
+        storageDocsCount: validated.storageDocsCount,
+        warnings: validated.warnings,
       });
     } catch (err: any) {
-      setImportError(err?.message || "Failed to read JSON export file.");
+      setImportError(formatUserErrorMessage(err, "Failed to read JSON export file."));
     }
   };
 
@@ -160,10 +172,17 @@ export function DataPrivacySection() {
     if (!activeWorkspaceId || !importPreview) return;
     setIsImporting(true);
     setImportError(null);
-    setImportStatusText("Preparing records...");
+    setImportStatusText("Validating archive...");
+
+    const stagedStorageIds: Id<"_storage">[] = [];
+    const reloadedBlobs: Array<{ old_doc_id: string; storage_id: Id<"_storage"> }> = [];
+    const skippedFiles: Array<{ label: string; reason: string }> = [];
 
     try {
-      const reloadedBlobs: Array<{ old_doc_id: string; storage_id: Id<"_storage"> }> = [];
+      const approvedOrigins = getApprovedArchiveOrigins(
+        process.env.NEXT_PUBLIC_CONVEX_URL,
+        process.env.NEXT_PUBLIC_ARCHIVE_ALLOWED_ORIGINS
+      );
       const docs = Array.isArray(importPreview.payload.documents)
         ? importPreview.payload.documents
         : [];
@@ -171,26 +190,61 @@ export function DataPrivacySection() {
 
       if (docsWithBlobs.length > 0) {
         setImportStatusText(`Migrating ${docsWithBlobs.length} stored file(s)...`);
+        let totalBytes = 0;
+
         for (const doc of docsWithBlobs) {
           const oldId = String(doc._id || doc.id || "");
-          if (!oldId || !doc.file_url) continue;
+          const label = String(doc.title || doc.file_name || oldId || "Document");
+          if (!oldId || typeof doc.file_url !== "string") {
+            skippedFiles.push({ label, reason: "Missing document ID or file URL" });
+            continue;
+          }
+          if (approvedOrigins.length === 0) {
+            skippedFiles.push({ label, reason: "No approved storage origins configured" });
+            continue;
+          }
+
           try {
-            const resp = await fetch(doc.file_url);
-            if (!resp.ok) continue;
-            const blob = await resp.blob();
+            const remainingBytes = MAX_IMPORT_TOTAL_BYTES - totalBytes;
+            if (remainingBytes <= 0) {
+              skippedFiles.push({
+                label,
+                reason: "Total import file transfer limit reached",
+              });
+              continue;
+            }
+            const maxAllowed = Math.min(MAX_IMPORT_FILE_BYTES, remainingBytes);
+            const expectedSha256 =
+              typeof doc.storage_sha256 === "string" ? doc.storage_sha256 : undefined;
+            const fetched = await fetchValidatedArchiveBlob(doc.file_url, {
+              approvedOrigins,
+              maxBytes: maxAllowed,
+              expectedSha256,
+            });
+            totalBytes += fetched.byteLength;
+
             const uploadUrl = await generateUploadUrl({ workspace_id: activeWorkspaceId });
             const uploadResp = await fetch(uploadUrl, {
               method: "POST",
-              headers: { "Content-Type": blob.type || "application/octet-stream" },
-              body: blob,
+              headers: { "Content-Type": fetched.blob.type || "application/octet-stream" },
+              body: fetched.blob,
             });
-            if (!uploadResp.ok) continue;
+            if (!uploadResp.ok) {
+              skippedFiles.push({ label, reason: `Upload failed (HTTP ${uploadResp.status})` });
+              continue;
+            }
             const { storageId } = (await uploadResp.json()) as { storageId?: Id<"_storage"> };
             if (storageId) {
+              stagedStorageIds.push(storageId);
               reloadedBlobs.push({ old_doc_id: oldId, storage_id: storageId });
+            } else {
+              skippedFiles.push({ label, reason: "Upload returned no storage ID" });
             }
-          } catch {
-            // Gracefully fall back to existing URL if a source storage blob is unreachable
+          } catch (err) {
+            skippedFiles.push({
+              label,
+              reason: err instanceof Error ? err.message : "File validation/transfer failed",
+            });
           }
         }
       }
@@ -206,10 +260,17 @@ export function DataPrivacySection() {
         totalInserted: result.totalInserted,
         totalSkipped: result.totalSkipped,
         blobsReuploaded: reloadedBlobs.length,
+        skippedFiles,
       });
       setImportPreview(null);
     } catch (err: any) {
-      setImportError(err?.message || "Failed to import workspace archive.");
+      if (stagedStorageIds.length > 0) {
+        await deleteStagedUploads({
+          workspaceId: activeWorkspaceId,
+          storageIds: stagedStorageIds,
+        }).catch(() => {});
+      }
+      setImportError(formatUserErrorMessage(err, "Failed to import workspace archive."));
     } finally {
       setIsImporting(false);
       setImportStatusText(null);
@@ -223,24 +284,35 @@ export function DataPrivacySection() {
     setDeleteError(null);
   };
 
+  const deleteTargetLabel =
+    activeWorkspace?.owner_username?.trim() ||
+    activeWorkspace?.name?.trim() ||
+    "workspace";
+  const deleteConfirmPhrase = `DELETE ${deleteTargetLabel}`;
+  const isDeleteConfirmed =
+    confirmText.trim().replace(/\s+/g, " ") === deleteConfirmPhrase;
+
   const handleDeleteAccount = async () => {
-    if (!activeWorkspaceId || confirmText.trim().toUpperCase() !== "DELETE") {
+    if (!activeWorkspaceId || !isDeleteConfirmed) {
       return;
     }
     setIsDeleting(true);
     setDeleteError(null);
     try {
-      await deleteOwnedWorkspace({
-        workspaceId: activeWorkspaceId,
-        deleteAccount: true,
-      });
-
       const res = await fetch("/api/account/delete", {
         method: "POST",
       });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error || "Failed to remove authentication account.");
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        status?: string;
+        error?: string;
+        retryable?: boolean;
+      };
+      if (!res.ok || !data.ok || data.status !== "completed") {
+        throw new Error(
+          data.error ||
+            "Account deletion could not be completed. Please retry to finish."
+        );
       }
 
       try {
@@ -254,7 +326,7 @@ export function DataPrivacySection() {
 
       router.push("/sign-in?deleted=1");
     } catch (err: any) {
-      setDeleteError(err?.message || "Failed to delete workspace and account.");
+      setDeleteError(formatUserErrorMessage(err, "Failed to delete workspace and account."));
       setIsDeleting(false);
     }
   };
@@ -326,9 +398,9 @@ export function DataPrivacySection() {
           </div>
 
           {importResult && (
-            <div className="p-3.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-400 flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-              <div>
+            <div className="p-3.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-400 space-y-2">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
                 <p className="font-medium">
                   Import complete: {importResult.totalInserted} record(s) imported, {importResult.totalSkipped} existing duplicate(s) skipped.
                   {importResult.blobsReuploaded > 0
@@ -336,6 +408,20 @@ export function DataPrivacySection() {
                     : ""}
                 </p>
               </div>
+              {importResult.skippedFiles.length > 0 && (
+                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-200 space-y-1">
+                  <p className="font-semibold">
+                    Skipped {importResult.skippedFiles.length} file attachment(s):
+                  </p>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {importResult.skippedFiles.map((f, i) => (
+                      <li key={`${f.label}-${i}`}>
+                        <strong>{f.label}</strong>: {f.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 
@@ -347,10 +433,10 @@ export function DataPrivacySection() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg border border-border/60 bg-secondary/15">
             <div className="space-y-0.5">
               <div className="text-sm font-medium text-foreground">
-                Export Complete Redacted Data (JSON)
+                Export Shareable Summary (Allowlisted JSON)
               </div>
               <p className="text-xs text-muted-foreground">
-                Full workspace export (Academia, Industry, SOPs, tests, scholarships, notes) with emails, phone numbers, portal usernames, tokens, and file URLs redacted for safe sharing.
+                Explicit structural summary (counts, statuses, dates, tiers, scores only). Omits all names, free text, essays, notes, tokens, and URLs. Preview exact output before downloading.
               </p>
             </div>
             <Button
@@ -366,7 +452,7 @@ export function DataPrivacySection() {
               ) : (
                 <ShieldCheck className="h-3.5 w-3.5 text-academia" />
               )}
-              {exportMode === "redacted" ? "Exporting..." : "Export Redacted"}
+              {exportMode === "redacted" ? "Preparing Preview..." : "Preview & Export"}
             </Button>
           </div>
 
@@ -427,6 +513,45 @@ export function DataPrivacySection() {
               Delete Account
             </Button>
           </div>
+
+          {/* Shareable Export Exact Content Preview Modal (Fix #6) */}
+          <Dialog
+            open={Boolean(redactedPreview)}
+            onClose={() => setRedactedPreview(null)}
+            title="Preview Shareable Export"
+            description="Exact outgoing JSON content. Free text, names, notes, essays, and private URLs are omitted."
+            className="max-w-2xl"
+          >
+            {redactedPreview && (
+              <div className="space-y-4">
+                <pre className="max-h-96 overflow-auto rounded-lg border border-border/60 bg-background/80 p-3 text-[11px] font-mono text-foreground whitespace-pre">
+                  {redactedPreview.json}
+                </pre>
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/50">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setRedactedPreview(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={() => {
+                      downloadJson(redactedPreview.payload, redactedPreview.filename);
+                      setRedactedPreview(null);
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download JSON
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Dialog>
 
           {/* Import Dry-Run Preview Modal */}
           <Dialog
@@ -553,7 +678,7 @@ export function DataPrivacySection() {
                 >
                   Type{" "}
                   <code className="px-1.5 py-0.5 rounded bg-destructive/15 text-destructive font-mono font-semibold">
-                    DELETE
+                    {deleteConfirmPhrase}
                   </code>{" "}
                   to confirm:
                 </label>
@@ -561,7 +686,7 @@ export function DataPrivacySection() {
                   id="delete-account-confirm-input"
                   value={confirmText}
                   onChange={(e) => setConfirmText(e.target.value)}
-                  placeholder="DELETE"
+                  placeholder={deleteConfirmPhrase}
                   disabled={isDeleting}
                   autoFocus
                   className="h-9 text-xs bg-background border-destructive/40"
@@ -586,7 +711,7 @@ export function DataPrivacySection() {
                   type="button"
                   variant="destructive"
                   size="sm"
-                  disabled={isDeleting || confirmText.trim().toUpperCase() !== "DELETE"}
+                  disabled={isDeleting || !isDeleteConfirmed}
                   onClick={handleDeleteAccount}
                   className="gap-1.5"
                 >

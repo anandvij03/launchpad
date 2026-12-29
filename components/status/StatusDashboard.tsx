@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
+import { useWorkspace, useWorkspaceMutation, useWorkspaceQuery } from "@/components/providers/WorkspaceProvider";
 import { useNow } from "@/lib/hooks";
 import { useFeedback } from "@/components/ui/feedback";
 import {
@@ -101,6 +101,10 @@ export function StatusDashboard({
   defaultTrack?: "all" | SubmittedTrack;
 }) {
   const { toast } = useFeedback();
+  const { useCaseConfig } = useWorkspace();
+  const allowAcademia = useCaseConfig.tracks.academia;
+  const allowIndustry = useCaseConfig.tracks.industry;
+  const allowBothTracks = allowAcademia && allowIndustry;
   const now = useNow();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -132,12 +136,19 @@ export function StatusDashboard({
     urlParam: string | null;
     value: TrackViewFilter;
   } | null>(null);
-  const trackFilter: TrackViewFilter =
+  const rawTrackFilter: TrackViewFilter =
     !defaultTrack && urlTrackParam !== null
       ? trackOverride?.urlParam === urlTrackParam
         ? trackOverride.value
         : initialTrack
       : trackOverride?.value ?? initialTrack;
+  const trackFilter: TrackViewFilter = !allowBothTracks
+    ? allowAcademia
+      ? rawTrackFilter === "academia" || rawTrackFilter === "scholarship"
+        ? rawTrackFilter
+        : "academia_group"
+      : "industry"
+    : rawTrackFilter;
   const setTrackFilter = (value: TrackViewFilter) =>
     setTrackOverride({ urlParam: urlTrackParam, value });
 
@@ -630,8 +641,14 @@ export function StatusDashboard({
     );
   }
 
-  // Gate view if 0 applications are submitted across the entire workspace
-  if (counts.totalCount === 0) {
+  // Gate view if 0 applications are submitted in the allowed track(s)
+  const scopedSubmittedTotal =
+    allowAcademia && allowIndustry
+      ? counts.totalCount
+      : allowAcademia
+      ? counts.academiaCount + counts.scholarshipCount
+      : counts.industryCount;
+  if (scopedSubmittedTotal === 0) {
     return (
       <div className="flex flex-col h-full overflow-hidden bg-background text-foreground">
         <header className="flex-none border-b border-border/50 bg-card px-6 py-4 flex items-center justify-between">
@@ -669,24 +686,28 @@ export function StatusDashboard({
               </p>
             </div>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => router.push("/academia")}
-                className="text-xs"
-              >
-                <GraduationCap className="w-3.5 h-3.5 mr-1.5 text-academia" />
-                Academia Pipeline
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => router.push("/industry")}
-                className="text-xs"
-              >
-                <Briefcase className="w-3.5 h-3.5 mr-1.5 text-industry" />
-                Industry Track
-              </Button>
+              {allowAcademia && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => router.push("/academia")}
+                  className="text-xs"
+                >
+                  <GraduationCap className="w-3.5 h-3.5 mr-1.5 text-academia" />
+                  Academia Pipeline
+                </Button>
+              )}
+              {allowIndustry && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => router.push("/industry")}
+                  className="text-xs"
+                >
+                  <Briefcase className="w-3.5 h-3.5 mr-1.5 text-industry" />
+                  Industry Track
+                </Button>
+              )}
             </div>
           </div>
         </main>
@@ -721,21 +742,33 @@ export function StatusDashboard({
           </div>
         </div>
 
-        <AcademiaHeaderNav
-          primaryAction={
-            counts.industryCount > 0 ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => router.push("/industry")}
-                className="h-9 text-xs"
-              >
-                <Briefcase className="w-3.5 h-3.5 mr-1.5 text-industry" />
-                Industry Track
-              </Button>
-            ) : undefined
-          }
-        />
+        {allowAcademia ? (
+          <AcademiaHeaderNav
+            primaryAction={
+              allowIndustry && counts.industryCount > 0 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => router.push("/industry")}
+                  className="h-9 text-xs"
+                >
+                  <Briefcase className="w-3.5 h-3.5 mr-1.5 text-industry" />
+                  Industry Track
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => router.push("/industry")}
+            className="h-9 text-xs"
+          >
+            <Briefcase className="w-3.5 h-3.5 mr-1.5 text-industry" />
+            Industry Track
+          </Button>
+        )}
       </header>
 
       <main className="flex-1 overflow-y-auto p-4 sm:p-6">
@@ -755,7 +788,7 @@ export function StatusDashboard({
           {/* Top Track Segregator: Academia Track vs 8th Sem Track vs All */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="inline-flex items-center gap-1.5 bg-secondary/50 p-1 rounded-xl border border-border/60 text-xs w-fit flex-wrap">
-              {(academiaGroupCount > 0 || isAcademiaMode) && (
+              {allowAcademia && (academiaGroupCount > 0 || isAcademiaMode) && (
                 <button
                   onClick={() => {
                     setTrackFilter("academia_group");
@@ -781,7 +814,7 @@ export function StatusDashboard({
                 </button>
               )}
 
-              {(counts.industryCount > 0 || trackFilter === "industry") && (
+              {allowIndustry && (counts.industryCount > 0 || trackFilter === "industry") && (
                 <button
                   onClick={() => {
                     setTrackFilter("industry");
@@ -807,7 +840,7 @@ export function StatusDashboard({
                 </button>
               )}
 
-              {academiaGroupCount > 0 && counts.industryCount > 0 && (
+              {allowBothTracks && academiaGroupCount > 0 && counts.industryCount > 0 && (
                 <button
                   onClick={() => {
                     setTrackFilter("all");

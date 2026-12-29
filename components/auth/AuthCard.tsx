@@ -349,13 +349,15 @@ export function AuthCard({
       if (step === "email-verification") {
         const { res, data } = await postAuthJson("/api/auth/password", {
           action: "resend-verification",
-          userId: pendingUserId,
         });
         if (!res.ok || !data.ok) {
           setError(data.error || "Failed to resend verification email.");
           return;
         }
-        setNotice(`Sent a fresh verification code to ${email.trim()}.`);
+        setNotice(
+          data.message ||
+            "If a verification challenge is active, a fresh code will arrive shortly."
+        );
       }
     } finally {
       setIsSubmitting(false);

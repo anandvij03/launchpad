@@ -2,36 +2,63 @@ import {
   buildCanonicalKey,
   buildCanonicalProgramKey,
   mergeCitizenship,
-  normalizeCycle,
+  normalizeCycleStrict,
+  normalizeIdentitySlug,
   normalizeTextKey,
+  resolveCampusGeography,
   resolveCanonicalDiscipline,
   resolveCanonicalInstitution,
-  slugifyCanonical,
   type AliasEntry,
   type CitizenshipCode,
   type CommunityLevel,
 } from "../../convex/communityCanonical.ts";
 
-/** Increment when header mapping, classification, or merge rules change to trigger re-parse. */
-export const SYNC_PARSER_VERSION = 2;
+/** Increment when header mapping, classification, date parsing, or projection rules change. */
+export const SYNC_PARSER_VERSION = 3;
 
 export type SourceKind = "field_sheet" | "multi_field_master" | "directory";
 export type SourceStatus = "active" | "archive" | "defunct";
+export type DateSemantics = "cohort_cycle" | "application_season" | "explicit_year_only";
+export type SchoolProjectMode = "separate" | "combined_program_name";
+export type InterviewFormat = "virtual" | "in_person" | "hybrid" | "unknown";
+export type InterviewRound = "round_1" | "final_single" | "unknown";
+
+export type MappedColumnKey =
+  | "institution"
+  | "program"
+  | "field"
+  | "degree"
+  | "interviewsOut"
+  | "prelimInterview"
+  | "interviewVerified"
+  | "inviteDate"
+  | "interviewDatesText"
+  | "interviewFormat"
+  | "citizenship"
+  | "contactMethod"
+  | "timeline"
+  | "notes";
+
+export interface HeaderAnchor {
+  col: number;
+  matches: string; // case-insensitive substring or regex pattern
+}
 
 export interface SourceSchemaHints {
-  /** 1-based header row index when known (otherwise auto-detected from first 6 rows). */
   headerRow?: number;
-  /** Default level when a sheet has no explicit level/degree column (e.g. REU = undergraduate). */
+  /** Fixed level/degree prevent row text (e.g. "PhD" inside an REU note) from misrouting. */
+  fixedLevel?: Exclude<CommunityLevel, "both">;
+  fixedDegreeGroup?: string;
   defaultLevel: Exclude<CommunityLevel, "both">;
-  /** Default degree group when a row omits degree type. */
   defaultDegreeGroup: string;
-  /** Default discipline slug when a row omits field/program area. */
   defaultDisciplineSlug?: string;
-  /** Explicit column overrides for quirks like blank A1 or overwritten B1 header. */
+  dateSemantics: DateSemantics;
+  schoolProjectMode: SchoolProjectMode;
   columnOverrides?: Partial<Record<MappedColumnKey, number>>;
-  /** Only set true when an external sheet has its own audited verification column. */
+  requiredColumns: MappedColumnKey[];
+  headerAnchors: HeaderAnchor[];
   trustVerifiedColumn?: boolean;
-  /** Hint string shown in UI / logs explaining quirks found in the real sheet. */
+  configRevision: number;
   notes?: string;
 }
 
@@ -60,30 +87,95 @@ export interface SourceCitation {
   sheetId?: string;
   cycle: string;
   lastSyncedAt?: string;
+  active?: boolean;
 }
 
-export type MappedColumnKey =
-  | "institution"
-  | "program"
-  | "field"
-  | "degree"
-  | "interviewsOut"
-  | "prelimInterview"
-  | "interviewVerified"
-  | "inviteDate"
-  | "interviewDatesText"
-  | "interviewFormat"
-  | "citizenship"
-  | "contactMethod"
-  | "timeline"
-  | "notes";
+export interface PersistedSourceConfigDoc {
+  source_id: string;
+  title: string;
+  sheet_id: string;
+  url: string;
+  gid?: string;
+  tab_name?: string;
+  kind: SourceKind;
+  fixed_level?: Exclude<CommunityLevel, "both">;
+  fixed_degree_group?: string;
+  default_level: Exclude<CommunityLevel, "both">;
+  default_degree_group: string;
+  default_discipline_slug?: string;
+  cycle: string;
+  date_semantics: DateSemantics;
+  school_project_mode: SchoolProjectMode;
+  header_row?: number;
+  column_overrides: Partial<Record<MappedColumnKey, number>>;
+  required_columns: string[];
+  header_anchors: HeaderAnchor[];
+  trust_verified_column: boolean;
+  config_revision: number;
+}
 
-/**
- * Verified public Google Sheets catalog.
- * Only sheets confirmed readable (or directly listed inside a verified sheet) appear here.
- */
+/** Lossless conversion from registry entry to persisted DB document fields. */
+export function sourceEntryToDocFields(src: SheetSourceEntry): PersistedSourceConfigDoc {
+  return {
+    source_id: src.id,
+    title: src.title,
+    sheet_id: src.sheetId,
+    url: src.url,
+    gid: src.gid,
+    tab_name: src.tabName,
+    kind: src.kind,
+    fixed_level: src.schemaHints.fixedLevel,
+    fixed_degree_group: src.schemaHints.fixedDegreeGroup,
+    default_level: src.schemaHints.defaultLevel,
+    default_degree_group: src.schemaHints.defaultDegreeGroup,
+    default_discipline_slug: src.schemaHints.defaultDisciplineSlug,
+    cycle: src.cycle,
+    date_semantics: src.schemaHints.dateSemantics,
+    school_project_mode: src.schemaHints.schoolProjectMode,
+    header_row: src.schemaHints.headerRow,
+    column_overrides: { ...(src.schemaHints.columnOverrides ?? {}) },
+    required_columns: [...src.schemaHints.requiredColumns],
+    header_anchors: src.schemaHints.headerAnchors.map((a) => ({ ...a })),
+    trust_verified_column: Boolean(src.schemaHints.trustVerifiedColumn),
+    config_revision: src.schemaHints.configRevision,
+  };
+}
+
+/** Lossless reconstruction from persisted DB document fields back into parser config. */
+export function sourceDocToEntry(doc: PersistedSourceConfigDoc): SheetSourceEntry {
+  return {
+    id: doc.source_id,
+    title: doc.title,
+    shortTitle: doc.title,
+    sheetId: doc.sheet_id,
+    url: doc.url,
+    gid: doc.gid,
+    tabName: doc.tab_name,
+    level: doc.fixed_level ?? doc.default_level,
+    cycle: doc.cycle,
+    kind: doc.kind,
+    status: "active",
+    verifiedReadable: true,
+    syncFrequency: "daily",
+    schemaHints: {
+      headerRow: doc.header_row,
+      fixedLevel: doc.fixed_level,
+      fixedDegreeGroup: doc.fixed_degree_group,
+      defaultLevel: doc.default_level,
+      defaultDegreeGroup: doc.default_degree_group,
+      defaultDisciplineSlug: doc.default_discipline_slug,
+      dateSemantics: doc.date_semantics,
+      schoolProjectMode: doc.school_project_mode,
+      columnOverrides: { ...doc.column_overrides },
+      requiredColumns: doc.required_columns as MappedColumnKey[],
+      headerAnchors: doc.header_anchors.map((a) => ({ ...a })),
+      trustVerifiedColumn: doc.trust_verified_column,
+      configRevision: doc.config_revision,
+    },
+  };
+}
+
 export const SHEET_SOURCES: SheetSourceEntry[] = [
-  // ---- Graduate 2027-2028 (active) ----
   {
     id: "bioscience-phd-2027-2028",
     title: "Bioscience PhD Admissions 2027-2028",
@@ -103,7 +195,12 @@ export const SHEET_SOURCES: SheetSourceEntry[] = [
       defaultLevel: "graduate",
       defaultDegreeGroup: "phd",
       defaultDisciplineSlug: "life-sciences",
+      dateSemantics: "cohort_cycle",
+      schoolProjectMode: "separate",
+      requiredColumns: ["institution", "program"],
+      headerAnchors: [],
       trustVerifiedColumn: true,
+      configRevision: 1,
       notes: "950 programs across 10 broad bioscience categories; interview verification tab tracked separately.",
     },
   },
@@ -124,6 +221,11 @@ export const SHEET_SOURCES: SheetSourceEntry[] = [
     schemaHints: {
       defaultLevel: "graduate",
       defaultDegreeGroup: "phd",
+      dateSemantics: "cohort_cycle",
+      schoolProjectMode: "separate",
+      requiredColumns: ["institution", "program"],
+      headerAnchors: [],
+      configRevision: 1,
       notes: "45 tabs including 38 discipline tabs. Default view is Q&A; CSV export per discipline tab is required.",
     },
   },
@@ -146,11 +248,18 @@ export const SHEET_SOURCES: SheetSourceEntry[] = [
       defaultLevel: "graduate",
       defaultDegreeGroup: "phd",
       defaultDisciplineSlug: "psychology",
+      dateSemantics: "cohort_cycle",
+      schoolProjectMode: "separate",
+      requiredColumns: ["institution", "program", "degree", "prelimInterview"],
+      headerAnchors: [
+        { col: 0, matches: "academic institution" },
+        { col: 1, matches: "program" },
+        { col: 2, matches: "degree" },
+      ],
+      configRevision: 1,
       notes: "Mixes PhD, PsyD, and Masters in Degree Type; uses free-text Preliminary Interview? dates.",
     },
   },
-
-  // ---- Undergraduate 2026 (active / inspected) ----
   {
     id: "reu-2026",
     title: "REU Spreadsheet 2026",
@@ -166,14 +275,22 @@ export const SHEET_SOURCES: SheetSourceEntry[] = [
     syncFrequency: "daily",
     schemaHints: {
       headerRow: 3,
+      fixedLevel: "undergraduate",
+      fixedDegreeGroup: "internship-reu",
       defaultLevel: "undergraduate",
       defaultDegreeGroup: "internship-reu",
+      dateSemantics: "explicit_year_only",
+      schoolProjectMode: "combined_program_name",
       columnOverrides: { institution: 0, program: 3, field: 4 },
-      notes: "Undergraduate REU/SURF/SROP tracker (1,113 rows); mixes disciplines via Field/Discipline with interview cues inside Timeline.",
+      requiredColumns: ["institution", "field"],
+      headerAnchors: [
+        { col: 0, matches: "program name" },
+        { col: 4, matches: "field" },
+      ],
+      configRevision: 1,
+      notes: "Fixed undergraduate/internship-reu. Combined school+program cell; interview dates parsed conservatively.",
     },
   },
-
-  // ---- Directory & Graduate 2026-2027 (archive / reference) ----
   {
     id: "master-link-directory",
     title: "Grad Admissions Spreadsheets Directory",
@@ -191,6 +308,11 @@ export const SHEET_SOURCES: SheetSourceEntry[] = [
       headerRow: 1,
       defaultLevel: "graduate",
       defaultDegreeGroup: "phd",
+      dateSemantics: "explicit_year_only",
+      schoolProjectMode: "separate",
+      requiredColumns: [],
+      headerAnchors: [],
+      configRevision: 1,
       notes: "Index linking 21 field-specific 2026-2027 graduate spreadsheets (no 2027-2028 tab yet).",
     },
   },
@@ -211,131 +333,24 @@ export const SHEET_SOURCES: SheetSourceEntry[] = [
       headerRow: 1,
       defaultLevel: "graduate",
       defaultDegreeGroup: "phd",
+      dateSemantics: "application_season",
+      schoolProjectMode: "separate",
       columnOverrides: { institution: 0, program: 1 },
-      notes: "Marked defunct in directory. A1 is blank (institution) and B1 was overwritten with 'Chemical Engineering' (program/subfield). Mixes PhD, MS, and MA.",
+      requiredColumns: ["institution", "program", "degree", "interviewsOut"],
+      headerAnchors: [
+        { col: 2, matches: "degree type" },
+        { col: 3, matches: "interviews out" },
+      ],
+      configRevision: 1,
+      notes: "Marked defunct in directory. A1 is blank (institution) and B1 was overwritten with 'Chemical Engineering' (program/subfield). Anchored on C1/D1.",
     },
-  },
-  {
-    id: "cs-infoscience-2026-2027",
-    title: "Computer and Information Science Admissions 26-27",
-    shortTitle: "CS & InfoSci 26-27",
-    sheetId: "1IUzs9FuM4J_OGTI9MjZvCbpQ4vJwyH22BiiVmr7ub_8",
-    url: "https://docs.google.com/spreadsheets/d/1IUzs9FuM4J_OGTI9MjZvCbpQ4vJwyH22BiiVmr7ub_8/edit?usp=sharing",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "computer-science" },
-  },
-  {
-    id: "ece-2026-2027",
-    title: "ECE Graduate Admissions 2026-2027",
-    shortTitle: "ECE 2026-2027",
-    sheetId: "1CztYkU6mLvOaLmmcIMFra-Sdedmjwy2ldzr6ajiPv0s",
-    url: "https://docs.google.com/spreadsheets/d/1CztYkU6mLvOaLmmcIMFra-Sdedmjwy2ldzr6ajiPv0s/edit?gid=897187046#gid=897187046",
-    gid: "897187046",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "electrical-engineering" },
-  },
-  {
-    id: "bme-2026-2027",
-    title: "BME Graduate Admissions 2026-2027",
-    shortTitle: "BME 2026-2027",
-    sheetId: "1xBej2dHrGHE2PrJvoWYUO4MS_bV3ByYdm-xWCayHzcM",
-    url: "https://docs.google.com/spreadsheets/d/1xBej2dHrGHE2PrJvoWYUO4MS_bV3ByYdm-xWCayHzcM/edit?gid=897187046#gid=897187046",
-    gid: "897187046",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "biomedical-engineering" },
-  },
-  {
-    id: "physics-astro-qse-2026-2027",
-    title: "PHYS/ASTRO/QSE Gradschool Admission 2026-2027",
-    shortTitle: "Physics/Astro/QSE 26-27",
-    sheetId: "1u8df2PsRTOgAjYPYTdO4caacuH8Gym2MLRO1VZCHDe8",
-    url: "https://docs.google.com/spreadsheets/d/1u8df2PsRTOgAjYPYTdO4caacuH8Gym2MLRO1VZCHDe8/edit?usp=sharing",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "physics" },
-  },
-  {
-    id: "chemistry-2026-2027",
-    title: "Chemistry Grad Admissions 2026-2027",
-    shortTitle: "Chemistry 2026-2027",
-    sheetId: "1lSKhGEaDQH4kkn790MX9hmOWoSVsbohtjEjMcwdjRAM",
-    url: "https://docs.google.com/spreadsheets/u/0/d/1lSKhGEaDQH4kkn790MX9hmOWoSVsbohtjEjMcwdjRAM/htmlview",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "chemistry" },
-  },
-  {
-    id: "math-2026-2027",
-    title: "Math Graduate Admissions 2026-2027",
-    shortTitle: "Math 2026-2027",
-    sheetId: "1QRb4I1n70sxoZjvWO9eU_CouhB5H45OGhObhvsbpVOM",
-    url: "https://docs.google.com/spreadsheets/d/1QRb4I1n70sxoZjvWO9eU_CouhB5H45OGhObhvsbpVOM/edit?pli=1&gid=1625462087#gid=1625462087",
-    gid: "1625462087",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "mathematics" },
-  },
-  {
-    id: "public-health-2026-2027",
-    title: "Public Health Graduate Admissions 2026-2027",
-    shortTitle: "Public Health 26-27",
-    sheetId: "1BrkDTuVYrSKwBZtcfv7utq_8gAWwIiJpqgMXjo5p_aU",
-    url: "https://docs.google.com/spreadsheets/d/1BrkDTuVYrSKwBZtcfv7utq_8gAWwIiJpqgMXjo5p_aU/edit?gid=897187046#gid=897187046",
-    gid: "897187046",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "public-health" },
-  },
-  {
-    id: "earth-env-2026-2027",
-    title: "Geology/Earth Science/Environment Graduate Admissions 2026-2027",
-    shortTitle: "Earth/Env 2026-2027",
-    sheetId: "1ojg6CvKWAA3FNPR-WSe2Zdz0lJlfr2JgGLa9RDSVV7E",
-    url: "https://docs.google.com/spreadsheets/d/1ojg6CvKWAA3FNPR-WSe2Zdz0lJlfr2JgGLa9RDSVV7E/edit?usp=sharing",
-    level: "graduate",
-    cycle: "2026-2027",
-    kind: "field_sheet",
-    status: "archive",
-    verifiedReadable: false,
-    syncFrequency: "daily",
-    schemaHints: { defaultLevel: "graduate", defaultDegreeGroup: "phd", defaultDisciplineSlug: "earth-science" },
   },
 ];
 
 export function getSourceCitation(
   source: SheetSourceEntry,
-  lastSyncedAt?: string
+  lastSyncedAt?: string,
+  active = true
 ): SourceCitation {
   return {
     sourceId: source.id,
@@ -345,6 +360,7 @@ export function getSourceCitation(
     sheetId: source.sheetId,
     cycle: source.cycle,
     lastSyncedAt,
+    active,
   };
 }
 
@@ -362,24 +378,28 @@ export function buildCsvExportUrl(source: {
   return `https://docs.google.com/spreadsheets/d/${source.sheetId}/export?format=csv`;
 }
 
-/** Pure RFC-4180 CSV parser (handles quoted commas, escaped quotes, and embedded newlines). */
-export function parseCsv(input: string): string[][] {
+export function parseCsv(input: string, maxCellLength = 2000): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
   let inQuotes = false;
+
+  const pushCell = () => {
+    row.push(cell.trim().slice(0, maxCellLength));
+    cell = "";
+  };
 
   for (let i = 0; i < input.length; i += 1) {
     const ch = input[i];
     if (inQuotes) {
       if (ch === '"') {
         if (input[i + 1] === '"') {
-          cell += '"';
+          if (cell.length < maxCellLength) cell += '"';
           i += 1;
         } else {
           inQuotes = false;
         }
-      } else {
+      } else if (cell.length < maxCellLength) {
         cell += ch;
       }
       continue;
@@ -388,26 +408,23 @@ export function parseCsv(input: string): string[][] {
     if (ch === '"') {
       inQuotes = true;
     } else if (ch === ",") {
-      row.push(cell.trim());
-      cell = "";
+      pushCell();
     } else if (ch === "\r") {
       if (input[i + 1] === "\n") i += 1;
-      row.push(cell.trim());
+      pushCell();
       rows.push(row);
       row = [];
-      cell = "";
     } else if (ch === "\n") {
-      row.push(cell.trim());
+      pushCell();
       rows.push(row);
       row = [];
-      cell = "";
-    } else {
+    } else if (cell.length < maxCellLength) {
       cell += ch;
     }
   }
 
   if (cell.length > 0 || row.length > 0) {
-    row.push(cell.trim());
+    pushCell();
     rows.push(row);
   }
   return rows;
@@ -415,16 +432,32 @@ export function parseCsv(input: string): string[][] {
 
 const HEADER_PATTERNS: [MappedColumnKey, RegExp[]][] = [
   ["institution", [/\b(academic )?institution\b/, /\buniversity\b/, /\bschool\b/]],
-  ["program", [/\bprogram name\b/, /\bprogram\s*\/?\s*area\b/, /\bprogram\b/, /\bdiscipline\s*\/\s*topic\b/, /\bsubfield\b/, /\bdepartment\b/]],
+  [
+    "program",
+    [
+      /\bprogram name\b/,
+      /\bprogram\s*\/?\s*area\b/,
+      /\bprogram\b/,
+      /\bdiscipline\s*\/\s*topic\b/,
+      /\bsubfield\b/,
+      /\bdepartment\b/,
+    ],
+  ],
   ["field", [/\bfield\s*\/?\s*discipline\b/, /\bbroad field\b/, /\bcategory\b/]],
   ["degree", [/\bdegree type\b/, /\bdegree level\b/, /\bdegree\b/]],
   ["prelimInterview", [/\bpreliminary interview\b/, /\bprelim interview\b/, /\bround 1\b/]],
   ["interviewsOut", [/\binterviews?\s*out\b/, /\binterview invited?\b/]],
   ["interviewVerified", [/\binterview verified\b/, /\bverified\b/]],
-  ["inviteDate", [/\bdate of interview invitation\b/, /\binterview invite date\b/, /\binvite date\b/, /\bnotification date\b/]],
+  [
+    "inviteDate",
+    [/\bdate of interview invitation\b/, /\binterview invite date\b/, /\binvite date\b/, /\bnotification date\b/],
+  ],
   ["interviewDatesText", [/\bofficial interview dates?\b/, /\binterview dates?\b/]],
   ["interviewFormat", [/\binterview method\b/, /\binterview format\b/, /\bformat\b/, /\bmodality\b/]],
-  ["citizenship", [/\binternational\s*\/\s*domestic\b/, /\bdomestic\s*\/\s*international\b/, /\bcitizenship\b/, /\bapplicant type\b/]],
+  [
+    "citizenship",
+    [/\binternational\s*\/\s*domestic\b/, /\bdomestic\s*\/\s*international\b/, /\bcitizenship\b/, /\bapplicant type\b/],
+  ],
   ["contactMethod", [/\bcontact method\b/, /\bnotification method\b/]],
   ["timeline", [/\btimeline\b/]],
   ["notes", [/\badditional interview info\b/, /\badditional information\b/, /\bnotes?\b/]],
@@ -481,66 +514,122 @@ export function mapHeaders(
   return map;
 }
 
+/** Validates required columns AND positional neighbor anchors so moved columns fail fast. */
+export function validateSourceHeaders(
+  headers: string[],
+  columnMap: Partial<Record<MappedColumnKey, number>>,
+  hints: SourceSchemaHints
+): { ok: boolean; reason?: string } {
+  for (const req of hints.requiredColumns) {
+    const col = columnMap[req];
+    if (col === undefined || col < 0 || col >= headers.length) {
+      return { ok: false, reason: `Missing required column "${req}"` };
+    }
+  }
+  for (const anchor of hints.headerAnchors) {
+    const actual = (headers[anchor.col] ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+    if (!actual.includes(anchor.matches.toLowerCase())) {
+      return {
+        ok: false,
+        reason: `Header anchor mismatch at col ${anchor.col}: expected "${anchor.matches}", got "${actual}"`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
 export interface NormalizedLevelDegree {
   level: Exclude<CommunityLevel, "both">;
   degreeGroup: string;
   degreeLabel: string;
+  degreeConflict?: boolean;
+}
+
+const DEGREE_LABEL_MAP: Record<string, string> = {
+  phd: "PhD",
+  psyd: "PsyD",
+  masters: "Masters",
+  "md-phd": "MD/PhD",
+  postdoc: "Postdoc",
+  "internship-reu": "REU / Internship",
+  bachelors: "Bachelor's",
+  transfer: "Transfer",
+};
+
+function matchDegreeText(text: string): { level: Exclude<CommunityLevel, "both">; degreeGroup: string } | null {
+  const s = text.toLowerCase();
+  if (/\b(reu|surf|srop|undergrad(uate)? summer|summer research|internship)\b/.test(s)) {
+    return { level: "undergraduate", degreeGroup: "internship-reu" };
+  }
+  if (/\b(b\.?s\.?|b\.?a\.?|bachelor'?s?|undergrad(uate)? admissions?)\b/.test(s)) {
+    return { level: "undergraduate", degreeGroup: "bachelors" };
+  }
+  if (/\b(md\s*[-/]\s*phd|mstp)\b/.test(s)) {
+    return { level: "graduate", degreeGroup: "md-phd" };
+  }
+  if (/\bpsy\.?d\.?\b/.test(s)) {
+    return { level: "graduate", degreeGroup: "psyd" };
+  }
+  if (/\b(ph\.?d\.?|d\.?phil\.?|doctoral|doctorate)\b/.test(s)) {
+    return { level: "graduate", degreeGroup: "phd" };
+  }
+  if (/\b(master'?s?|m\.?s\.?|m\.?a\.?|m\.?eng\.?|m\.?sc\.?|m\.?a\.?p\.?|mph)\b/.test(s)) {
+    return { level: "graduate", degreeGroup: "masters" };
+  }
+  if (/\bpostdoc(toral)?\b/.test(s)) {
+    return { level: "graduate", degreeGroup: "postdoc" };
+  }
+  return null;
 }
 
 /**
- * Deterministically separates Graduate vs Undergraduate and exact degree buckets
- * (PhD, PsyD, Master's, MD/PhD, REU/Internship, Bachelor's).
+ * Fixed source level/degree (e.g. REU = undergraduate/internship-reu) ALWAYS win.
+ * On mixed sheets, prefer explicit degree column over program text and flag contradictions.
  */
 export function classifyLevelAndDegree(
   rawDegree: string,
   rawProgram: string,
-  hints: Pick<SourceSchemaHints, "defaultLevel" | "defaultDegreeGroup">
+  hints: Pick<
+    SourceSchemaHints,
+    "fixedLevel" | "fixedDegreeGroup" | "defaultLevel" | "defaultDegreeGroup"
+  >
 ): NormalizedLevelDegree {
-  const combined = `${rawDegree} ${rawProgram}`.toLowerCase();
-
-  if (/\b(reu|surf|srop|undergrad(uate)? summer|summer research|internship)\b/.test(combined)) {
-    return { level: "undergraduate", degreeGroup: "internship-reu", degreeLabel: "REU / Internship" };
-  }
-  if (/\b(b\.?s\.?|b\.?a\.?|bachelor'?s?|undergrad(uate)? admissions?)\b/.test(combined)) {
-    return { level: "undergraduate", degreeGroup: "bachelors", degreeLabel: "Bachelor's" };
-  }
-  if (/\b(md\s*[-/]\s*phd|mstp)\b/.test(combined)) {
-    return { level: "graduate", degreeGroup: "md-phd", degreeLabel: "MD/PhD" };
-  }
-  if (/\bpsy\.?d\.?\b/.test(combined)) {
-    return { level: "graduate", degreeGroup: "psyd", degreeLabel: "PsyD" };
-  }
-  if (/\b(ph\.?d\.?|d\.?phil\.?|doctoral|doctorate)\b/.test(combined)) {
-    return { level: "graduate", degreeGroup: "phd", degreeLabel: "PhD" };
-  }
-  if (/\b(master'?s?|m\.?s\.?|m\.?a\.?|m\.?eng\.?|m\.?sc\.?|m\.?a\.?p\.?|mph)\b/.test(combined)) {
-    return { level: "graduate", degreeGroup: "masters", degreeLabel: "Masters" };
-  }
-  if (/\bpostdoc(toral)?\b/.test(combined)) {
-    return { level: "graduate", degreeGroup: "postdoc", degreeLabel: "Postdoc" };
+  if (hints.fixedLevel && hints.fixedDegreeGroup) {
+    const fixedDeg = normalizeIdentitySlug(hints.fixedDegreeGroup);
+    return {
+      level: hints.fixedLevel,
+      degreeGroup: fixedDeg,
+      degreeLabel: DEGREE_LABEL_MAP[fixedDeg] ?? hints.fixedDegreeGroup,
+    };
   }
 
-  const normalizedDefault = slugifyCanonical(hints.defaultDegreeGroup);
-  const labelMap: Record<string, string> = {
-    phd: "PhD",
-    psyd: "PsyD",
-    masters: "Masters",
-    "md-phd": "MD/PhD",
-    postdoc: "Postdoc",
-    "internship-reu": "REU / Internship",
-    bachelors: "Bachelor's",
-    transfer: "Transfer",
-  };
+  const fromDegree = rawDegree.trim() ? matchDegreeText(rawDegree) : null;
+  const fromProgram = rawProgram.trim() ? matchDegreeText(rawProgram) : null;
+  const degreeConflict = Boolean(
+    fromDegree &&
+      fromProgram &&
+      (fromDegree.level !== fromProgram.level || fromDegree.degreeGroup !== fromProgram.degreeGroup)
+  );
+
+  const chosen = fromDegree ?? fromProgram;
+  if (chosen) {
+    return {
+      level: hints.fixedLevel ?? chosen.level,
+      degreeGroup: hints.fixedDegreeGroup ? normalizeIdentitySlug(hints.fixedDegreeGroup) : chosen.degreeGroup,
+      degreeLabel: DEGREE_LABEL_MAP[chosen.degreeGroup] ?? (rawDegree.trim() || "Other"),
+      degreeConflict: degreeConflict || undefined,
+    };
+  }
+
+  const defDeg = normalizeIdentitySlug(hints.fixedDegreeGroup ?? hints.defaultDegreeGroup);
   return {
-    level: hints.defaultLevel,
-    degreeGroup: normalizedDefault,
-    degreeLabel: labelMap[normalizedDefault] ?? (rawDegree.trim() || "Other"),
+    level: hints.fixedLevel ?? hints.defaultLevel,
+    degreeGroup: defDeg,
+    degreeLabel: DEGREE_LABEL_MAP[defDeg] ?? (rawDegree.trim() || "Other"),
   };
 }
 
-export function normalizeCitizenship(
-  raw: string
-): "domestic_only" | "international_only" | "both" | "unknown" {
+export function normalizeCitizenship(raw: string): CitizenshipCode {
   const s = raw.toLowerCase().trim();
   if (!s) return "unknown";
   if (s.includes("both") || (s.includes("dom") && s.includes("int"))) return "both";
@@ -549,9 +638,7 @@ export function normalizeCitizenship(
   return "unknown";
 }
 
-export function normalizeFormat(
-  raw: string
-): "virtual" | "in_person" | "hybrid" | "unknown" {
+export function normalizeFormat(raw: string): InterviewFormat {
   const s = raw.toLowerCase().trim();
   if (!s) return "unknown";
   if (s.includes("hybrid")) return "hybrid";
@@ -567,38 +654,114 @@ function parseTruthyCheckbox(raw: string): boolean {
   return ["1", "true", "yes", "y", "☑", "✓", "✔", "x"].includes(s);
 }
 
-function extractFirstIsoDate(raw: string, cycle: string): string | undefined {
-  const iso = raw.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
-  if (iso) return iso[0];
-
-  const slash = raw.match(/\b(1[0-2]|0?[1-9])\/(3[01]|[12]\d|0?[1-9])(?:\/(\d{2,4}))?\b/);
-  if (!slash) return undefined;
-  const month = Number(slash[1]);
-  const day = Number(slash[2]);
-  let year: number;
-  if (slash[3]) {
-    const rawYear = Number(slash[3]);
-    year = rawYear < 100 ? 2000 + rawYear : rawYear;
-  } else {
-    const cycleYears = cycle.match(/\d{4}/g)?.map(Number) ?? [2027];
-    const startYear = cycleYears[0];
-    year = cycleYears.length >= 2 && month >= 9 ? startYear - 1 : startYear;
+function toValidIsoDate(year: number, month: number, day: number): string | null {
+  if (year < 2020 || year > 2035 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
   }
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * Resolves a single ISO or M/D(/YY) token according to explicit per-source dateSemantics.
+ * Leaves yearless dates unresolved on `explicit_year_only` sheets instead of guessing.
+ */
+function resolveDateToken(
+  token: string,
+  cycle: string,
+  dateSemantics: DateSemantics
+): { iso: string | null; ambiguous: boolean } {
+  const isoMatch = token.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (isoMatch) {
+    return {
+      iso: toValidIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3])),
+      ambiguous: false,
+    };
+  }
+  const slash = token.match(/\b(1[0-2]|0?[1-9])\/(3[01]|[12]\d|0?[1-9])(?:\/(\d{2,4}))?\b/);
+  if (!slash) return { iso: null, ambiguous: false };
+
+  const month = Number(slash[1]);
+  const day = Number(slash[2]);
+  if (slash[3]) {
+    const rawYear = Number(slash[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    return { iso: toValidIsoDate(year, month, day), ambiguous: false };
+  }
+
+  if (dateSemantics === "explicit_year_only") {
+    return { iso: null, ambiguous: true };
+  }
+
+  const years = cycle.match(/\d{4}/g)?.map(Number) ?? [];
+  if (years.length === 0) return { iso: null, ambiguous: true };
+  const startYear = years[0];
+  let year: number;
+  if (dateSemantics === "cohort_cycle" && years.length >= 2) {
+    // e.g. cycle "2027-2028": Sept-Dec invites occurred in 2026 (startYear - 1)
+    year = month >= 9 ? startYear - 1 : startYear;
+  } else {
+    // e.g. application_season "2026-2027": Sept-Dec invites occur in 2026 (startYear), Jan-May in 2027
+    year = years.length >= 2 && month <= 8 ? startYear + 1 : startYear;
+  }
+  return { iso: toValidIsoDate(year, month, day), ambiguous: false };
+}
+
+function extractAllDatesFromText(
+  raw: string,
+  cycle: string,
+  dateSemantics: DateSemantics
+): { dates: string[]; hadAmbiguous: boolean } {
+  const tokens =
+    raw.match(/\b20\d{2}-\d{2}-\d{2}\b|\b(?:1[0-2]|0?[1-9])\/(?:3[01]|[12]\d|0?[1-9])(?:\/\d{2,4})?\b/g) ??
+    [];
+  const dates: string[] = [];
+  let hadAmbiguous = false;
+  for (const tok of tokens) {
+    const r = resolveDateToken(tok, cycle, dateSemantics);
+    if (r.iso) dates.push(r.iso);
+    if (r.ambiguous) hadAmbiguous = true;
+  }
+  return { dates: [...new Set(dates)].sort(), hadAmbiguous };
+}
+
+const NON_INTERVIEW_RESULT_RE = /\b(accept(ed|ance|ances)?|reject(ed|ion|ions)?|waitlist(ed)?|admit(ted)?|denied|offer(s|ed)?)\b/i;
+
+function sanitizeInterviewExcerpt(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed || NON_INTERVIEW_RESULT_RE.test(trimmed)) return undefined;
+  return trimmed.slice(0, 240);
 }
 
 export interface ParsedInterviewSignals {
   interviewsOut: boolean;
   interviewVerified: boolean;
-  inviteDate?: string;
+  firstInviteDate?: string;
+  latestInviteDate?: string;
+  inviteDates: string[];
   interviewDatesText?: string;
-  format: "virtual" | "in_person" | "hybrid" | "unknown";
-  round: "round_1" | "final_single" | "unknown";
+  format: InterviewFormat;
+  round: InterviewRound;
+  interviewExcerpt?: string;
+  needsReview?: boolean;
+  reviewReason?: string;
 }
 
 /**
- * Extracts interview-only signals across checkbox sheets, Psychology free-text prelim cells,
- * and REU Timeline strings. Intentionally ignores acceptance/rejection columns.
+ * Extracts interview-only evidence strictly:
+ * - Bare dates in a dedicated `prelimInterview` or `inviteDate` column count as invite dates.
+ * - Inside free-text `timeline`, ONLY dates anchored to an invite phrase ("interview invite 12/3",
+ *   "invited for interview 2/1") become invite dates — "Applied 1/2. Interview scheduled 2/5."
+ *   produces NO invite_date.
+ * - Bare appointment dates never infer `round = "final_single"`.
+ * - Acceptance/rejection/waitlist text is never copied into public excerpts.
  */
 export function parseInterviewSignals(
   fields: {
@@ -611,56 +774,99 @@ export function parseInterviewSignals(
     timeline?: string;
     notes?: string;
   },
-  cycle: string
+  cycle: string,
+  dateSemantics: DateSemantics = "cohort_cycle",
+  trustVerifiedColumn = false
 ): ParsedInterviewSignals {
   const outRaw = fields.interviewsOut ?? "";
   const prelimRaw = fields.prelimInterview ?? "";
   const timelineRaw = fields.timeline ?? "";
   const dateRaw = fields.inviteDate ?? "";
-  const noInterviewRe = /\b(no interview|haven'?t heard|nothing yet|not yet)\b/i;
+  const noInterviewRe = /\b(no interview|haven'?t heard|nothing yet|not yet|n\/a|none)\b/i;
+
+  const prelimDates =
+    prelimRaw.trim() && !noInterviewRe.test(prelimRaw)
+      ? extractAllDatesFromText(prelimRaw, cycle, dateSemantics)
+      : { dates: [], hadAmbiguous: false };
+  const prelimDateOnly =
+    prelimRaw.trim() &&
+    !noInterviewRe.test(prelimRaw) &&
+    /^[\s()[\]0-9/,-]+$/.test(prelimRaw.trim()) &&
+    (prelimDates.dates.length > 0 || prelimDates.hadAmbiguous);
 
   const prelimPositive =
-    Boolean(prelimRaw.trim()) &&
-    !noInterviewRe.test(prelimRaw) &&
-    /\b(yes|received|invited?|invite|prelim|scheduled)\b/i.test(prelimRaw);
+    prelimDateOnly ||
+    (Boolean(prelimRaw.trim()) &&
+      !noInterviewRe.test(prelimRaw) &&
+      /\b(yes|received|recieved|invited?|invite|prelim|prelm|scheduled)\b/i.test(prelimRaw));
+
+  const explicitInviteDates =
+    dateRaw.trim() && !noInterviewRe.test(dateRaw)
+      ? extractAllDatesFromText(dateRaw, cycle, dateSemantics)
+      : { dates: [], hadAmbiguous: false };
+
+  // In free-text timeline, only accept dates explicitly tied to invite wording (NOT "Applied 1/2" or "Interview scheduled 2/5")
+  const timelineInvitePhrase = timelineRaw.match(
+    /(?:interview\s+invites?(?:\s+out)?(?:\s+on)?|invited(?:\s+to|\s+for)?\s+(?:an?\s+)?interview(?:\s+on)?)\s*[:,-]?\s*((?:20\d{2}-\d{2}-\d{2}|(?:1[0-2]|0?[1-9])\/(?:3[01]|[12]\d|0?[1-9])(?:\/\d{2,4})?))/i
+  );
+  const timelineInviteDates = timelineInvitePhrase
+    ? extractAllDatesFromText(timelineInvitePhrase[1], cycle, dateSemantics)
+    : { dates: [], hadAmbiguous: false };
 
   const timelinePositive =
     Boolean(timelineRaw.trim()) &&
     !noInterviewRe.test(timelineRaw) &&
     /\binterview(ed|s| invite| invites| round)?\b/i.test(timelineRaw);
 
-  const explicitDatePositive =
-    Boolean(dateRaw.trim()) &&
-    !noInterviewRe.test(dateRaw) &&
-    Boolean(extractFirstIsoDate(dateRaw, cycle));
+  const inviteDates = [
+    ...new Set([
+      ...explicitInviteDates.dates,
+      ...prelimDates.dates,
+      ...timelineInviteDates.dates,
+    ]),
+  ].sort();
 
   const interviewsOut =
-    parseTruthyCheckbox(outRaw) || prelimPositive || timelinePositive || explicitDatePositive;
+    parseTruthyCheckbox(outRaw) ||
+    prelimPositive ||
+    timelinePositive ||
+    explicitInviteDates.dates.length > 0;
 
-  const round: "round_1" | "final_single" | "unknown" = prelimPositive
-    ? "round_1"
-    : fields.interviewDatesText?.trim() && interviewsOut
-    ? "final_single"
-    : "unknown";
+  let round: InterviewRound = "unknown";
+  if (prelimPositive || /\b(round\s*1|first round|prelim|prelm|pre[- ]interview)\b/i.test(prelimRaw)) {
+    round = "round_1";
+  } else if (/\b(final|single round|official interview)\b/i.test(`${prelimRaw} ${fields.interviewDatesText ?? ""}`)) {
+    round = "final_single";
+  }
 
-  const inviteDate =
-    extractFirstIsoDate(dateRaw, cycle) ??
-    (prelimPositive ? extractFirstIsoDate(prelimRaw, cycle) : undefined) ??
-    (timelinePositive ? extractFirstIsoDate(timelineRaw, cycle) : undefined);
+  const hadAmbiguous =
+    explicitInviteDates.hadAmbiguous ||
+    prelimDates.hadAmbiguous ||
+    timelineInviteDates.hadAmbiguous;
 
-  const combinedDates = fields.interviewDatesText?.trim()
-    ? fields.interviewDatesText.trim().slice(0, 100)
-    : timelinePositive
-    ? timelineRaw.match(/interview[^\n.;]{0,60}/i)?.[0]?.trim().slice(0, 100)
+  const interviewDatesText = fields.interviewDatesText?.trim()
+    ? sanitizeInterviewExcerpt(fields.interviewDatesText)
     : undefined;
+
+  const excerptCandidate = prelimPositive
+    ? prelimRaw
+    : timelinePositive
+    ? timelineRaw.match(/interview[^\n.;]{0,80}/i)?.[0] ?? ""
+    : "";
 
   return {
     interviewsOut,
-    interviewVerified: interviewsOut && parseTruthyCheckbox(fields.interviewVerified ?? ""),
-    inviteDate,
-    interviewDatesText: combinedDates,
+    interviewVerified:
+      interviewsOut && trustVerifiedColumn && parseTruthyCheckbox(fields.interviewVerified ?? ""),
+    firstInviteDate: inviteDates.length > 0 ? inviteDates[0] : undefined,
+    latestInviteDate: inviteDates.length > 0 ? inviteDates[inviteDates.length - 1] : undefined,
+    inviteDates,
+    interviewDatesText,
     format: normalizeFormat(fields.interviewFormat ?? ""),
     round,
+    interviewExcerpt: sanitizeInterviewExcerpt(excerptCandidate),
+    needsReview: hadAmbiguous || undefined,
+    reviewReason: hadAmbiguous ? "Ambiguous yearless date left unresolved" : undefined,
   };
 }
 
@@ -671,37 +877,38 @@ export interface RoutedSheetProgram {
   targetDisciplineLabel: string;
   targetDegreeGroup: string;
   targetDegreeLabel: string;
+  degreeConflict?: boolean;
   cycle: string;
   institutionName: string;
   institutionSlug: string;
   programName: string;
   programCanonicalKey: string;
+  countryCode?: string;
+  country?: string;
+  region?: string;
   interviewsOut: boolean;
   interviewVerified: boolean;
-  interviewInviteDate?: string;
+  firstInviteDate?: string;
+  latestInviteDate?: string;
+  inviteDates: string[];
   interviewDatesText?: string;
-  interviewFormat: "virtual" | "in_person" | "hybrid" | "unknown";
-  interviewRound: "round_1" | "final_single" | "unknown";
-  citizenship: "domestic_only" | "international_only" | "both" | "unknown";
+  interviewFormat: InterviewFormat;
+  interviewRound: InterviewRound;
+  citizenship: CitizenshipCode;
   contactMethod?: string;
-  notes?: string;
+  interviewExcerpt?: string;
+  needsReview?: boolean;
+  reviewReason?: string;
   source: SourceCitation;
 }
 
-/**
- * Normalizes and routes a single raw row from ANY source sheet to its canonical
- * `<level>/<discipline>/<degree_group>/<cycle>` board key.
- * Example: a "Chemical Engineering | Doctoral (Ph.D.)" row inside the "Engineering"
- * sheet routes to `graduate/chemical-engineering/phd/2026-2027`, while an REU row
- * routes to `undergraduate/<field>/internship-reu/2026`.
- */
 export function routeSheetRow(
   row: string[],
   columnMap: Partial<Record<MappedColumnKey, number>>,
   source: SheetSourceEntry,
-  customAliases: AliasEntry[] = [],
+  globalAliases: AliasEntry[] = [],
   syncedAt = new Date().toISOString().slice(0, 10)
-): RoutedSheetProgram | null {
+): { item: RoutedSheetProgram | null; rejectedReason?: string } {
   const get = (key: MappedColumnKey) => {
     const idx = columnMap[key];
     return idx !== undefined ? (row[idx] ?? "").trim() : "";
@@ -711,29 +918,57 @@ export function routeSheetRow(
   const rawProgram = get("program");
   const rawField = get("field");
   const rawDegree = get("degree");
-  const institutionName = rawInstitution || rawProgram;
 
-  if (!institutionName || institutionName.length < 2) return null;
-  // Skip instruction, URL-only, or repeated header rows common in Reddit spreadsheets
-  if (/^(\[?example|instruction|note:|template|https?:\/\/|academic institution$|university$|program name$)/i.test(institutionName)) {
-    return null;
+  if (!rawInstitution && !rawProgram) return { item: null, rejectedReason: "empty_row" };
+
+  let institutionName = rawInstitution;
+  let programName = rawProgram;
+  let needsReview = false;
+  let reviewReason: string | undefined;
+
+  if (source.schemaHints.schoolProjectMode === "combined_program_name") {
+    // Do NOT fabricate a fake institution from a combined cell like "Yale Bdsy" when track is blank
+    institutionName = rawInstitution || rawProgram;
+    programName = rawProgram || rawField || source.schemaHints.defaultDisciplineSlug || "General";
+    needsReview = true;
+    reviewReason = "Combined school/program label requires review";
+  } else {
+    institutionName = rawInstitution;
+    programName = rawProgram || rawField || source.schemaHints.defaultDisciplineSlug || "General";
+    if (!institutionName) return { item: null, rejectedReason: "missing_institution" };
   }
 
-  const programName = rawProgram || rawField || source.schemaHints.defaultDisciplineSlug || "General";
+  if (institutionName.length < 2) return { item: null, rejectedReason: "short_institution" };
+  if (
+    /^(\[?example|instruction|note:|template|https?:\/\/|academic institution$|university$|program name$)/i.test(
+      institutionName
+    )
+  ) {
+    return { item: null, rejectedReason: "header_or_example" };
+  }
+
   const levelDeg = classifyLevelAndDegree(rawDegree, `${programName} ${rawField}`, source.schemaHints);
 
-  // Try resolving discipline from most specific text (program/subfield) first, then broad field, then source default.
+  // Only global active aliases are applied during cross-board routing
+  const activeGlobalAliases = globalAliases.filter(
+    (a) => a.scope !== "tracker" && a.status !== "revoked"
+  );
+
   const resolved =
-    resolveCanonicalDiscipline(programName, customAliases) ??
-    resolveCanonicalDiscipline(rawField, customAliases) ??
+    resolveCanonicalDiscipline(programName, activeGlobalAliases) ??
+    resolveCanonicalDiscipline(rawField, activeGlobalAliases) ??
     (source.schemaHints.defaultDisciplineSlug
-      ? resolveCanonicalDiscipline(source.schemaHints.defaultDisciplineSlug, customAliases)
+      ? resolveCanonicalDiscipline(source.schemaHints.defaultDisciplineSlug, activeGlobalAliases)
       : null);
 
-  const disciplineSlug = resolved?.slug ?? slugifyCanonical(rawField || programName || "general");
+  const disciplineSlug =
+    resolved?.slug ?? normalizeIdentitySlug(rawField || programName || "general");
   const disciplineLabel = resolved?.label ?? (rawField || programName || "General");
-  const cycle = normalizeCycle(source.cycle);
-  const instResolved = resolveCanonicalInstitution(institutionName, customAliases);
+  const cycle = normalizeCycleStrict(source.cycle);
+  if (!cycle) return { item: null, rejectedReason: "invalid_cycle" };
+
+  const instResolved = resolveCanonicalInstitution(institutionName, activeGlobalAliases);
+  const geo = resolveCampusGeography(instResolved.slug);
 
   const targetCanonicalKey = buildCanonicalKey({
     level: levelDeg.level,
@@ -746,149 +981,228 @@ export function routeSheetRow(
     {
       interviewsOut: get("interviewsOut"),
       prelimInterview: get("prelimInterview"),
-      interviewVerified: source.schemaHints.trustVerifiedColumn ? get("interviewVerified") : "",
+      interviewVerified: get("interviewVerified"),
       inviteDate: get("inviteDate"),
       interviewDatesText: get("interviewDatesText"),
       interviewFormat: get("interviewFormat"),
       timeline: get("timeline"),
       notes: get("notes"),
     },
-    cycle
+    cycle,
+    source.schemaHints.dateSemantics,
+    Boolean(source.schemaHints.trustVerifiedColumn)
   );
 
+  const combinedNeedsReview =
+    needsReview || Boolean(levelDeg.degreeConflict) || Boolean(interview.needsReview) || undefined;
+  const combinedReviewReason =
+    [
+      reviewReason,
+      levelDeg.degreeConflict ? "Degree text conflicts with explicit degree column" : undefined,
+      interview.reviewReason,
+    ]
+      .filter(Boolean)
+      .join("; ") || undefined;
+
   return {
-    targetCanonicalKey,
-    targetLevel: levelDeg.level,
-    targetDisciplineSlug: disciplineSlug,
-    targetDisciplineLabel: disciplineLabel,
-    targetDegreeGroup: levelDeg.degreeGroup,
-    targetDegreeLabel: levelDeg.degreeLabel,
-    cycle,
-    institutionName,
-    institutionSlug: instResolved.slug,
-    programName,
-    programCanonicalKey: buildCanonicalProgramKey(institutionName, programName, customAliases),
-    interviewsOut: interview.interviewsOut,
-    interviewVerified: interview.interviewVerified,
-    interviewInviteDate: interview.inviteDate,
-    interviewDatesText: interview.interviewDatesText,
-    interviewFormat: interview.format,
-    interviewRound: interview.round,
-    citizenship: normalizeCitizenship(get("citizenship")),
-    contactMethod: get("contactMethod").slice(0, 40) || undefined,
-    notes: get("notes").slice(0, 380) || undefined,
-    source: getSourceCitation(source, syncedAt),
+    item: {
+      targetCanonicalKey,
+      targetLevel: levelDeg.level,
+      targetDisciplineSlug: disciplineSlug,
+      targetDisciplineLabel: disciplineLabel,
+      targetDegreeGroup: levelDeg.degreeGroup,
+      targetDegreeLabel: levelDeg.degreeLabel,
+      degreeConflict: levelDeg.degreeConflict,
+      cycle,
+      institutionName,
+      institutionSlug: instResolved.slug,
+      programName,
+      programCanonicalKey: buildCanonicalProgramKey(
+        institutionName,
+        programName,
+        activeGlobalAliases
+      ),
+      countryCode: geo?.countryCode,
+      country: geo?.country,
+      region: geo?.region,
+      interviewsOut: interview.interviewsOut,
+      interviewVerified: interview.interviewVerified,
+      firstInviteDate: interview.firstInviteDate,
+      latestInviteDate: interview.latestInviteDate,
+      inviteDates: interview.inviteDates,
+      interviewDatesText: interview.interviewDatesText,
+      interviewFormat: interview.format,
+      interviewRound: interview.round,
+      citizenship: normalizeCitizenship(get("citizenship")),
+      contactMethod: get("contactMethod").slice(0, 40) || undefined,
+      interviewExcerpt: interview.interviewExcerpt,
+      needsReview: combinedNeedsReview,
+      reviewReason: combinedReviewReason,
+      source: getSourceCitation(source, syncedAt, true),
+    },
   };
+}
+
+export interface ObservationSignals {
+  sourceId: string;
+  interviewsOut: boolean;
+  interviewVerified: boolean;
+  firstInviteDate?: string;
+  latestInviteDate?: string;
+  inviteDates: string[];
+  interviewDatesText?: string;
+  interviewFormat: InterviewFormat;
+  interviewRound: InterviewRound;
+  citizenship: CitizenshipCode;
+  contactMethod?: string;
+  interviewExcerpt?: string;
+  active: boolean;
+}
+
+export interface ModConfirmedFields {
+  verified?: boolean;
+  inviteDate?: string;
+  format?: Exclude<InterviewFormat, "unknown">;
+  round?: Exclude<InterviewRound, "unknown">;
+  datesText?: string;
 }
 
 /**
- * Commutative, order-independent aggregation of two normalized records sharing the
- * same (targetCanonicalKey, programCanonicalKey). Respects moderator precedence when
- * merging incoming sheet rows into an existing DB record.
+ * Pure, order-independent projection computed from ALL current active observations
+ * plus per-field moderator confirmations.
+ * - A sheet retracting TRUE -> FALSE cleanly removes its assertion.
+ * - Turning off trust_verified_column cleanly revokes sheet verification.
+ * - Conflicting equally authoritative formats/rounds are preserved explicitly (never first-writer-wins).
+ * - Moderator authority applies strictly per confirmed field (never promotes unverified sheet dates).
  */
-export function mergeProgramSignals(
-  existing: {
-    interviewsOut: boolean;
-    interviewVerified: boolean;
-    interviewInviteDate?: string;
-    interviewDatesText?: string;
-    interviewFormat: "virtual" | "in_person" | "hybrid" | "unknown";
-    interviewRound: "round_1" | "final_single" | "unknown";
-    citizenship: CitizenshipCode;
-    contactMethod?: string;
-    notes?: string;
-    verificationSource?: "none" | "sheet" | "community_mod";
-  },
-  incoming: {
-    interviewsOut: boolean;
-    interviewVerified: boolean;
-    interviewInviteDate?: string;
-    interviewDatesText?: string;
-    interviewFormat: "virtual" | "in_person" | "hybrid" | "unknown";
-    interviewRound: "round_1" | "final_single" | "unknown";
-    citizenship: CitizenshipCode;
-    contactMethod?: string;
-    notes?: string;
-  }
+export function projectProgramFromObservations(
+  observations: ObservationSignals[],
+  modConfirmed?: ModConfirmedFields
 ) {
-  const modLocked = existing.verificationSource === "community_mod";
-  const nextOut = existing.interviewsOut || incoming.interviewsOut;
-  const nextVerified = modLocked
-    ? existing.interviewVerified
-    : nextOut && (existing.interviewVerified || incoming.interviewVerified);
+  const activeObs = observations.filter((o) => o.active);
 
-  // Commutative latest invite date (most recent wave date)
-  const nextInviteDate =
-    incoming.interviewInviteDate &&
-    (!existing.interviewInviteDate ||
-      incoming.interviewInviteDate > existing.interviewInviteDate)
-      ? modLocked && existing.interviewInviteDate
-        ? existing.interviewInviteDate
-        : incoming.interviewInviteDate
-      : existing.interviewInviteDate;
+  const obsOut = activeObs.some((o) => o.interviewsOut);
+  const obsVerified = activeObs.some((o) => o.interviewsOut && o.interviewVerified);
 
-  // Format/round: preserve moderator-verified values; otherwise prefer known over unknown
-  const nextFormat =
-    existing.interviewFormat !== "unknown"
-      ? existing.interviewFormat
-      : incoming.interviewFormat;
-  const nextRound =
-    existing.interviewRound !== "unknown"
-      ? existing.interviewRound
-      : incoming.interviewRound;
+  const allDates = [
+    ...new Set(activeObs.flatMap((o) => o.inviteDates).filter(Boolean)),
+  ].sort();
 
-  const nextVerificationSource: "none" | "sheet" | "community_mod" = modLocked
-    ? "community_mod"
-    : nextVerified
-    ? "sheet"
-    : existing.verificationSource ?? "none";
+  const distinctFormats = [
+    ...new Set(activeObs.map((o) => o.interviewFormat).filter((f) => f !== "unknown")),
+  ].sort() as Exclude<InterviewFormat, "unknown">[];
+
+  const distinctRounds = [
+    ...new Set(activeObs.map((o) => o.interviewRound).filter((r) => r !== "unknown")),
+  ].sort() as Exclude<InterviewRound, "unknown">[];
+
+  let citizenship: CitizenshipCode = "unknown";
+  for (const o of activeObs) {
+    citizenship = mergeCitizenship(citizenship, o.citizenship);
+  }
+
+  const datesTexts = [
+    ...new Set(activeObs.map((o) => o.interviewDatesText).filter((t): t is string => Boolean(t))),
+  ].sort();
+  const contacts = [
+    ...new Set(activeObs.map((o) => o.contactMethod).filter((t): t is string => Boolean(t))),
+  ].sort();
+  const excerpts = [
+    ...new Set(activeObs.map((o) => o.interviewExcerpt).filter((t): t is string => Boolean(t))),
+  ].sort();
+
+  const interviewsOut = Boolean(modConfirmed?.verified) || obsOut;
+  const interviewVerified =
+    modConfirmed?.verified !== undefined ? modConfirmed.verified : obsVerified;
+
+  // Per-field moderator lock: if mod confirmed inviteDate, keep ONLY mod's date; never promote sheet date
+  const firstInviteDate = modConfirmed?.inviteDate ?? allDates[0];
+  const latestInviteDate = modConfirmed?.inviteDate ?? allDates[allDates.length - 1];
+
+  const interviewFormat: InterviewFormat =
+    modConfirmed?.format ?? (distinctFormats.length === 1 ? distinctFormats[0] : distinctFormats[0] ?? "unknown");
+  const conflictingFormats =
+    !modConfirmed?.format && distinctFormats.length > 1 ? distinctFormats : undefined;
+
+  const interviewRound: InterviewRound =
+    modConfirmed?.round ?? (distinctRounds.length === 1 ? distinctRounds[0] : distinctRounds[0] ?? "unknown");
+  const conflictingRounds =
+    !modConfirmed?.round && distinctRounds.length > 1 ? distinctRounds : undefined;
 
   return {
-    interviewsOut: nextOut,
-    interviewVerified: nextVerified,
-    interviewInviteDate: nextInviteDate,
-    interviewDatesText: existing.interviewDatesText ?? incoming.interviewDatesText,
-    interviewFormat: nextFormat,
-    interviewRound: nextRound,
-    citizenship: mergeCitizenship(existing.citizenship, incoming.citizenship),
-    contactMethod: existing.contactMethod ?? incoming.contactMethod,
-    notes: existing.notes ?? incoming.notes,
-    verificationSource: nextVerificationSource,
+    interviewsOut,
+    interviewVerified,
+    firstInviteDate,
+    latestInviteDate,
+    interviewDatesText: modConfirmed?.datesText ?? datesTexts[0],
+    interviewFormat,
+    conflictingFormats,
+    interviewRound,
+    conflictingRounds,
+    citizenship,
+    contactMethod: contacts[0],
+    interviewExcerpt: excerpts[0],
   };
 }
 
-/** Deduplicates and aggregates duplicate rows within the same source CSV before writing. */
+/** Deduplicates duplicate rows within a single source CSV via order-independent projection. */
 export function dedupeRoutedPrograms(items: RoutedSheetProgram[]): {
   deduped: RoutedSheetProgram[];
   mergedCount: number;
 } {
-  const byKey = new Map<string, RoutedSheetProgram>();
-  let mergedCount = 0;
-
+  const groups = new Map<string, RoutedSheetProgram[]>();
   for (const item of items) {
     const compositeKey = `${item.targetCanonicalKey}||${item.programCanonicalKey}`;
-    const existing = byKey.get(compositeKey);
-    if (!existing) {
-      byKey.set(compositeKey, item);
+    const list = groups.get(compositeKey);
+    if (list) list.push(item);
+    else groups.set(compositeKey, [item]);
+  }
+
+  const deduped: RoutedSheetProgram[] = [];
+  let mergedCount = 0;
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      deduped.push(group[0]);
       continue;
     }
-    mergedCount += 1;
-    const merged = mergeProgramSignals(existing, item);
-    byKey.set(compositeKey, {
-      ...existing,
-      interviewsOut: merged.interviewsOut,
-      interviewVerified: merged.interviewVerified,
-      interviewInviteDate: merged.interviewInviteDate,
-      interviewDatesText: merged.interviewDatesText,
-      interviewFormat: merged.interviewFormat,
-      interviewRound: merged.interviewRound,
-      citizenship: merged.citizenship,
-      contactMethod: merged.contactMethod,
-      notes: merged.notes,
+    mergedCount += group.length - 1;
+    const base = group[0];
+    const proj = projectProgramFromObservations(
+      group.map((g) => ({
+        sourceId: g.source.sourceId,
+        interviewsOut: g.interviewsOut,
+        interviewVerified: g.interviewVerified,
+        firstInviteDate: g.firstInviteDate,
+        latestInviteDate: g.latestInviteDate,
+        inviteDates: g.inviteDates,
+        interviewDatesText: g.interviewDatesText,
+        interviewFormat: g.interviewFormat,
+        interviewRound: g.interviewRound,
+        citizenship: g.citizenship,
+        contactMethod: g.contactMethod,
+        interviewExcerpt: g.interviewExcerpt,
+        active: true,
+      }))
+    );
+    const allDates = [...new Set(group.flatMap((g) => g.inviteDates))].sort();
+    deduped.push({
+      ...base,
+      interviewsOut: proj.interviewsOut,
+      interviewVerified: proj.interviewVerified,
+      firstInviteDate: proj.firstInviteDate,
+      latestInviteDate: proj.latestInviteDate,
+      inviteDates: allDates,
+      interviewDatesText: proj.interviewDatesText,
+      interviewFormat: proj.interviewFormat,
+      interviewRound: proj.interviewRound,
+      citizenship: proj.citizenship,
+      contactMethod: proj.contactMethod,
+      interviewExcerpt: proj.interviewExcerpt,
+      needsReview: group.some((g) => g.needsReview) || undefined,
     });
   }
 
-  return { deduped: [...byKey.values()], mergedCount };
+  return { deduped, mergedCount };
 }
 
 export function mergeSourceCitations(
@@ -904,15 +1218,19 @@ export function mergeSourceCitations(
 export function parseAndRouteSheetCsv(
   csvText: string,
   source: SheetSourceEntry,
-  customAliases: AliasEntry[] = [],
+  globalAliases: AliasEntry[] = [],
   syncedAt = new Date().toISOString().slice(0, 10)
 ): {
   headerRowIndex: number;
   headers: string[];
   columnMap: Partial<Record<MappedColumnKey, number>>;
+  headerValidation: { ok: boolean; reason?: string };
   routed: RoutedSheetProgram[];
   boardCounts: Record<string, number>;
   rawRowCount: number;
+  rejectedRowCount: number;
+  routedRowCount: number;
+  uniqueKeyCount: number;
   dedupedWithinSourceCount: number;
 } {
   const rows = parseCsv(csvText);
@@ -921,20 +1239,51 @@ export function parseAndRouteSheetCsv(
       headerRowIndex: 0,
       headers: [],
       columnMap: {},
+      headerValidation: { ok: false, reason: "Empty CSV response" },
       routed: [],
       boardCounts: {},
       rawRowCount: 0,
+      rejectedRowCount: 0,
+      routedRowCount: 0,
+      uniqueKeyCount: 0,
       dedupedWithinSourceCount: 0,
     };
   }
+
   const headerRowIndex = detectHeaderRowIndex(rows, source.schemaHints.headerRow);
   const headers = rows[headerRowIndex] ?? [];
   const columnMap = mapHeaders(headers, source.schemaHints.columnOverrides);
+  const headerValidation = validateSourceHeaders(headers, columnMap, source.schemaHints);
+
+  if (!headerValidation.ok) {
+    return {
+      headerRowIndex,
+      headers,
+      columnMap,
+      headerValidation,
+      routed: [],
+      boardCounts: {},
+      rawRowCount: Math.max(0, rows.length - headerRowIndex - 1),
+      rejectedRowCount: 0,
+      routedRowCount: 0,
+      uniqueKeyCount: 0,
+      dedupedWithinSourceCount: 0,
+    };
+  }
+
   const rawRouted: RoutedSheetProgram[] = [];
+  let rejectedRowCount = 0;
+  let rawRowCount = 0;
 
   for (let i = headerRowIndex + 1; i < rows.length; i += 1) {
-    const item = routeSheetRow(rows[i], columnMap, source, customAliases, syncedAt);
-    if (!item) continue;
+    const row = rows[i];
+    if (row.every((c) => !c)) continue;
+    rawRowCount += 1;
+    const { item } = routeSheetRow(row, columnMap, source, globalAliases, syncedAt);
+    if (!item) {
+      rejectedRowCount += 1;
+      continue;
+    }
     rawRouted.push(item);
   }
 
@@ -948,11 +1297,58 @@ export function parseAndRouteSheetCsv(
     headerRowIndex,
     headers,
     columnMap,
+    headerValidation,
     routed: deduped,
     boardCounts,
-    rawRowCount: rawRouted.length,
+    rawRowCount,
+    rejectedRowCount,
+    routedRowCount: rawRouted.length,
+    uniqueKeyCount: deduped.length,
     dedupedWithinSourceCount: mergedCount,
   };
+}
+
+/** Snapshot anomaly gate preventing header-only, vandalized, or wildly duplicated imports. */
+export function evaluateSnapshotAnomalies(
+  candidate: {
+    rawRowCount: number;
+    routedRowCount: number;
+    uniqueKeyCount: number;
+    dedupedWithinSourceCount: number;
+    missingCount: number;
+    boardMoveCount: number;
+  },
+  previousAcceptedUniqueCount: number
+): { ok: boolean; reason?: string } {
+  if (candidate.uniqueKeyCount === 0) {
+    return { ok: false, reason: "Header-only or zero valid programs parsed" };
+  }
+  if (
+    candidate.routedRowCount >= 20 &&
+    candidate.dedupedWithinSourceCount / candidate.routedRowCount > 0.35
+  ) {
+    return {
+      ok: false,
+      reason: `Excessive within-source duplicate ratio (${candidate.dedupedWithinSourceCount}/${candidate.routedRowCount})`,
+    };
+  }
+  if (previousAcceptedUniqueCount >= 20) {
+    const missingRatio = candidate.missingCount / previousAcceptedUniqueCount;
+    if (missingRatio > 0.25) {
+      return {
+        ok: false,
+        reason: `Mass disappearance quarantined (${candidate.missingCount}/${previousAcceptedUniqueCount} missing)`,
+      };
+    }
+    const moveRatio = candidate.boardMoveCount / previousAcceptedUniqueCount;
+    if (moveRatio > 0.25) {
+      return {
+        ok: false,
+        reason: `Mass board movement quarantined (${candidate.boardMoveCount}/${previousAcceptedUniqueCount} moved)`,
+      };
+    }
+  }
+  return { ok: true };
 }
 
 export function normalizeSourceTitleForSearch(title: string): string {

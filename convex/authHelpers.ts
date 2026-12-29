@@ -22,6 +22,44 @@ export function normalizeEmail(raw?: string | null): string {
 }
 
 /**
+ * Resolves a human-friendly display name for the owner of a workspace
+ * (e.g. "Anand Vij" instead of "anand vij's Launchpad") for advisor views.
+ */
+export async function resolveWorkspaceOwnerName(
+  ctx: QueryCtx | MutationCtx,
+  workspace: Doc<"workspaces">
+): Promise<string> {
+  const settings = await ctx.db
+    .query("userSettings")
+    .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+    .first();
+  const fromSettings = settings?.full_name?.trim();
+  if (fromSettings) return fromSettings;
+
+  const ownerMember = await ctx.db
+    .query("workspace_members")
+    .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
+    .filter((q) => q.eq(q.field("role"), "owner"))
+    .first();
+  const fromMember = ownerMember?.display_name?.trim();
+  if (fromMember) return fromMember;
+
+  const fromUsername = workspace.owner_username?.trim();
+  if (fromUsername) return fromUsername;
+
+  const strippedWorkspace = workspace.name
+    .replace(/'s\s+Launchpad$/i, "")
+    .replace(/'\s+Launchpad$/i, "")
+    .trim();
+  if (strippedWorkspace && strippedWorkspace !== workspace.name) {
+    return strippedWorkspace;
+  }
+
+  const emailPrefix = workspace.owner_email.split("@")[0]?.trim();
+  return emailPrefix || workspace.name;
+}
+
+/**
  * Verifies the caller has a valid WorkOS AuthKit JWT and returns their normalized identity.
  */
 export async function requireAuthenticatedIdentity(

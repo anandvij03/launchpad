@@ -3,61 +3,82 @@ name: Promote Dev to Production
 on:
   workflow_dispatch:
     inputs:
+      target_sha:
+        description: "Exact commit SHA from dev to verify and promote (optional; defaults to current dev HEAD)"
+        type: string
+        required: false
+        default: ""
       auto_merge:
-        description: "Immediately merge the PR after verification passes"
+        description: "Immediately merge the verified PR after promotion"
         type: boolean
         required: false
         default: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
-  promote:
-    name: Verify dev & Open Production PR
+  # Job 1: Strictly read-only verification of the pinned commit SHA.
+  verify:
+    name: Verify pinned commit (read-only)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      verified_sha: ${{ steps.pin.outputs.sha }}
+      ahead: ${{ steps.pin.outputs.ahead }}
 
     steps:
-      - name: Checkout dev
+      - name: Resolve and verify commit SHA
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_SHA: ${{ inputs.target_sha }}
+        run: |
+          DEV_SHA=$(gh api "repos/${{ github.repository }}/branches/dev" --jq '.commit.sha')
+          MAIN_SHA=$(gh api "repos/${{ github.repository }}/branches/main" --jq '.commit.sha')
+          TARGET="${INPUT_SHA:-$DEV_SHA}"
+          if ! [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid commit SHA: $TARGET"
+            exit 1
+          fi
+          COMPARE_AHEAD=$(gh api "repos/${{ github.repository }}/compare/${MAIN_SHA}...${TARGET}" --jq '.ahead_by')
+          echo "sha=$TARGET" >> "$GITHUB_OUTPUT"
+          echo "ahead=$COMPARE_AHEAD" >> "$GITHUB_OUTPUT"
+          echo "Pinned SHA: $TARGET (ahead of main by $COMPARE_AHEAD)"
+
+      - name: Checkout pinned commit (no persisted credentials)
+        if: steps.pin.outputs.ahead != '0'
         uses: actions/checkout@v5
         with:
-          ref: dev
-          fetch-depth: 0
-
-      - name: Check if dev is ahead of main
-        id: diff
-        run: |
-          git fetch origin main
-          AHEAD=$(git rev-list --count origin/main..origin/dev)
-          echo "ahead=$AHEAD" >> "$GITHUB_OUTPUT"
-          echo "Commits ahead of main: $AHEAD"
-
-      - name: Exit if main is already up to date
-        if: steps.diff.outputs.ahead == '0'
-        run: echo "main is already up to date with dev. Nothing to promote."
+          ref: ${{ steps.pin.outputs.sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
-        if: steps.diff.outputs.ahead != '0'
+        if: steps.pin.outputs.ahead != '0'
         uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
-        if: steps.diff.outputs.ahead != '0'
+        if: steps.pin.outputs.ahead != '0'
         run: npm ci
 
       - name: TypeScript typecheck
-        if: steps.diff.outputs.ahead != '0'
+        if: steps.pin.outputs.ahead != '0'
         run: npx tsc --noEmit
 
       - name: ESLint
-        if: steps.diff.outputs.ahead != '0'
+        if: steps.pin.outputs.ahead != '0'
         run: npm run lint
 
+      - name: Authorization & security regression tests
+        if: steps.pin.outputs.ahead != '0'
+        run: node --test tests/workspaceAccess.test.mjs tests/fixes3to5.test.mjs tests/fixes6to12.test.mjs
+
       - name: Production build check
-        if: steps.diff.outputs.ahead != '0'
+        if: steps.pin.outputs.ahead != '0'
         env:
           NEXT_PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
           WORKOS_CLIENT_ID: client_placeholder
@@ -66,23 +87,52 @@ jobs:
           NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://localhost:3000/callback
         run: npm run build
 
-      - name: Create or reuse dev -> main Pull Request
-        if: steps.diff.outputs.ahead != '0'
+  # Job 2: Privileged promotion operates strictly via GitHub API on the exact
+  # verified SHA — NO checkout and NO execution of branch code.
+  promote:
+    name: Open Production PR for verified SHA
+    needs: verify
+    if: needs.verify.outputs.ahead != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Promote exact verified commit SHA via API
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ needs.verify.outputs.verified_sha }}
+          REPO: ${{ github.repository }}
         run: |
-          PR_URL=$(gh pr list --base main --head dev --state open --json url -q '.[0].url')
+          CURRENT_DEV_SHA=$(gh api "repos/${REPO}/branches/dev" --jq '.commit.sha')
+          if [ "$CURRENT_DEV_SHA" != "$VERIFIED_SHA" ]; then
+            echo "Refusing to promote: dev moved from verified SHA ${VERIFIED_SHA} to unverified ${CURRENT_DEV_SHA}."
+            exit 1
+          fi
+
+          RELEASE_BRANCH="release/promote-${VERIFIED_SHA:0:12}"
+          if gh api "repos/${REPO}/git/ref/heads/${RELEASE_BRANCH}" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/${REPO}/git/refs/heads/${RELEASE_BRANCH}" \
+              -f sha="$VERIFIED_SHA" -F force=true
+          else
+            gh api --method POST "repos/${REPO}/git/refs" \
+              -f ref="refs/heads/${RELEASE_BRANCH}" -f sha="$VERIFIED_SHA"
+          fi
+
+          PR_URL=$(gh pr list --repo "$REPO" --base main --head "$RELEASE_BRANCH" --state open --json url -q '.[0].url')
           if [ -z "$PR_URL" ]; then
             PR_URL=$(gh pr create \
+              --repo "$REPO" \
               --base main \
-              --head dev \
-              --title "Release: promote dev to main" \
-              --body "Automated promotion PR from \`dev\` to \`main\` after passing TypeScript, ESLint, and Next.js production build checks.")
+              --head "$RELEASE_BRANCH" \
+              --title "Release: promote ${VERIFIED_SHA:0:7} to main" \
+              --body "Automated promotion PR strictly pinned to verified commit \`${VERIFIED_SHA}\` after passing read-only typecheck, ESLint, authorization regression tests, and production build checks.")
             echo "Created PR: $PR_URL"
           else
             echo "Existing open PR found: $PR_URL"
           fi
 
           if [ "${{ inputs.auto_merge }}" = "true" ]; then
-            gh pr merge "$PR_URL" --merge
+            gh pr merge "$PR_URL" --repo "$REPO" --merge --match-head-commit "$VERIFIED_SHA"
           fi

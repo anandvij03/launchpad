@@ -5,6 +5,8 @@ import {
   buildCanonicalProgramKey,
   findDuplicateCommunities,
   normalizeCycle,
+  normalizeCycleStrict,
+  resolveCampusGeography,
   resolveCanonicalDiscipline,
   tokenizePurpose,
 } from "../convex/communityCanonical.ts";
@@ -141,4 +143,40 @@ test("builds stable canonical keys", () => {
     }),
     "graduate/aerospace-engineering/phd/2027-2028"
   );
+});
+
+test("preserves distinct campuses (UC Davis != UC San Diego) and long >80-char names", () => {
+  assert.notEqual(
+    buildCanonicalProgramKey("University of California (Davis)", "Biophysics"),
+    buildCanonicalProgramKey("University of California (San Diego)", "Biophysics")
+  );
+  assert.equal(
+    buildCanonicalProgramKey("Harvard University (USA)", "Clinical Psych"),
+    buildCanonicalProgramKey("Harvard University", "Clinical Psychology")
+  );
+  const prefix =
+    "International Joint Graduate Research Institute for Advanced Molecular Systems Track ";
+  assert.notEqual(
+    buildCanonicalProgramKey("Example University", `${prefix}Alpha`),
+    buildCanonicalProgramKey("Example University", `${prefix}Beta`)
+  );
+  assert.notEqual(
+    buildCanonicalProgramKey("MIT", "Aeronautical Engineering"),
+    buildCanonicalProgramKey("MIT", "Astronautical Engineering")
+  );
+  assert.notEqual(
+    buildCanonicalProgramKey("UCSD", "BioEng"),
+    buildCanonicalProgramKey("UCSD", "Biomedical Engineering")
+  );
+});
+
+test("strict cycle grammar rejects malformed values and resolves campus geography without Unknown", () => {
+  assert.equal(normalizeCycleStrict("2027-2028"), "2027-2028");
+  assert.equal(normalizeCycleStrict("26-27"), "2026-2027");
+  assert.equal(normalizeCycleStrict("2026"), "2026");
+  assert.equal(normalizeCycleStrict("2026-2029"), null);
+  assert.equal(normalizeCycleStrict("random-text"), null);
+
+  assert.equal(resolveCampusGeography("university-of-california-davis")?.countryCode, "US");
+  assert.equal(resolveCampusGeography("unlisted-mystery-institute"), null);
 });

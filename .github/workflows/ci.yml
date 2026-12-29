@@ -10,14 +10,19 @@ on:
       - dev
       - main
 
+permissions:
+  contents: read
+
 jobs:
   verify:
-    name: Typecheck, Lint & Build
+    name: Typecheck, Lint, Security Tests & Build
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -33,6 +38,9 @@ jobs:
 
       - name: ESLint
         run: npm run lint
+
+      - name: Authorization & security regression tests
+        run: node --test tests/workspaceAccess.test.mjs tests/fixes3to5.test.mjs tests/fixes6to12.test.mjs
 
       - name: Production build check
         env:

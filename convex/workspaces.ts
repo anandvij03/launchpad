@@ -7,6 +7,7 @@ import {
   requireAuthenticatedIdentity,
   requireWorkspaceRole,
   resolveTargetWorkspace,
+  resolveWorkspaceOwnerName,
   type WorkspaceRole,
 } from "./authHelpers";
 
@@ -15,10 +16,11 @@ import {
   markStorageUploadAttached,
   requireWorkspaceStorageUpload,
 } from "./documentHelpers";
-import { scrubPrivateInfo } from "./piiScrub";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CURRENT_POLICY_VERSION = "2026-12-11";
+export const ARCHIVE_SCHEMA_VERSION = 1;
+const RECENT_AUTH_MAX_AGE_MS = 15 * 60 * 1000;
 
 const WORKSPACE_SCOPED_TABLES = [
   "organizations",
@@ -201,6 +203,7 @@ export const listAccessibleWorkspaces = query({
       {
         _id: Id<"workspaces">;
         name: string;
+        owner_display_name: string;
         owner_user_id: string;
         owner_email: string;
         owner_username?: string;
@@ -218,9 +221,11 @@ export const listAccessibleWorkspaces = query({
       .collect();
 
     for (const ws of ownedByUser) {
+      const ownerDisplayName = await resolveWorkspaceOwnerName(ctx, ws);
       workspaceMap.set(String(ws._id), {
         _id: ws._id,
         name: ws.name,
+        owner_display_name: ownerDisplayName,
         owner_user_id: ws.owner_user_id,
         owner_email: ws.owner_email,
         owner_username: ws.owner_username,
@@ -245,9 +250,11 @@ export const listAccessibleWorkspaces = query({
       if (row.role === "owner") continue;
       const existing = workspaceMap.get(String(ws._id));
       if (!existing || (existing.role === "viewer" && row.role === "editor")) {
+        const ownerDisplayName = await resolveWorkspaceOwnerName(ctx, ws);
         workspaceMap.set(String(ws._id), {
           _id: ws._id,
           name: ws.name,
+          owner_display_name: ownerDisplayName,
           owner_user_id: ws.owner_user_id,
           owner_email: ws.owner_email,
           owner_username: ws.owner_username,
@@ -334,8 +341,16 @@ export const addOrUpdateWhitelistMember = mutation({
     workspaceId: v.id("workspaces"),
     email: v.string(),
     role: v.union(v.literal("editor"), v.literal("viewer")),
+    advisor_type: v.optional(
+      v.union(
+        v.literal("admissions_counselor"),
+        v.literal("job_agent"),
+        v.literal("career_counselor"),
+        v.literal("collaborator")
+      )
+    ),
   },
-  handler: async (ctx, { workspaceId, email, role }) => {
+  handler: async (ctx, { workspaceId, email, role, advisor_type }) => {
     const { user, workspace } = await requireWorkspaceRole(ctx, workspaceId, "owner");
     const normalized = normalizeEmail(email);
 
@@ -359,6 +374,7 @@ export const addOrUpdateWhitelistMember = mutation({
       if (existing.role === "owner") throw new Error("Cannot modify the workspace owner.");
       await ctx.db.patch(existing._id, {
         role,
+        ...(advisor_type !== undefined ? { advisor_type } : {}),
         status: "active",
         ...(existing.user_id ? {} : { invited_at: now, invite_expires_at: expiresAt }),
         invited_by: user.subject,
@@ -371,6 +387,7 @@ export const addOrUpdateWhitelistMember = mutation({
       workspace_id: workspaceId,
       email: normalized,
       role,
+      ...(advisor_type !== undefined ? { advisor_type } : {}),
       status: "active",
       invited_by: user.subject,
       invited_at: now,
@@ -473,6 +490,7 @@ export const exportWorkspaceData = query({
     );
 
     return {
+      schema_version: ARCHIVE_SCHEMA_VERSION,
       exported_at: new Date().toISOString(),
       policy_version: CURRENT_POLICY_VERSION,
       workspace,
@@ -529,6 +547,14 @@ export const importWorkspaceData = mutation({
     if (payload.redacted === true) {
       throw new Error(
         "Redacted exports cannot be imported because emails, tokens, and file URLs are scrubbed. Export a Full Personal Archive (Unredacted JSON) instead."
+      );
+    }
+    if (
+      payload.schema_version !== undefined &&
+      payload.schema_version !== ARCHIVE_SCHEMA_VERSION
+    ) {
+      throw new Error(
+        `Unsupported archive schema version (${String(payload.schema_version)}). Expected version ${ARCHIVE_SCHEMA_VERSION}.`
       );
     }
 
@@ -1031,14 +1057,40 @@ export const importWorkspaceData = mutation({
   },
 });
 
-function redactPiiText(value?: string | null): string | undefined {
-  if (!value) return value ?? undefined;
-  return scrubPrivateInfo(value).text;
-}
+/**
+ * Cleans up staged uploads for an aborted/failed archive import without deleting
+ * any blob still referenced by a document record.
+ */
+export const deleteStagedUploads = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    storageIds: v.array(v.id("_storage")),
+  },
+  handler: async (ctx, { workspaceId, storageIds }) => {
+    await requireWorkspaceRole(ctx, workspaceId, "owner");
+    let deleted = 0;
+    for (const storageId of storageIds) {
+      const uploadGrant = await ctx.db
+        .query("storage_uploads")
+        .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
+        .first();
+      if (!uploadGrant || uploadGrant.workspace_id !== workspaceId) continue;
+      const attached = await ctx.db
+        .query("documents")
+        .withIndex("by_storage_id", (q) => q.eq("storage_id", storageId))
+        .first();
+      if (attached) continue;
+      await ctx.db.delete(uploadGrant._id);
+      await ctx.storage.delete(storageId).catch(() => {});
+      deleted++;
+    }
+    return { deleted };
+  },
+});
 
 /**
- * Exports a complete copy of all workspace records with PII, credentials,
- * storage URLs, tokens, and collaborator emails redacted for safe external sharing.
+ * Fix #6: Exports a shareable structural summary using an explicit field allowlist.
+ * Omits all free text, names, emails, phones, private links, essays, and notes by default.
  */
 export const exportRedactedWorkspaceData = query({
   args: { workspaceId: v.id("workspaces") },
@@ -1080,50 +1132,35 @@ export const exportRedactedWorkspaceData = query({
     ]);
 
     return {
+      schema_version: 2,
+      export_kind: "shareable_summary",
       exported_at: new Date().toISOString(),
       redacted: true,
       policy_version: CURRENT_POLICY_VERSION,
       workspace: {
-        name: "Redacted Launchpad Workspace",
         created_at: workspace.created_at,
       },
-      userSettings: userSettings.map((s) => ({
-        full_name: "[REDACTED NAME]",
-        email: s.email ? "[REDACTED EMAIL]" : undefined,
-        phone: s.phone ? "[REDACTED PHONE]" : undefined,
-        profile_keywords: s.profile_keywords,
-        research_interests: redactPiiText(s.research_interests),
-      })),
+      profile_summary: {
+        keyword_count: userSettings.reduce((acc, s) => acc + s.profile_keywords.length, 0),
+        has_research_interests: userSettings.some((s) => Boolean(s.research_interests?.trim())),
+      },
       organizations: organizations.map((o) => ({
         id: o._id,
-        name: o.name,
         type: o.type,
-        location: o.location,
-        website: o.website,
         qs_ranking: o.qs_ranking,
       })),
       persons: persons.map((p) => ({
         id: p._id,
-        name: p.name,
         role: p.role,
         organization_id: p.organization_id,
-        email: "[REDACTED EMAIL]",
-        linkedin_url: p.linkedin_url ? "[REDACTED URL]" : undefined,
         relationship_type: p.relationship_type,
-        research_areas: p.research_areas,
-        notes: redactPiiText(p.notes) || "",
+        fit_score: p.fit_score,
         last_contacted_at: p.last_contacted_at,
         follow_up_at: p.follow_up_at,
-        fit_score: p.fit_score,
-        fit_rationale: redactPiiText(p.fit_rationale),
-        profile_url: p.profile_url,
-        recommender_packet_notes: redactPiiText(p.recommender_packet_notes),
       })),
       programs: programs.map((p) => ({
         id: p._id,
-        university: p.university,
-        program_name: p.program_name,
-        department: p.department,
+        organization_id: p.organization_id,
         degree_type: p.degree_type,
         tier: p.tier,
         preference_rank: p.preference_rank,
@@ -1138,55 +1175,45 @@ export const exportRedactedWorkspaceData = query({
         secondary_intake_deadline: p.secondary_intake_deadline,
         secondary_scholarship_deadline: p.secondary_scholarship_deadline,
         target_intake: p.target_intake,
-        website: p.website,
-        portal_url: p.portal_url,
-        portal_username: p.portal_username ? "[REDACTED USERNAME]" : undefined,
         status: p.status,
         fit_score: p.fit_score,
-        requirements: p.requirements,
-        sop_prompts: p.sop_prompts,
-        requirements_checklist: p.requirements_checklist,
-        application_fee: p.application_fee,
-        course_fee: p.course_fee,
-        decision_log: p.decision_log.map((d) => ({
-          ...d,
-          reason: redactPiiText(d.reason) || "",
-        })),
+        application_fee: p.application_fee
+          ? { amount: p.application_fee.amount, currency: p.application_fee.currency }
+          : undefined,
+        course_fee: p.course_fee
+          ? { amount: p.course_fee.amount, currency: p.course_fee.currency }
+          : undefined,
+        checklist_completed: (p.requirements_checklist || []).filter((c) => c.done).length,
+        checklist_total: (p.requirements_checklist || []).length,
+        decision_log_count: p.decision_log.length,
+        sop_prompt_count: (p.sop_prompts || []).length,
       })),
       grad_applications: grad_applications.map((g) => ({
         id: g._id,
         program_id: g.program_id,
         status: g.status,
-        required_docs_checklist: g.required_docs_checklist,
         test_scores_required: g.test_scores_required,
         submitted_at: g.submitted_at,
         decision_at: g.decision_at,
         outcome: g.outcome,
-        funding_offer_notes: redactPiiText(g.funding_offer_notes),
-        lor_status: g.lor_status.map((l) => ({
-          recommender_id: l.recommender_id,
+        checklist_completed: g.required_docs_checklist.filter((c) => c.done).length,
+        checklist_total: g.required_docs_checklist.length,
+        lor_summary: g.lor_status.map((l) => ({
           status: l.status,
           submission_channel: l.submission_channel,
           submitted_at: l.submitted_at,
-          letter_focus_points: redactPiiText(l.letter_focus_points),
-          recommender_note: l.recommender_note ? "[REDACTED]" : undefined,
         })),
       })),
       opportunities: opportunities.map((o) => ({
         id: o._id,
-        title: o.title,
         organization_id: o.organization_id,
         type: o.type,
         source: o.source,
         posted_date: o.posted_date,
         application_deadline: o.application_deadline,
-        department: o.department,
-        website: o.website,
-        jd_text: redactPiiText(o.jd_text) || "",
         status: o.status,
         preference_rank: o.preference_rank,
         fit_score: o.fit_score,
-        fit_rationale: redactPiiText(o.fit_rationale),
       })),
       applications: applications.map((a) => ({
         id: a._id,
@@ -1198,90 +1225,187 @@ export const exportRedactedWorkspaceData = query({
         follow_up_date: a.follow_up_date,
         oa_date: a.oa_date,
         outcome: a.outcome,
-        follow_up_notes: redactPiiText(a.follow_up_notes),
-        checklist: a.checklist,
-        outreach_log: a.outreach_log.map((e) => ({
-          ...e,
-          summary: redactPiiText(e.summary) || "",
-        })),
+        checklist_completed: (a.checklist || []).filter((c) => c.done).length,
+        checklist_total: (a.checklist || []).length,
+        outreach_count: a.outreach_log.length,
       })),
       documents: documents.map((d) => ({
         id: d._id,
         type: d.type,
         target_type: d.target_type,
         version: d.version,
-        file_url: "[REDACTED FILE URL]",
-        diff_summary: redactPiiText(d.diff_summary),
         created_at: d.created_at,
       })),
       deadline_events: deadline_events.map((e) => ({
         linked_entity_type: e.linked_entity_type,
         date: e.date,
-        label: redactPiiText(e.label) || "",
         urgency_score: e.urgency_score,
         track: e.track,
       })),
       test_preps: test_preps.map((t) => ({
         test_type: t.test_type,
-        title: t.title,
         category: t.category,
         status: t.status,
         target_date: t.target_date,
         score_target: t.score_target,
         actual_score: t.actual_score,
-        score_breakdown: t.score_breakdown,
-        registration_number: t.registration_number ? "[REDACTED]" : undefined,
-        test_center: t.test_center ? "[REDACTED]" : undefined,
-        portal_url: t.portal_url ? "[REDACTED]" : undefined,
-        notes: redactPiiText(t.notes),
-        practice_log: t.practice_log.map((p) => ({
-          ...p,
-          notes: redactPiiText(p.notes),
-        })),
+        practice_session_count: t.practice_log.length,
       })),
-      notes: notes.map((n) => ({
-        track: n.track,
-        type: n.type,
-        content: redactPiiText(n.content) || "",
-      })),
+      notes_summary: {
+        total_notes: notes.length,
+        academia_notes: notes.filter((n) => n.track === "masters").length,
+        industry_notes: notes.filter((n) => n.track === "8th_sem").length,
+      },
       scholarships: scholarships.map((s) => ({
-        name: s.name,
-        provider: s.provider,
         amount: s.amount,
         deadline: s.deadline,
-        link: s.link,
         status: s.status,
-        requirements: redactPiiText(s.requirements),
-        notes: redactPiiText(s.notes),
       })),
       essay_drafts: essay_drafts.map((d) => ({
         id: d._id,
         program_id: d.program_id,
-        title: d.title,
         essay_type: d.essay_type,
-        prompt_text: redactPiiText(d.prompt_text),
         word_limit: d.word_limit,
         target_word_count: d.target_word_count,
         mode: d.mode,
         status: d.status,
         version: d.version,
-        google_doc_url: d.google_doc_url ? "[REDACTED URL]" : undefined,
-        sections: d.sections.map((sec) => ({
-          ...sec,
-          notes: redactPiiText(sec.notes),
-          content: redactPiiText(sec.content) || "",
-        })),
-        content: redactPiiText(d.content) || "",
+        section_count: d.sections.length,
       })),
       recommender_messages_summary: {
         total_messages: recommender_messages.length,
-        redacted: true,
       },
       collaborators_summary: {
         active_members: workspace_members.filter((m) => m.status === "active").length,
-        redacted: true,
       },
     };
+  },
+});
+
+/**
+ * Fix #8: Stage 1 of resumable account deletion.
+ * Persists a server-side deletion job for the caller's WorkOS subject before
+ * purging any owned workspaces or memberships (idempotent on retry).
+ */
+export const startOrResumeAccountDeletion = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireAuthenticatedIdentity(ctx);
+    const now = Date.now();
+
+    let job = await ctx.db
+      .query("account_deletion_jobs")
+      .withIndex("by_user_id", (q) => q.eq("user_id", user.subject))
+      .first();
+
+    // Require recent authentication when initiating a new deletion job
+    const rawIdentity = (await ctx.auth.getUserIdentity()) as Record<string, unknown> | null;
+    const authTimeSec =
+      typeof rawIdentity?.auth_time === "number"
+        ? rawIdentity.auth_time
+        : typeof rawIdentity?.iat === "number"
+          ? rawIdentity.iat
+          : undefined;
+    if (
+      !job &&
+      authTimeSec !== undefined &&
+      now - authTimeSec * 1000 > RECENT_AUTH_MAX_AGE_MS
+    ) {
+      throw new Error(
+        "RECENT_AUTH_REQUIRED: Please sign out and sign back in to confirm account deletion."
+      );
+    }
+
+    if (!job) {
+      const jobId = await ctx.db.insert("account_deletion_jobs", {
+        user_id: user.subject,
+        status: "pending",
+        attempt_count: 1,
+        created_at: now,
+        updated_at: now,
+      });
+      job = (await ctx.db.get(jobId))!;
+    } else if (job.status !== "completed") {
+      await ctx.db.patch(job._id, {
+        attempt_count: job.attempt_count + 1,
+        last_error: undefined,
+        updated_at: now,
+      });
+    }
+
+    let deletedRecords = 0;
+    if (!job.convex_deleted_at) {
+      const ownedBySubject = await ctx.db
+        .query("workspaces")
+        .withIndex("by_owner_user", (q) => q.eq("owner_user_id", user.subject))
+        .collect();
+      for (const workspace of ownedBySubject) {
+        deletedRecords += await purgeWorkspaceAndData(ctx, workspace._id);
+      }
+
+      const byUserMemberships = await ctx.db
+        .query("workspace_members")
+        .withIndex("by_user", (q) => q.eq("user_id", user.subject))
+        .collect();
+      for (const member of byUserMemberships) {
+        await ctx.db.delete(member._id);
+        deletedRecords++;
+      }
+
+      await ctx.db.patch(job._id, {
+        status: "convex_deleted",
+        convex_deleted_at: Date.now(),
+        updated_at: Date.now(),
+      });
+    }
+
+    return {
+      ok: true,
+      jobId: job._id,
+      status: job.status === "completed" ? "completed" : "convex_deleted",
+      deletedRecords,
+    };
+  },
+});
+
+/**
+ * Fix #8: Stage 2 completion marker — records WorkOS deletion confirmation.
+ * Idempotent on retry and scoped strictly to the caller's WorkOS subject.
+ */
+export const completeAccountDeletionJob = mutation({
+  args: {
+    authProviderDeleted: v.boolean(),
+    errorMessage: v.optional(v.string()),
+  },
+  handler: async (ctx, { authProviderDeleted, errorMessage }) => {
+    const user = await requireAuthenticatedIdentity(ctx);
+    const now = Date.now();
+    const job = await ctx.db
+      .query("account_deletion_jobs")
+      .withIndex("by_user_id", (q) => q.eq("user_id", user.subject))
+      .first();
+    if (!job) {
+      throw new Error("No active account deletion job found.");
+    }
+    if (!authProviderDeleted) {
+      await ctx.db.patch(job._id, {
+        status: "failed",
+        last_error: (errorMessage || "Authentication provider deletion failed.").slice(0, 300),
+        updated_at: now,
+      });
+      return { ok: false, status: "failed" as const, jobId: job._id };
+    }
+    if (!job.convex_deleted_at) {
+      throw new Error("Cannot complete account deletion before Convex workspace cleanup finishes.");
+    }
+    await ctx.db.patch(job._id, {
+      status: "completed",
+      auth_deleted_at: job.auth_deleted_at ?? now,
+      completed_at: job.completed_at ?? now,
+      last_error: undefined,
+      updated_at: now,
+    });
+    return { ok: true, status: "completed" as const, jobId: job._id };
   },
 });
 

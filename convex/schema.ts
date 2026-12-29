@@ -729,6 +729,14 @@ export default defineSchema({
     user_id: v.optional(v.string()),
     display_name: v.optional(v.string()),
     role: v.union(v.literal("owner"), v.literal("editor"), v.literal("viewer")),
+    advisor_type: v.optional(
+      v.union(
+        v.literal("admissions_counselor"),
+        v.literal("job_agent"),
+        v.literal("career_counselor"),
+        v.literal("collaborator")
+      )
+    ),
     status: v.union(v.literal("active"), v.literal("revoked")),
     invited_by: v.string(),
     invited_at: v.number(),
@@ -765,14 +773,47 @@ export default defineSchema({
   }).index("by_workspace", ["workspace_id"]),
 
   // -------------------------------------------------------------------------
-  // Public Community Trackers (Separate from private workspace_id tables)
+  // User Profiles — Per-user view mode / use-case preferences
+  // Keyed by auth subject so an advisor's role follows them across workspaces.
   // -------------------------------------------------------------------------
+  user_profiles: defineTable({
+    user_id: v.string(),
+    use_case: v.union(
+      v.literal("personal"),
+      v.literal("admissions_counselor"),
+      v.literal("job_agent"),
+      v.literal("career_counselor"),
+    ),
+    enabled_tracks: v.optional(
+      v.union(
+        v.literal("both"),
+        v.literal("academia"),
+        v.literal("industry")
+      )
+    ),
+    default_view_scope: v.optional(
+      v.union(v.literal("cohort"), v.literal("workspace"))
+    ),
+    onboarding_completed_at: v.optional(v.number()),
+    updated_at: v.number(),
+  }).index("by_user_id", ["user_id"]),
+
+  // -------------------------------------------------------------------------
+  // Public Community Trackers (Separate from private workspace_id tables)
+  // Empty schema push is safe; daily cron stays disabled until staged sync verified.
+  // -------------------------------------------------------------------------
+  community_meta: defineTable({
+    key: v.string(), // singleton "global"
+    global_alias_revision: v.number(),
+    updated_at: v.number(),
+  }).index("by_key", ["key"]),
+
   community_trackers: defineTable({
     slug: v.string(),
     canonical_key: v.string(), // "<level>/<discipline_slug>/<degree_group>/<cycle>"
     name: v.string(),
     short_name: v.string(),
-    level: v.union(v.literal("graduate"), v.literal("undergraduate"), v.literal("both")),
+    level: v.union(v.literal("graduate"), v.literal("undergraduate")),
     discipline_slug: v.string(),
     discipline_label: v.string(),
     degree_group: v.string(),
@@ -780,54 +821,104 @@ export default defineSchema({
     cycle: v.string(),
     description: v.string(),
     enabled_modules: v.array(v.string()),
+    share_aliases: v.optional(v.array(v.string())),
     status: v.union(v.literal("active"), v.literal("archived")),
+    owner_kind: v.union(v.literal("system_source"), v.literal("user")),
     owner_user_id: v.string(),
     program_count: v.number(),
     institution_count: v.number(),
     interviews_out_count: v.number(),
     verified_count: v.number(),
+    counts_revision: v.number(),
     created_at: v.number(),
     updated_at: v.number(),
   })
     .index("by_slug", ["slug"])
     .index("by_canonical_key", ["canonical_key"])
-    .index("by_level_status", ["level", "status"]),
+    .index("by_level_status", ["level", "status"])
+    .index("by_owner", ["owner_user_id"]),
 
-  // External public Google Sheets synced daily (multiple sheets can feed one canonical board)
+  // External public Google Sheets synced via staged per-source runs
   community_sources: defineTable({
-    source_id: v.string(), // stable slug e.g. "bioscience-phd-2027-2028"
+    source_id: v.string(),
     title: v.string(),
     sheet_id: v.string(),
     url: v.string(),
     gid: v.optional(v.string()),
     tab_name: v.optional(v.string()),
-    level: v.union(v.literal("graduate"), v.literal("undergraduate"), v.literal("both")),
-    cycle: v.string(),
     kind: v.union(
       v.literal("field_sheet"),
       v.literal("multi_field_master"),
       v.literal("directory")
     ),
-    header_row: v.optional(v.number()),
+    fixed_level: v.optional(v.union(v.literal("graduate"), v.literal("undergraduate"))),
+    fixed_degree_group: v.optional(v.string()),
+    default_level: v.union(v.literal("graduate"), v.literal("undergraduate")),
     default_degree_group: v.string(),
     default_discipline_slug: v.optional(v.string()),
-    institution_col_override: v.optional(v.number()),
-    program_col_override: v.optional(v.number()),
-    trust_verified_column: v.optional(v.boolean()),
-    sync_parser_version: v.optional(v.number()),
+    cycle: v.string(),
+    date_semantics: v.union(
+      v.literal("cohort_cycle"),
+      v.literal("application_season"),
+      v.literal("explicit_year_only")
+    ),
+    school_project_mode: v.union(
+      v.literal("separate"),
+      v.literal("combined_program_name")
+    ),
+    header_row: v.optional(v.number()),
+    column_overrides: v.object({
+      institution: v.optional(v.number()),
+      program: v.optional(v.number()),
+      field: v.optional(v.number()),
+      degree: v.optional(v.number()),
+      interviewsOut: v.optional(v.number()),
+      prelimInterview: v.optional(v.number()),
+      interviewVerified: v.optional(v.number()),
+      inviteDate: v.optional(v.number()),
+      interviewDatesText: v.optional(v.number()),
+      interviewFormat: v.optional(v.number()),
+      citizenship: v.optional(v.number()),
+      contactMethod: v.optional(v.number()),
+      timeline: v.optional(v.number()),
+      notes: v.optional(v.number()),
+    }),
+    required_columns: v.array(v.string()),
+    header_anchors: v.array(
+      v.object({
+        col: v.number(),
+        matches: v.string(),
+      })
+    ),
+    trust_verified_column: v.boolean(),
+    config_revision: v.number(),
+    sync_parser_version: v.number(),
     enabled: v.boolean(),
+    // Lease & accepted-snapshot tracking
+    active_run_id: v.optional(v.string()),
+    lease_expires_at: v.optional(v.number()),
+    accepted_run_id: v.optional(v.string()),
+    accepted_hash: v.optional(v.string()),
+    accepted_config_revision: v.optional(v.number()),
+    accepted_alias_revision: v.optional(v.number()),
+    accepted_parser_version: v.optional(v.number()),
     sync_status: v.union(
+      v.literal("idle"),
+      v.literal("running"),
       v.literal("ok"),
       v.literal("unchanged"),
+      v.literal("quarantined"),
       v.literal("permission_locked"),
       v.literal("schema_changed"),
       v.literal("rate_limited"),
       v.literal("error")
     ),
-    last_hash: v.optional(v.string()),
     last_attempted_at: v.optional(v.number()),
     last_synced_at: v.optional(v.number()),
-    last_row_count: v.optional(v.number()),
+    last_raw_row_count: v.optional(v.number()),
+    last_rejected_row_count: v.optional(v.number()),
+    last_routed_row_count: v.optional(v.number()),
+    last_unique_key_count: v.optional(v.number()),
     last_deduped_count: v.optional(v.number()),
     last_inserted_count: v.optional(v.number()),
     last_updated_count: v.optional(v.number()),
@@ -838,17 +929,150 @@ export default defineSchema({
     .index("by_source_id", ["source_id"])
     .index("by_enabled", ["enabled"]),
 
-  // Shared alias/equivalence table (e.g. "aeroastro" -> "aerospace-engineering")
+  community_source_runs: defineTable({
+    source_doc_id: v.id("community_sources"),
+    source_id: v.string(),
+    run_id: v.string(),
+    status: v.union(
+      v.literal("running"),
+      v.literal("staged"),
+      v.literal("quarantined"),
+      v.literal("accepted"),
+      v.literal("rejected"),
+      v.literal("failed"),
+      v.literal("permission_locked"),
+      v.literal("rate_limited"),
+      v.literal("schema_changed"),
+      v.literal("unchanged")
+    ),
+    config_revision: v.number(),
+    alias_revision: v.number(),
+    parser_version: v.number(),
+    csv_hash: v.optional(v.string()),
+    raw_row_count: v.number(),
+    rejected_row_count: v.number(),
+    routed_row_count: v.number(),
+    unique_key_count: v.number(),
+    duplicate_within_source_count: v.number(),
+    board_move_count: v.number(),
+    missing_count: v.number(),
+    added_count: v.number(),
+    anomaly_reason: v.optional(v.string()),
+    error: v.optional(v.string()),
+    started_at: v.number(),
+    lease_expires_at: v.number(),
+    finished_at: v.optional(v.number()),
+  })
+    .index("by_source_run", ["source_doc_id", "run_id"])
+    .index("by_source_status", ["source_doc_id", "status"]),
+
+  // Reversible per-source evidence layer: program fields are derived from accepted observations + reviewed reports
+  community_source_observations: defineTable({
+    source_doc_id: v.id("community_sources"),
+    source_id: v.string(),
+    source_title: v.string(),
+    source_url: v.string(),
+    source_tab: v.optional(v.string()),
+    sheet_id: v.optional(v.string()),
+    cycle: v.string(),
+    run_id: v.string(),
+    tracker_canonical_key: v.string(),
+    program_canonical_key: v.string(),
+    institution_slug: v.string(),
+    institution_raw: v.string(),
+    program_raw: v.string(),
+    degree_label: v.string(),
+    degree_conflict: v.optional(v.boolean()),
+    discipline_label: v.string(),
+    sub_category: v.string(),
+    program_id: v.optional(v.id("community_programs")),
+    interviews_out: v.boolean(),
+    interview_verified: v.boolean(),
+    first_invite_date: v.optional(v.string()),
+    latest_invite_date: v.optional(v.string()),
+    invite_dates: v.array(v.string()),
+    interview_dates_text: v.optional(v.string()),
+    citizenship: v.union(
+      v.literal("domestic_only"),
+      v.literal("international_only"),
+      v.literal("both"),
+      v.literal("unknown")
+    ),
+    interview_format: v.union(
+      v.literal("virtual"),
+      v.literal("in_person"),
+      v.literal("hybrid"),
+      v.literal("unknown")
+    ),
+    interview_round: v.union(
+      v.literal("round_1"),
+      v.literal("final_single"),
+      v.literal("unknown")
+    ),
+    contact_method: v.optional(v.string()),
+    interview_excerpt: v.optional(v.string()),
+    needs_review: v.optional(v.boolean()),
+    review_reason: v.optional(v.string()),
+    is_accepted_snapshot: v.boolean(),
+    absence_streak: v.number(),
+    observation_status: v.union(
+      v.literal("active"),
+      v.literal("absent"),
+      v.literal("superseded")
+    ),
+    observed_at: v.number(),
+  })
+    .index("by_source_run", ["source_doc_id", "run_id"])
+    .index("by_source_accepted", ["source_doc_id", "is_accepted_snapshot"])
+    .index("by_source_accepted_key", [
+      "source_doc_id",
+      "is_accepted_snapshot",
+      "tracker_canonical_key",
+      "program_canonical_key",
+    ])
+    .index("by_program_source", ["program_id", "source_id"])
+    .index("by_target_program", ["tracker_canonical_key", "program_canonical_key"]),
+
+  community_board_citations: defineTable({
+    tracker_id: v.id("community_trackers"),
+    source_id: v.string(),
+    source_title: v.string(),
+    source_url: v.string(),
+    source_tab: v.optional(v.string()),
+    sheet_id: v.optional(v.string()),
+    cycle: v.string(),
+    active_observation_count: v.number(),
+    is_active: v.boolean(),
+    first_seen_at: v.number(),
+    last_synced_at: v.number(),
+  })
+    .index("by_tracker", ["tracker_id"])
+    .index("by_tracker_source", ["tracker_id", "source_id"]),
+
+  // O(1) institution membership counter per board so institution_count stays bounded
+  community_board_institutions: defineTable({
+    tracker_id: v.id("community_trackers"),
+    institution_slug: v.string(),
+    program_count: v.number(),
+  }).index("by_tracker_institution", ["tracker_id", "institution_slug"]),
+
+  // Scoped alias table: global routing aliases require curator role; local aliases only apply inside tracker_id
   community_aliases: defineTable({
+    scope: v.union(v.literal("global"), v.literal("tracker")),
+    tracker_id: v.optional(v.id("community_trackers")),
+    kind: v.union(v.literal("discipline"), v.literal("program"), v.literal("institution")),
     alias_normalized: v.string(),
     canonical_slug: v.string(),
     canonical_label: v.string(),
-    kind: v.union(v.literal("discipline"), v.literal("program"), v.literal("institution")),
-    tracker_id: v.optional(v.id("community_trackers")),
+    status: v.union(v.literal("active"), v.literal("revoked")),
+    revision: v.number(),
     created_by: v.string(),
+    approved_by: v.optional(v.string()),
     created_at: v.number(),
+    updated_at: v.number(),
   })
-    .index("by_alias_kind", ["alias_normalized", "kind"])
+    .index("by_scope_kind_alias", ["scope", "kind", "alias_normalized"])
+    .index("by_tracker_kind_alias", ["tracker_id", "kind", "alias_normalized"])
     .index("by_canonical_slug", ["canonical_slug"])
     .index("by_tracker", ["tracker_id"]),
 
@@ -868,15 +1092,17 @@ export default defineSchema({
     institution_name: v.string(),
     institution_slug: v.string(),
     program_name: v.string(),
-    program_canonical_key: v.string(), // "<inst_slug>::<canonical_prog_slug>" prevents AeroAstro vs Aerospace Engineering dupes
-    country: v.string(),
-    region: v.string(),
+    program_canonical_key: v.string(),
+    country_code: v.optional(v.string()),
+    country: v.optional(v.string()),
+    region: v.optional(v.string()),
     degree_level: v.string(),
     broad_category: v.string(),
     sub_category: v.string(),
-    // Separate procedure columns instead of one collapsed status enum
     interviews_out: v.boolean(),
     interview_verified: v.boolean(),
+    first_invite_date: v.optional(v.string()),
+    latest_invite_date: v.optional(v.string()),
     interview_invite_date: v.optional(v.string()),
     citizenship: v.union(
       v.literal("domestic_only"),
@@ -890,34 +1116,47 @@ export default defineSchema({
       v.literal("hybrid"),
       v.literal("unknown")
     ),
+    conflicting_formats: v.optional(v.array(v.string())),
     interview_round: v.union(
       v.literal("round_1"),
       v.literal("final_single"),
       v.literal("unknown")
     ),
+    conflicting_rounds: v.optional(v.array(v.string())),
     interview_dates_text: v.optional(v.string()),
     contact_method: v.optional(v.string()),
-    notes: v.optional(v.string()),
+    interview_excerpt: v.optional(v.string()),
+    // Per-field moderator confirmations so confirming format never promotes an unverified sheet date
+    mod_confirmed_fields: v.optional(
+      v.object({
+        verified: v.optional(v.boolean()),
+        invite_date: v.optional(v.string()),
+        format: v.optional(
+          v.union(v.literal("virtual"), v.literal("in_person"), v.literal("hybrid"))
+        ),
+        round: v.optional(v.union(v.literal("round_1"), v.literal("final_single"))),
+        dates_text: v.optional(v.string()),
+        report_id: v.optional(v.id("community_reports")),
+        confirmed_by: v.optional(v.string()),
+        confirmed_at: v.optional(v.number()),
+      })
+    ),
     applied_count: v.number(),
     invite_count: v.number(),
-    verification_source: v.optional(
-      v.union(v.literal("none"), v.literal("sheet"), v.literal("community_mod"))
+    source_citations: v.array(
+      v.object({
+        source_id: v.string(),
+        source_title: v.string(),
+        source_url: v.string(),
+        source_tab: v.optional(v.string()),
+        sheet_id: v.optional(v.string()),
+        cycle: v.string(),
+        last_synced_at: v.optional(v.string()),
+        active: v.boolean(),
+      })
     ),
-    last_seen_in_source_at: v.optional(v.number()),
-    missing_from_source: v.optional(v.boolean()),
-    source_citations: v.optional(
-      v.array(
-        v.object({
-          source_id: v.string(),
-          source_title: v.string(),
-          source_url: v.string(),
-          source_tab: v.optional(v.string()),
-          sheet_id: v.optional(v.string()),
-          cycle: v.string(),
-          last_synced_at: v.optional(v.string()),
-        })
-      )
-    ),
+    created_by: v.optional(v.string()),
+    created_at: v.number(),
     updated_at: v.number(),
   })
     .index("by_tracker", ["tracker_id"])
@@ -930,6 +1169,7 @@ export default defineSchema({
     tracker_id: v.id("community_trackers"),
     program_id: v.id("community_programs"),
     reporter_user_id: v.string(), // omitted from all public queries
+    idempotency_key: v.optional(v.string()),
     report_type: v.union(
       v.literal("interview_invite"),
       v.literal("coordinator_update"),
@@ -950,13 +1190,16 @@ export default defineSchema({
     receipt_date: v.string(),
     notes: v.optional(v.string()),
     proof_storage_id: v.optional(v.id("_storage")),
+    proof_uploaded_by: v.optional(v.string()),
     status: v.union(v.literal("pending"), v.literal("verified"), v.literal("rejected")),
     reviewed_by: v.optional(v.string()),
     reviewed_at: v.optional(v.number()),
     created_at: v.number(),
   })
     .index("by_tracker_status", ["tracker_id", "status"])
-    .index("by_program", ["program_id"]),
+    .index("by_program", ["program_id"])
+    .index("by_reporter_idempotency", ["reporter_user_id", "idempotency_key"])
+    .index("by_reporter_created", ["reporter_user_id", "created_at"]),
 
   // -------------------------------------------------------------------------
   // Shared Discover Job Index (Global, non-workspace — synced via cron)
@@ -1043,4 +1286,36 @@ export default defineSchema({
     syncing: v.boolean(),
     sync_started_at: v.optional(v.number()),
   }).index("by_key", ["key"]),
+
+  // -------------------------------------------------------------------------
+  // Fix #8: Resumable cross-provider account deletion jobs (not workspace-scoped)
+  // -------------------------------------------------------------------------
+  account_deletion_jobs: defineTable({
+    user_id: v.string(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("convex_deleted"),
+      v.literal("completed"),
+      v.literal("failed")
+    ),
+    convex_deleted_at: v.optional(v.number()),
+    auth_deleted_at: v.optional(v.number()),
+    completed_at: v.optional(v.number()),
+    attempt_count: v.number(),
+    last_error: v.optional(v.string()),
+    created_at: v.number(),
+    updated_at: v.number(),
+  }).index("by_user_id", ["user_id"]),
+
+  // -------------------------------------------------------------------------
+  // Fix #10: Per-user & global AI budgets and concurrency guards
+  // -------------------------------------------------------------------------
+  ai_usage_guards: defineTable({
+    scope_key: v.string(), // "global" or "user:<subject>"
+    active_requests: v.number(),
+    active_lock_expires_at: v.number(),
+    day_key: v.string(), // YYYY-MM-DD (UTC)
+    daily_requests: v.number(),
+    updated_at: v.number(),
+  }).index("by_scope_key", ["scope_key"]),
 });
