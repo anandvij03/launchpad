@@ -639,6 +639,163 @@ export const listPendingReports = query({
   },
 });
 
+/** Public paginated program list for a live imported/created board. */
+export const listProgramsByTracker = query({
+  args: {
+    trackerId: v.id("community_trackers"),
+    interviewsOnly: v.optional(v.boolean()),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const q = args.interviewsOnly
+      ? ctx.db
+          .query("community_programs")
+          .withIndex("by_tracker_interviews", (idx) =>
+            idx.eq("tracker_id", args.trackerId).eq("interviews_out", true)
+          )
+      : ctx.db
+          .query("community_programs")
+          .withIndex("by_tracker", (idx) => idx.eq("tracker_id", args.trackerId));
+
+    const page = await q.paginate(args.paginationOpts);
+    return {
+      ...page,
+      page: page.page.map((p) => ({
+        _id: p._id,
+        slug: p.slug,
+        institutionName: p.institution_name,
+        institutionSlug: p.institution_slug,
+        programName: p.program_name,
+        countryCode: p.country_code,
+        country: p.country,
+        region: p.region,
+        degreeLevel: p.degree_level,
+        broadCategory: p.broad_category,
+        subCategory: p.sub_category,
+        interviewsOut: p.interviews_out,
+        interviewVerified: p.interview_verified,
+        firstInviteDate: p.first_invite_date,
+        latestInviteDate: p.latest_invite_date,
+        citizenship: p.citizenship,
+        interviewFormat: p.interview_format,
+        conflictingFormats: p.conflicting_formats,
+        interviewRound: p.interview_round,
+        conflictingRounds: p.conflicting_rounds,
+        interviewDatesText: p.interview_dates_text,
+        contactMethod: p.contact_method,
+        interviewExcerpt: p.interview_excerpt,
+        sources: p.source_citations,
+        updatedAt: p.updated_at,
+      })),
+    };
+  },
+});
+
+/** Public O(1) lookup for a single program inside a live board. */
+export const getProgramBySlug = query({
+  args: {
+    trackerId: v.id("community_trackers"),
+    programSlug: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const p = await ctx.db
+      .query("community_programs")
+      .withIndex("by_tracker_slug", (idx) =>
+        idx.eq("tracker_id", args.trackerId).eq("slug", args.programSlug)
+      )
+      .first();
+    if (!p) return null;
+    return {
+      _id: p._id,
+      slug: p.slug,
+      institutionName: p.institution_name,
+      institutionSlug: p.institution_slug,
+      programName: p.program_name,
+      countryCode: p.country_code,
+      country: p.country,
+      region: p.region,
+      degreeLevel: p.degree_level,
+      broadCategory: p.broad_category,
+      subCategory: p.sub_category,
+      interviewsOut: p.interviews_out,
+      interviewVerified: p.interview_verified,
+      firstInviteDate: p.first_invite_date,
+      latestInviteDate: p.latest_invite_date,
+      citizenship: p.citizenship,
+      interviewFormat: p.interview_format,
+      conflictingFormats: p.conflicting_formats,
+      interviewRound: p.interview_round,
+      conflictingRounds: p.conflicting_rounds,
+      interviewDatesText: p.interview_dates_text,
+      contactMethod: p.contact_method,
+      interviewExcerpt: p.interview_excerpt,
+      sources: p.source_citations,
+      updatedAt: p.updated_at,
+    };
+  },
+});
+
+/** Non-throwing moderator access check for UI gating. */
+export const getModeratorAccess = query({
+  args: { trackerId: v.id("community_trackers") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return { canModerate: false, role: null };
+    if (isCurator(identity.subject)) {
+      return { canModerate: true, role: "curator" as const };
+    }
+    const tracker = await ctx.db.get(args.trackerId);
+    if (!tracker) return { canModerate: false, role: null };
+    if (tracker.owner_kind === "user" && tracker.owner_user_id === identity.subject) {
+      return { canModerate: true, role: "owner" as const };
+    }
+    const member = await ctx.db
+      .query("community_members")
+      .withIndex("by_tracker_user", (q) =>
+        q.eq("tracker_id", args.trackerId).eq("user_id", identity.subject)
+      )
+      .first();
+    if (member && member.status === "active") {
+      return { canModerate: true, role: member.role };
+    }
+    return { canModerate: false, role: null };
+  },
+});
+
+/** Public observability query returning recent sync runs for transparency. */
+export const listRecentSourceRuns = query({
+  args: { sourceId: v.string(), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const src = await ctx.db
+      .query("community_sources")
+      .withIndex("by_source_id", (q) => q.eq("source_id", args.sourceId))
+      .first();
+    if (!src) return [];
+    const cap = Math.min(Math.max(args.limit ?? 5, 1), 20);
+    const runs = await ctx.db
+      .query("community_source_runs")
+      .withIndex("by_source_run", (q) => q.eq("source_doc_id", src._id))
+      .order("desc")
+      .take(cap);
+    return runs.map((r) => ({
+      runId: r.run_id,
+      status: r.status,
+      rawRowCount: r.raw_row_count,
+      rejectedRowCount: r.rejected_row_count,
+      routedRowCount: r.routed_row_count,
+      uniqueKeyCount: r.unique_key_count,
+      duplicateWithinSourceCount: r.duplicate_within_source_count,
+      missingCount: r.missing_count,
+      addedCount: r.added_count,
+      boardMoveCount: r.board_move_count,
+      anomalyReason: r.anomaly_reason,
+      error: r.error,
+      startedAt: r.started_at,
+      finishedAt: r.finished_at,
+    }));
+  },
+});
+
 // ---------------------------------------------------------------------------
 // Public Write Mutations (server-side gated & strictly validated)
 // ---------------------------------------------------------------------------
