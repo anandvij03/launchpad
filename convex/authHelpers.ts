@@ -36,11 +36,13 @@ export async function resolveWorkspaceOwnerName(
   const fromSettings = settings?.full_name?.trim();
   if (fromSettings) return fromSettings;
 
-  const ownerMember = await ctx.db
+  const members = await ctx.db
     .query("workspace_members")
     .withIndex("by_workspace", (q) => q.eq("workspace_id", workspace._id))
-    .filter((q) => q.eq(q.field("role"), "owner"))
-    .first();
+    .collect();
+  const ownerMember = members.find(
+    (m) => m.role === "owner" && m.user_id === workspace.owner_user_id
+  );
   const fromMember = ownerMember?.display_name?.trim();
   if (fromMember) return fromMember;
 
